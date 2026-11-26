@@ -13,6 +13,9 @@ jobs:
     runs-on: ${{ matrix.runner || 'ubuntu-26.04' }}
     container:
       image: ${{ matrix.image }}
+      # The runner prepends Cargo's bin directory to the configured container PATH.
+      env:
+        PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     strategy:
       fail-fast: false
       matrix:
@@ -35,15 +38,15 @@ jobs:
       LANGUAGE: en_US
     steps:
       - name: Install checkout tools
-        shell: bash
+        shell: sh
         run: |
           case "${{ matrix.dependencies }}" in
             apt) apt-get update && apt-get install -y --no-install-recommends ca-certificates git tar gzip ;;
             fedora) dnf -y install git tar gzip ;;
-            tumbleweed) zypper --non-interactive install --no-recommends git tar gzip ;;
+            tumbleweed) zypper --non-interactive install --no-recommends bash git tar gzip ;;
             archlinux|manjaro)
               pacman -Sy --noconfirm archlinux-keyring
-              if [[ "$DISTRO" == manjaro ]]; then
+              if [ "$DISTRO" = manjaro ]; then
                   pacman -S --noconfirm manjaro-keyring
               fi
               pacman -Syu --noconfirm --needed git tar gzip

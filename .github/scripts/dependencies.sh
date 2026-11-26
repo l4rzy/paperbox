@@ -23,7 +23,7 @@ case "$1" in
         zypper --non-interactive install --no-recommends -- gawk -busybox-gawk \
             ca-certificates curl git make gcc-c++ clang cmake ninja pkgconf-pkg-config patch python3 rpm-build \
             libmd-devel libbrotli-devel freetype2-devel libjpeg8-devel mozilla-nss-devel mozilla-nss-tools \
-            libseccomp-devel openssl tesseract-ocr-traineddata-eng zlib-devel qt6-base-devel
+            libseccomp-devel openssl tesseract-ocr-traineddata-eng zlib-devel qt6-base-devel bash
         ;;
     archlinux|manjaro)
         pacman -S --noconfirm --needed base-devel ca-certificates curl git clang cmake ninja libmd python \
