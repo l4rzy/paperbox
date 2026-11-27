@@ -1,0 +1,76 @@
+name: Linux Packages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.distro }} / ${{ matrix.compiler }} / ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner || 'ubuntu-26.04' }}
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: archlinux, image: 'archlinux:latest', dependencies: archlinux, compiler: clang, cxx: clang++, format: pacman, arch: x86_64 }
+          - { distro: manjaro, image: 'manjarolinux/base:latest', dependencies: manjaro, compiler: gcc, cxx: g++, format: pacman, arch: x86_64 }
+          - { distro: debian-13, image: 'debian:13', dependencies: apt, compiler: gcc, cxx: g++, format: DEB, arch: x86_64 }
+          - { distro: debian-13, image: 'debian:13', dependencies: apt, compiler: clang, cxx: clang++, format: DEB, arch: x86_64 }
+          - { distro: ubuntu-26.04, image: 'ubuntu:26.04', dependencies: apt, compiler: gcc, cxx: g++, format: DEB, arch: x86_64 }
+          - { distro: ubuntu-26.04, image: 'ubuntu:26.04', dependencies: apt, compiler: clang, cxx: clang++, format: DEB, arch: x86_64 }
+          - { distro: fedora-45, image: 'fedora:45', dependencies: fedora, compiler: clang, cxx: clang++, format: RPM, arch: x86_64 }
+          - { distro: fedora-45, image: 'fedora:45', dependencies: fedora, compiler: clang, cxx: clang++, format: RPM, arch: aarch64, runner: ubuntu-26.04-arm }
+          - { distro: tumbleweed, image: 'opensuse/tumbleweed:latest', dependencies: tumbleweed, compiler: gcc, cxx: g++, format: RPM, arch: x86_64 }
+          - { distro: tumbleweed, image: 'opensuse/tumbleweed:latest', dependencies: tumbleweed, compiler: clang, cxx: clang++, format: RPM, arch: x86_64 }
+    env:
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.cxx }}
+      DISTRO: ${{ matrix.distro }}
+      QT_QPA_PLATFORM: offscreen
+      LANGUAGE: en_US
+    steps:
+      - name: Install checkout tools
+        shell: bash
+        run: |
+          case "${{ matrix.dependencies }}" in
+            apt) apt-get update && apt-get install -y --no-install-recommends ca-certificates git tar gzip ;;
+            fedora) dnf -y install git tar gzip ;;
+            tumbleweed) zypper --non-interactive install --no-recommends git tar gzip ;;
+            archlinux|manjaro)
+              pacman -Sy --noconfirm archlinux-keyring
+              if [[ "$DISTRO" == manjaro ]]; then
+                  pacman -S --noconfirm manjaro-keyring
+              fi
+              pacman -Syu --noconfirm --needed git tar gzip
+              ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          bash .github/scripts/dependencies.sh "${{ matrix.dependencies }}"
+      - uses: ./.github/actions/build-inputs
+      - name: Build and test Paperbox
+        run: bash .github/scripts/build.sh package
+      - name: Build native package
+        run: bash .github/scripts/package.sh "${{ matrix.format }}" "${{ matrix.distro }}-${{ matrix.compiler }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.distro }}-${{ matrix.compiler }}-${{ matrix.arch }}-package
+          path: |
+            build/packages/*.deb
+            build/packages/*.rpm
+            build/packages/*.pkg.tar.zst
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.distro }}-${{ matrix.compiler }}-${{ matrix.arch }}-test-results
+          path: build/*-tests.xml

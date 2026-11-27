@@ -1,0 +1,66 @@
+name: LLVM Coverage
+
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-26.04
+    env:
+      CC: clang
+      CXX: clang++
+      QT_QPA_PLATFORM: offscreen
+      LANGUAGE: en_US
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sudo bash .github/scripts/dependencies.sh apt
+      - uses: ./.github/actions/build-inputs
+      - run: bash .github/scripts/build.sh coverage
+      - name: Generate coverage reports
+        shell: bash
+        run: |
+          llvm-profdata merge -sparse build/profiles/*.profraw -o build/paperbox.profdata
+          objects=()
+          while IFS= read -r -d '' binary; do
+              if llvm-readelf --sections --wide "$binary" 2>/dev/null | grep '__llvm_covmap' >/dev/null; then
+                  objects+=(-object "$binary")
+              fi
+          done < <(find build/core/src build/core/test -type f -executable -print0)
+          test "${#objects[@]}" -gt 0
+          mkdir -p build/coverage
+          flags=(-instr-profile=build/paperbox.profdata -ignore-filename-regex='/thirdparty/|/test/|/build/')
+          llvm-cov report "${objects[@]}" "${flags[@]}" | tee build/coverage/summary.txt
+          llvm-cov show "${objects[@]}" "${flags[@]}" > build/coverage/llvm-cov.txt
+          llvm-cov export "${objects[@]}" "${flags[@]}" -format=lcov > build/coverage/paperbox.lcov
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: llvm-coverage
+          path: |
+            build/coverage/
+            build/core-tests.xml
+            build/core/Testing/Temporary/LastTest.log
+            build/core/compile_commands.json
+      - name: SonarQube scan
+        if: env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' && env.SONAR_PROJECT_KEY != ''
+        uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
+        with:
+          args: >
+            --define sonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
+            --define sonar.sources=src,include
+            --define sonar.tests=test
+            --define sonar.cfamily.compile-commands=build/core/compile_commands.json
+            --define sonar.cfamily.llvm-cov.reportPath=build/coverage/llvm-cov.txt

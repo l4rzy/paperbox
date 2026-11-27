@@ -1,0 +1,59 @@
+# Local build trees and reference checkouts
+/build/
+/build-*/
+/cmake-build-*/
+/reference/
+/harnesses/
+
+# Local MuPDF source trees (keep licenses and module-owned patches)
+/thirdparty/mupdf/
+/thirdparty/mupdf-*/
+
+# CMake and Ninja generated files, including accidental in-source builds
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+compile_commands.json
+CMakeUserPresets.json
+build.ninja
+rules.ninja
+.ninja_deps
+.ninja_log
+
+# Rust build output; keep Cargo manifests and lockfiles
+target/
+
+# Compiled objects, libraries and coverage output
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+
+# Python and editor caches
+__pycache__/
+*.pyc
+*.pyo
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Local agent configuration and account state
+/.agents/
+/.codex/
+/.aws/
+
+# Misc
+plan.md

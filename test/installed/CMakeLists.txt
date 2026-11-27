@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.20)
+project(PaperboxInstalledConsumer LANGUAGES CXX)
+enable_testing()
+
+set(components)
+if(WITH_NSS)
+    set(components COMPONENTS nss)
+endif()
+find_package(Paperbox CONFIG REQUIRED ${components}
+    PATHS "${PAPERBOX_PREFIX}" "${PAPERBOX_PREFIX}/${PACKAGE_INSTALL_DIR}" NO_DEFAULT_PATH)
+get_target_property(paperbox_type Paperbox::paperbox TYPE)
+if(NOT paperbox_type STREQUAL "STATIC_LIBRARY")
+    message(FATAL_ERROR "Expected a static library but found ${paperbox_type}")
+endif()
+add_executable(installed_host ../host_contract.cpp)
+target_link_libraries(installed_host PRIVATE Paperbox::paperbox)
+add_test(NAME installed_host COMMAND installed_host)
+
+if(WITH_NSS)
+    get_target_property(nss_type Paperbox::nss TYPE)
+    if(NOT nss_type STREQUAL "STATIC_LIBRARY")
+        message(FATAL_ERROR "Expected a static library but found ${nss_type}")
+    endif()
+    add_executable(installed_nss nss.cpp)
+    target_link_libraries(installed_nss PRIVATE Paperbox::nss)
+    add_test(NAME installed_nss COMMAND installed_nss)
+endif()

@@ -1,0 +1,81 @@
+name: Build and Release CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-build:
+    runs-on: ubuntu-26.04
+    outputs:
+      build: ${{ steps.decision.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: decision
+        shell: bash
+        run: |
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+              if [[ -n "$(git tag --list 'v*' --points-at "$GITHUB_SHA")" ]]; then
+                  build=false
+              fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  sanitizer:
+    needs: check-build
+    if: needs.check-build.outputs.build == 'true'
+    uses: ./.github/workflows/sanitize.yml
+
+  packages:
+    needs: check-build
+    if: needs.check-build.outputs.build == 'true'
+    uses: ./.github/workflows/package.yml
+
+  coverage:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/coverage.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  release:
+    name: Publish Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [sanitizer, packages]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify release version
+        run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-package'
+          path: release-assets
+          merge-multiple: true
+      - name: Publish packages
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          files: |
+            release-assets/paperbox-*.deb
+            release-assets/paperbox-*.rpm
+            release-assets/paperbox-*.pkg.tar.zst
+          fail_on_unmatched_files: true
+          generate_release_notes: true

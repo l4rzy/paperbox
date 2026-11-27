@@ -1,0 +1,19 @@
+name: Prepare Paperbox build inputs
+description: Fetch the pinned MuPDF source and prime Cargo's offline cache
+runs:
+  using: composite
+  steps:
+    - name: Install Rust and fetch locked dependencies
+      shell: bash
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --fail --silent --show-error https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+        fi
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        cargo fetch --locked --manifest-path src/worker/engine/kindle/Cargo.toml
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+    - name: Fetch and verify MuPDF
+      shell: bash
+      run: env -u MUPDF_VERSION python3 script/download-mupdf.py

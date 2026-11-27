@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef PAPERBOX_HOST_WORKER_CONNECTION_HPP
+#define PAPERBOX_HOST_WORKER_CONNECTION_HPP
+
+#include "host/runtime/restart_policy.hpp"
+#include "host/transport/worker_session.hpp"
+#include "internal/protocol/types.hpp"
+#include <condition_variable>
+#include <deque>
+#include <future>
+#include <thread>
+#include <type_traits>
+
+namespace paperbox::host {
+
+/// Native serialized execution; no consumer event loop is required. Ordinary
+/// events are owned values. A wakeup may only schedule delivery, never reenter.
+class WorkerConnection {
+  public:
+    explicit WorkerConnection(bool automaticRecovery = false);
+    ~WorkerConnection();
+    WorkerConnection(const WorkerConnection&) = delete;
+    WorkerConnection& operator=(const WorkerConnection&) = delete;
+    bool start(LaunchOptions options, ::paperbox::internal::protocol::PingResponse* info = nullptr);
+    void stop();
+    /// Nonblocking scheduling hook; replacement waits for any active hook.
+    void setEventWakeup(std::function<void()> wakeup);
+    /// The queue holds at most 256 events/64 MiB; overflow fails the session.
+    std::deque<Event> takeEvents();
+    std::optional<Event> waitEvent(std::chrono::milliseconds timeout);
+
+    std::uint64_t documentEpoch() const noexcept { return m_session.documentEpoch(); }
+
+    State state() const noexcept { return m_state.load(); }
+
+    std::uint64_t restartCount() const noexcept { return m_restartCount.load(); }
+
+    ::paperbox::internal::protocol::PingResponse workerInfo() const;
+    void commitSessionReady();
+    void commitSessionFailed();
+
+    // Internal execution surface for the typed facade and protocol tests.
+    template <class Fn, class Result = std::invoke_result_t<Fn, WorkerSession&>>
+    Result invoke(Fn&& fn, Result initial = {})
+    {
+        return submit(std::forward<Fn>(fn), std::move(initial), false);
+    }
+
+    template <class Fn, class Result = std::invoke_result_t<Fn, WorkerSession&>>
+    std::future<Result> enqueue(Fn&& fn, Result initial, std::function<void()> completed)
+    {
+        return submitAsync(std::forward<Fn>(fn), std::move(initial), false, false, std::move(completed));
+    }
+
+  private:
+    struct Wakeup;
+
+    template <class Fn, class Result> Result submit(Fn&& fn, Result initial, bool control, bool stopBarrier = false)
+    {
+        return submitAsync(std::forward<Fn>(fn), std::move(initial), control, stopBarrier, {}).get();
+    }
+
+    template <class Fn, class Result>
+    std::future<Result> submitAsync(Fn&& fn, Result initial, bool control, bool stopBarrier,
+                                    std::function<void()> completed)
+    {
+        std::unique_lock lock(m_commandsMutex);
+        if (std::this_thread::get_id() == m_thread.get_id() || m_quitting ||
+            (m_commands.size() >= 256 && !stopBarrier) || (!control && m_stopping.load())) {
+            std::promise<Result> rejected;
+            rejected.set_value(std::move(initial));
+            return rejected.get_future();
+        }
+        const auto generation = m_generation;
+        auto task = std::make_shared<std::packaged_task<Result()>>([this, generation, control, stopBarrier,
+                                                                    fn = std::forward<Fn>(fn),
+                                                                    initial = std::move(initial)]() mutable -> Result {
+            {
+                const std::lock_guard policy(m_commandsMutex);
+                if ((!stopBarrier && generation != m_generation) || (!control && m_stopping.load()))
+                    return std::move(initial);
+            }
+            return fn(m_session);
+        });
+        auto result = task->get_future();
+        m_commands.emplace_back([task, completed = std::move(completed)] {
+            (*task)();
+            if (completed)
+                completed();
+        });
+        lock.unlock();
+        wake();
+        return result;
+    }
+
+    void onSessionEvent(Event event);
+    void scheduleRestart();
+    void serviceRestart();
+    void clearEvents();
+    void publishInfo(::paperbox::internal::protocol::PingResponse info);
+    const bool m_automaticRecovery;
+    RestartPolicy m_restartPolicy;
+    LaunchOptions m_launchOptions;
+    std::optional<std::chrono::steady_clock::time_point> m_restartAt;
+    std::atomic<State> m_state{State::Stopped};
+    std::atomic<std::uint64_t> m_restartCount{0};
+    mutable std::mutex m_infoMutex;
+    ::paperbox::internal::protocol::PingResponse m_info;
+    void run();
+    void wake();
+    void pushEvent(Event event);
+    std::shared_ptr<Wakeup> m_wakeup;
+    std::atomic<bool> m_stopping{true};
+    std::mutex m_commandsMutex;
+    std::mutex m_startMutex;
+    std::mutex m_stopMutex;
+    std::deque<std::function<void()>> m_commands;
+    std::uint64_t m_generation = 0;
+    bool m_quitting = false;
+    std::mutex m_eventsMutex;
+    std::condition_variable m_eventsReady;
+    std::deque<Event> m_events;
+    std::size_t m_eventBytes = 0;
+    std::function<void()> m_eventWakeup;
+    std::atomic<bool> m_eventOverflow{false};
+    bool m_terminal = false;
+    WorkerSession m_session;
+    std::thread m_thread;
+};
+
+} // namespace paperbox::host
+#endif

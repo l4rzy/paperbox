@@ -1,0 +1,92 @@
+{
+  "version": 2,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "host",
+      "displayName": "Native host and tests",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "PAPERBOX_BUILD_HOST": "ON",
+        "PAPERBOX_BUILD_TESTING": "ON",
+        "PAPERBOX_BUILD_WORKER": "OFF"
+      }
+    },
+    {
+      "name": "host-debug",
+      "displayName": "Native host with IPC diagnostics",
+      "inherits": "host",
+      "cacheVariables": { "PAPERBOX_DEBUG_BUILD": "ON" }
+    },
+    {
+      "name": "full",
+      "displayName": "Host, worker, NSS, and native and Qt tests",
+      "inherits": "host",
+      "cacheVariables": {
+        "PAPERBOX_BUILD_WORKER": "ON",
+        "PAPERBOX_BUILD_NSS": "ON",
+        "PAPERBOX_BUILD_QT_TESTS": "ON",
+        "ENABLE_BUILD_TREE_WORKER": "ON",
+        "PAPERBOX_ENABLE_ASAN": "OFF",
+        "PAPERBOX_ENABLE_COVERAGE": "OFF",
+        "PAPERBOX_DISABLE_WORKER_SANDBOX": "OFF"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Full release build",
+      "inherits": "full",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ENABLE_BUILD_TREE_WORKER": "OFF"
+      }
+    },
+    {
+      "name": "asan",
+      "displayName": "Full build with AddressSanitizer",
+      "inherits": "full",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "PAPERBOX_ENABLE_ASAN": "ON",
+        "PAPERBOX_DISABLE_WORKER_SANDBOX": "ON"
+      }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Full build with LLVM coverage",
+      "inherits": "full",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "PAPERBOX_ENABLE_COVERAGE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "host", "configurePreset": "host" },
+    { "name": "host-debug", "configurePreset": "host-debug" },
+    { "name": "full", "configurePreset": "full" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "coverage", "configurePreset": "coverage" }
+  ],
+  "testPresets": [
+    { "name": "host", "configurePreset": "host", "output": { "outputOnFailure": true } },
+    { "name": "host-debug", "configurePreset": "host-debug", "output": { "outputOnFailure": true } },
+    { "name": "full", "configurePreset": "full", "output": { "outputOnFailure": true } },
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "output": { "outputOnFailure": true },
+      "environment": { "LLVM_PROFILE_FILE": "${sourceDir}/build/profiles/%p-%m.profraw" }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+#ifndef PAPERBOX_SHARED_COMPAT_HPP
+#define PAPERBOX_SHARED_COMPAT_HPP
+
+#include <string_view>
+
+namespace paperbox {
+
+// MuPDF version this project builds against (cmake/mupdf.version). The
+// worker additionally reports its runtime MuPDF version in the ping response.
+inline constexpr std::string_view PAPERBOX_MUPDF_VERSION = "@PAPERBOX_MUPDF_REQUIRED_VERSION@";
+
+/// Build identity shared with the upstream EPUB cache.
+inline constexpr std::string_view PAPERBOX_ENGINE_CACHE_ID = "@PAPERBOX_ENGINE_CACHE_ID@";
+
+} // namespace paperbox
+
+namespace paperbox::internal::ipc {
+
+// Build identity; the independent Paperbox wire revision is in transport/common.hpp.
+inline constexpr std::string_view COMPAT = "@PAPERBOX_COMPAT_VERSION@";
+
+} // namespace paperbox::internal::ipc
+
+#endif // PAPERBOX_SHARED_COMPAT_HPP
