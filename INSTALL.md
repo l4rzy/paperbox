@@ -10,6 +10,7 @@ make host
 ```
 
 Use `make host-debug` to include IPC diagnostics.
+Pass `CMAKE_ARGS="-DBUILD_SHARED_LIBS=ON"` to build shared libraries.
 
 ## Worker and tests
 
@@ -38,8 +39,13 @@ External copies must already contain the required patches. Set
 `PAPERBOX_USE_SYSTEM_MUPDF=ON` to use the system MuPDF package.
 
 Run `make release`, `make asan`, or `make coverage` for the corresponding
-CMake presets. Pass extra CMake flags through `CMAKE_ARGS` and CTest flags
-through `CTEST_ARGS`. The default `make` builds the host, worker, NSS library,
+CMake presets. The coverage preset disables sandbox activation in the worker
+so it can write LLVM profiles. The separate sandbox regression test exercises
+activation in that build. The release preset builds shared host and NSS
+libraries with SONAMEs `libpaperbox.so.1` and `libpaperbox-nss.so.1`.
+
+Pass extra CMake flags through `CMAKE_ARGS` and CTest flags through
+`CTEST_ARGS`. The default `make` builds the host, worker, NSS library,
 and native tests in `build/`. Run `make test` to run those tests and set
 `BUILD_DIR` to choose a different directory.
 

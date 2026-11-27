@@ -29,14 +29,16 @@ if(PAPERBOX_BUILD_HOST)
     add_executable(paperbox_host_contract host_contract.cpp)
     target_link_libraries(paperbox_host_contract PRIVATE Paperbox::paperbox)
     add_test(NAME paperbox_host_contract COMMAND paperbox_host_contract)
-    # The external package consumer links the archives without instrumentation.
+    # The external package consumer builds without instrumentation.
     if(NOT PAPERBOX_ENABLE_ASAN AND NOT PAPERBOX_ENABLE_COVERAGE AND NOT CMAKE_CROSSCOMPILING AND
        NOT IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}" AND NOT IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
         add_test(NAME paperbox_installed_package
             COMMAND ${CMAKE_COMMAND}
                 "-DPAPERBOX_BINARY_DIR=${PROJECT_BINARY_DIR}"
-                "-DPACKAGE_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/installed/static/$<CONFIG>"
+                "-DPACKAGE_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/installed/$<TARGET_PROPERTY:paperbox_host,TYPE>/$<CONFIG>"
                 "-DPACKAGE_INSTALL_DIR=${paperbox_package_dir}"
+                "-DLIBRARY_TYPE=$<TARGET_PROPERTY:paperbox_host,TYPE>"
+                "-DLIBRARY_SOVERSION=${PAPERBOX_SOVERSION}"
                 "-DWITH_NSS=${PAPERBOX_BUILD_NSS}"
                 "-DTEST_CONFIG=$<CONFIG>"
                 "-DTEST_GENERATOR=${CMAKE_GENERATOR}"

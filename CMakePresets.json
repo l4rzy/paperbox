@@ -35,10 +35,11 @@
     },
     {
       "name": "release",
-      "displayName": "Full release build",
+      "displayName": "Full release build with shared libraries",
       "inherits": "full",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_SHARED_LIBS": "ON",
         "ENABLE_BUILD_TREE_WORKER": "OFF"
       }
     },
@@ -60,7 +61,8 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++",
-        "PAPERBOX_ENABLE_COVERAGE": "ON"
+        "PAPERBOX_ENABLE_COVERAGE": "ON",
+        "PAPERBOX_DISABLE_WORKER_SANDBOX": "ON"
       }
     }
   ],

@@ -17,12 +17,17 @@ stem="paperbox-$version-$variant-$architecture"
 
 case "$format" in
     DEB|RPM)
+        printf '%s\n' \
+            'Paperbox is a C++23 library for building document readers.' \
+            'It uses MuPDF to process documents in a sandboxed worker on Linux.' \
+            > "$scratch/description.txt"
         cat > "$scratch/CPackConfig.cmake" <<CONFIG
 set(CPACK_PACKAGE_NAME "paperbox")
 set(CPACK_PACKAGE_VERSION "$version")
 set(CPACK_PACKAGE_FILE_NAME "$stem")
 set(CPACK_PACKAGE_CONTACT "Paperbox maintainers")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Paperbox document library and worker")
+set(CPACK_PACKAGE_DESCRIPTION_FILE "$scratch/description.txt")
 set(CPACK_PACKAGE_LICENSE "GPL-3.0-or-later")
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libmd0, libfreetype6, libbrotli1, libjpeg62-turbo | libjpeg-turbo8, libnss3, libseccomp2, zlib1g")
@@ -53,7 +58,7 @@ arch=('$architecture')
 license=('GPL-3.0-or-later')
 depends=('libmd' 'freetype2' 'brotli' 'libjpeg-turbo' 'nss' 'libseccomp' 'zlib')
 optdepends=('tesseract-data-eng: English OCR')
-options=('!strip' '!debug' 'staticlibs')
+options=('!strip' '!debug')
 package() {
     cp -a --no-preserve=ownership "$stage/." "\$pkgdir/"
 }
@@ -76,5 +81,9 @@ esac
 
 grep -E '(^|/)paperbox/paperbox-worker$' "$scratch/files"
 grep -E '(^|/)cmake/Paperbox/PaperboxConfig\.cmake$' "$scratch/files"
-grep -E '(^|/)libpaperbox\.a$' "$scratch/files"
-grep -E '(^|/)libpaperbox-nss\.a$' "$scratch/files"
+sed 's|.*/||' "$scratch/files" > "$scratch/basenames"
+for library in libpaperbox libpaperbox-nss; do
+    for suffix in so so.1 "so.$version"; do
+        grep -Fx "$library.$suffix" "$scratch/basenames"
+    done
+done

@@ -4,6 +4,11 @@
 include_directories("${PROJECT_SOURCE_DIR}/src")
 include_directories(SYSTEM "${PROJECT_SOURCE_DIR}/thirdparty")
 
+set(wrapped_host_library paperbox_host)
+if(TARGET paperbox_host_test_static)
+    set(wrapped_host_library paperbox_host_test_static)
+endif()
+
 add_executable(test_host_processmemory process_memory.cpp)
 set_target_properties(test_host_processmemory PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
 target_link_libraries(test_host_processmemory PRIVATE paperbox_host)
@@ -25,14 +30,14 @@ set_tests_properties(test_host_renderedframe PROPERTIES LABELS "host;security" T
 
 add_executable(test_host_files files.cpp)
 set_target_properties(test_host_files PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
-target_link_libraries(test_host_files PRIVATE Paperbox::paperbox)
+target_link_libraries(test_host_files PRIVATE ${wrapped_host_library})
 target_link_options(test_host_files PRIVATE "LINKER:--wrap=write" "LINKER:--wrap=fsync" "LINKER:--wrap=rename")
 add_test(NAME test_host_files COMMAND test_host_files)
 set_tests_properties(test_host_files PROPERTIES LABELS "host;security" TIMEOUT 15)
 
 add_executable(test_host_caching caching.cpp)
 set_target_properties(test_host_caching PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
-target_link_libraries(test_host_caching PRIVATE Paperbox::paperbox)
+target_link_libraries(test_host_caching PRIVATE ${wrapped_host_library})
 target_link_options(test_host_caching PRIVATE "LINKER:--wrap=pread")
 add_test(NAME test_host_caching COMMAND test_host_caching)
 set_tests_properties(test_host_caching PROPERTIES LABELS "host;security" TIMEOUT 15)
@@ -124,7 +129,7 @@ endforeach()
 # Explicit local microbenchmark; timing is never a test pass/fail condition.
 add_executable(benchmark_host EXCLUDE_FROM_ALL benchmark.cpp)
 set_target_properties(benchmark_host PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
-target_link_libraries(benchmark_host PRIVATE Paperbox::paperbox)
+target_link_libraries(benchmark_host PRIVATE ${wrapped_host_library})
 target_link_options(benchmark_host PRIVATE "LINKER:--wrap=poll")
 
 if(PAPERBOX_BUILD_WORKER)

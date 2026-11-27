@@ -148,25 +148,7 @@ bool testDocuments(const std::filesystem::path& root, const char* worker, const 
     WorkerClient client;
     CHECK(client.start({worker, {}, {}, {}}));
     std::vector<PageInfo> pages;
-    struct Case {
-        const char* fixture;
-        SignatureStatus status;
-        bool total;
-    };
-    const Case cases[]{
-        {"digital_signature.pdf", SignatureStatus::Valid, true},
-        {"digital_signature2.pdf", SignatureStatus::DigestMismatch, false},
-    };
-    for (const auto& row : cases) {
-        CHECK(client.open(fixtures / row.fixture, {}, &pages) == OpenStatus::Success);
-        validateDocumentSignatures(client, pages, false);
-        CHECK(!pages.empty() && pages.front().signatureFields.size() == 1);
-        const auto& field = pages.front().signatureFields.front();
-        CHECK(field.signatureStatus == row.status && field.signsTotalDocument == row.total);
-        CHECK(field.signerName == "John B Harris" && field.hashAlgorithm == HashAlgorithm::Sha1);
-        CHECK(client.close());
-    }
-
+    // Sign with the certificate created for this run so expiry cannot change the fixture.
     CHECK(client.open(fixtures / "forms/application.pdf", {}, &pages) == OpenStatus::Success);
     SignOptions request;
     request.page = 0;
@@ -178,12 +160,40 @@ bool testDocuments(const std::filesystem::path& root, const char* worker, const 
     const auto response = client.signToFile(request, makeSigningProvider({}), output);
     CHECK(response.result == SigningResult::Success);
     CHECK(client.close());
-    CHECK(client.open(output, {}, &pages) == OpenStatus::Success);
-    validateDocumentSignatures(client, pages, false);
-    CHECK(!pages.empty() && pages.front().signatureFields.size() == 1);
-    const auto& field = pages.front().signatureFields.front();
-    CHECK(field.signatureStatus == SignatureStatus::Valid && field.signsTotalDocument);
-    CHECK(field.signerName == "Paperbox Test" && field.hashAlgorithm == HashAlgorithm::Sha256);
+
+    const auto tampered = root / "tampered.pdf";
+    std::error_code copyError;
+    CHECK(std::filesystem::copy_file(output, tampered, copyError));
+    {
+        const FileDescriptor file(::open(tampered.c_str(), O_RDWR | O_CLOEXEC));
+        CHECK(file);
+        // Change the signed PDF version digit without shifting the byte range.
+        char header[8]{};
+        CHECK(::pread(file.get(), header, sizeof(header), 0) == sizeof(header));
+        CHECK(std::string_view(header, sizeof(header)).starts_with("%PDF-1."));
+        const char minor = header[7] == '7' ? '6' : '7';
+        CHECK(::pwrite(file.get(), &minor, 1, 7) == 1);
+        CHECK(::lseek(file.get(), 0, SEEK_END) >= 0 && ::write(file.get(), "\n", 1) == 1);
+    }
+
+    struct Case {
+        std::filesystem::path path;
+        SignatureStatus status;
+        bool total;
+    };
+    const Case cases[]{
+        {output, SignatureStatus::Valid, true},
+        {tampered, SignatureStatus::DigestMismatch, false},
+    };
+    for (const auto& row : cases) {
+        CHECK(client.open(row.path, {}, &pages) == OpenStatus::Success);
+        validateDocumentSignatures(client, pages, false);
+        CHECK(!pages.empty() && pages.front().signatureFields.size() == 1);
+        const auto& field = pages.front().signatureFields.front();
+        CHECK(field.signatureStatus == row.status && field.signsTotalDocument == row.total);
+        CHECK(field.signerName == "Paperbox Test" && field.hashAlgorithm == HashAlgorithm::Sha256);
+        CHECK(client.close());
+    }
     return true;
 }
 

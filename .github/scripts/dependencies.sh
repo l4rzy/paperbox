@@ -19,7 +19,8 @@ case "$1" in
     tumbleweed)
         zypper --non-interactive refresh
         zypper --non-interactive dup --no-recommends
-        zypper --non-interactive install --no-recommends \
+        # rpm-build requires GNU awk, which conflicts with the base image's BusyBox applet.
+        zypper --non-interactive install --no-recommends -- gawk -busybox-gawk \
             ca-certificates curl git make gcc-c++ clang cmake ninja pkgconf-pkg-config patch python3 rpm-build \
             libmd-devel libbrotli-devel freetype2-devel libjpeg8-devel mozilla-nss-devel mozilla-nss-tools \
             libseccomp-devel openssl tesseract-ocr-traineddata-eng zlib-devel qt6-base-devel

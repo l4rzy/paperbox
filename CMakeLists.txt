@@ -5,6 +5,9 @@ project(Paperbox VERSION "${PAPERBOX_VERSION}" LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 
+option(BUILD_SHARED_LIBS "Build shared Paperbox host and NSS libraries" OFF)
+set(PAPERBOX_SOVERSION 1)
+
 option(PAPERBOX_BUILD_HOST "Build the native host library" ON)
 option(PAPERBOX_BUILD_WORKER "Build the native document worker (requires MuPDF and cached Rust dependencies)" OFF)
 option(PAPERBOX_BUILD_NSS "Build the optional host library for NSS-backed PDF signatures" OFF)
