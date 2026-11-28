@@ -20,21 +20,27 @@ namespace {
 
 class Secret {
   public:
-    explicit Secret(std::string_view password) : m_bytes(password.size() + 1), m_valid(!password.contains('\0'))
+    explicit Secret(std::string_view password)
     {
-        if (m_valid)
-            std::ranges::copy(password, m_bytes.begin());
+        // Reserve room for the terminator before searching or copying the view.
+        if (password.size() >= m_bytes.max_size() || password.contains('\0'))
+            return;
+        m_bytes.resize(password.size() + 1);
+        std::ranges::copy(password, m_bytes.begin());
     }
 
-    ~Secret() { explicit_bzero(m_bytes.data(), m_bytes.size()); }
+    ~Secret()
+    {
+        if (!m_bytes.empty())
+            explicit_bzero(m_bytes.data(), m_bytes.size());
+    }
     Secret(const Secret&) = delete;
     Secret& operator=(const Secret&) = delete;
 
-    const char* data() const { return m_valid ? m_bytes.data() : nullptr; }
+    const char* data() const { return m_bytes.empty() ? nullptr : m_bytes.data(); }
 
   private:
     std::vector<char> m_bytes;
-    bool m_valid;
 };
 
 bool authenticateSigningKey(CERTCertificate* cert, const char* password)
