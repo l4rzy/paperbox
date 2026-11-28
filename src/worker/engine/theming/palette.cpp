@@ -145,10 +145,9 @@ ThemePageInfo inspectThemePage(fz_context* context, fz_page* page, fz_rect bound
             // Non-isolated groups can depend on everything painted before them.
             // Their original paints must be composited before recoloring.
             auto* state = reinterpret_cast<PageProbe*>(dev);
-            const int mode = blendmode & FZ_BLEND_MODEMASK;
             // Highlights need Multiply against the themed backdrop to retain text contrast.
-            state->info->needsCompositing |=
-                knockout != 0 || (mode != FZ_BLEND_NORMAL && !(state->highlight && mode == FZ_BLEND_MULTIPLY));
+            const bool themedHighlight = state->highlight && blendmode == FZ_BLEND_MULTIPLY;
+            state->info->needsCompositing |= knockout != 0 || (blendmode != FZ_BLEND_NORMAL && !themedHighlight);
             fz_begin_group(ctx, dev->passthrough, area, cs, isolated, knockout, blendmode, alpha);
         };
         fz_drop_device(context, device);

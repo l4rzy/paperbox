@@ -914,15 +914,20 @@ class TestEpub : public QObject {
         QTest::addColumn<QString>("display");
         QTest::addColumn<bool>("pageEnd");
         QTest::addColumn<bool>("clear");
+        QTest::addColumn<bool>("useImageAttributes");
         for (const auto& side : {QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("none")}) {
             for (const auto& display : {QStringLiteral("inline"), QStringLiteral("block")}) {
                 for (const bool pageEnd : {false, true}) {
                     QTest::newRow(qPrintable(side + '-' + display + (pageEnd ? "-page-end" : "")))
-                        << side << display << pageEnd << false;
+                        << side << display << pageEnd << false << false;
                 }
-                QTest::newRow(qPrintable(side + '-' + display + "-clear")) << side << display << false << true;
+                QTest::newRow(qPrintable(side + '-' + display + "-clear")) << side << display << false << true << false;
             }
         }
+        QTest::newRow("left-inline-image-attributes")
+            << QStringLiteral("left") << QStringLiteral("inline") << false << false << true;
+        QTest::newRow("right-block-image-attributes")
+            << QStringLiteral("right") << QStringLiteral("block") << false << false << true;
     }
 
     void testFloatingImages()
@@ -934,7 +939,8 @@ class TestEpub : public QObject {
         QFETCH(QString, display);
         QFETCH(bool, pageEnd);
         QFETCH(bool, clear);
-        QImage image(40, 100, QImage::Format_RGB32);
+        QFETCH(bool, useImageAttributes);
+        QImage image(20, 50, QImage::Format_RGB32);
         image.fill(Qt::red);
         QByteArray png;
         QBuffer buffer(&png);
@@ -945,17 +951,18 @@ class TestEpub : public QObject {
         QFile html(directory.filePath(QStringLiteral("float.html")));
         QVERIFY(html.open(QIODevice::WriteOnly));
         const auto content =
-            QStringLiteral(
-                "<html><head><style>@page { margin: 12pt; } body { margin: 0; font-size: 12pt; }"
-                "p { margin: 0; line-height: 20pt; } img { float: %1; display: %2; width: 40pt; height: 100pt;"
-                "margin: 0 6pt 0 6pt; } </style></head><body><div style='height: %3pt'></div>"
-                "<div><img src='data:image/png;base64,%4'/><p>First</p><p>Second</p></div>"
-                "<p style='clear: %5'>Third</p><p>Fourth</p><p>Fifth</p><p>Sixth</p><p>Seventh</p>"
-                "<p style='clear: both'>Cleared</p></body></html>")
+            QStringLiteral("<html><head><style>@page { margin: 12pt; } body { margin: 0; font-size: 12pt; }"
+                           "p { margin: 0; line-height: 20pt; } img { float: %1; display: %2; %6"
+                           "margin: 0 6pt 0 6pt; } </style></head><body><div style='height: %3pt'></div>"
+                           "<div><img src='data:image/png;base64,%4'%7/><p>First</p><p>Second</p></div>"
+                           "<p style='clear: %5'>Third</p><p>Fourth</p><p>Fifth</p><p>Sixth</p><p>Seventh</p>"
+                           "<p style='clear: both'>Cleared</p></body></html>")
                 .arg(side, display)
                 .arg(pageEnd ? 170 : 0)
                 .arg(QString::fromLatin1(png.toBase64()))
                 .arg(clear ? "both" : "none")
+                .arg(useImageAttributes ? QString() : QStringLiteral("width: 40pt; height: 100pt; "))
+                .arg(useImageAttributes ? QStringLiteral(" width='40' height='100'") : QString())
                 .toUtf8();
         QCOMPARE(html.write(content), content.size());
         html.close();
@@ -977,6 +984,8 @@ class TestEpub : public QObject {
             QVERIFY2(inspection.error.isEmpty(), qPrintable(inspection.error));
             QCOMPARE(inspection.images.size(), 1);
             const auto bounds = inspection.images.front();
+            QVERIFY(std::abs(bounds.x1 - bounds.x0 - 40) < 0.01f);
+            QVERIFY(std::abs(bounds.y1 - bounds.y0 - 100) < 0.01f);
             const auto first = inspection.lines.value(QStringLiteral("First"));
             const auto third = inspection.lines.value(QStringLiteral("Third"));
             const auto sixth = inspection.lines.value(QStringLiteral("Sixth"));

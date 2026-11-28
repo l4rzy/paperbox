@@ -888,56 +888,7 @@
  
  	html->page_w = w - html->page_margin[L] - html->page_margin[R];
  	if (html->page_w <= 72)
-@@ -3319,6 +3469,8 @@
- 	}
- 	return (fz_css_color){ 0, 0, 0, 0 };
- }
-+
-+static int draw_block_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart);
- 
- static int draw_flow_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart)
- {
-@@ -3369,7 +3521,7 @@
- 				}
- 			}
- 
--			if (node->type == FLOW_IMAGE)
-+			if (node->type == FLOW_IMAGE || node->type == FLOW_BLOCK)
- 			{
- 				if (node->y >= page_bot || node->y + node->h <= page_top)
- 					continue;
-@@ -3402,7 +3554,7 @@
- 					draw_rect(ctx, dev, ctm, page_top, bg,
- 						node->x, node->y - 0.8f * node->h, node->x + node->w, node->y + 0.2f * node->h);
- 
--				line_width = fz_from_css_number(style->text_stroke_width, em, em, 0);
-+				line_width = fz_from_css_number(style->text_stroke_width, em, em, 0, node->box->s.layout.rem);
- 				filling = style->text_fill_color.a != 0;
- 				stroking = style->text_stroke_color.a != 0;
- 				if (stroking)
-@@ -3559,7 +3711,7 @@
- 					y += y_advance * node_scale;
- 				}
- 			}
--			else if (node->type == FLOW_IMAGE)
-+			else if (node->type == FLOW_IMAGE || node->type == FLOW_BLOCK)
- 			{
- 				if (text)
- 				{
-@@ -3577,7 +3729,11 @@
- 					fz_drop_text(ctx, text);
- 					text = NULL;
- 				}
--				if (style->visibility == V_VISIBLE)
-+				if (node->type == FLOW_BLOCK)
-+				{
-+					(void)draw_block_box(ctx, node->box, page_top, page_bot, dev, ctm, hb_buf, NULL);
-+				}
-+				else if (style->visibility == V_VISIBLE)
- 				{
- 					float alpha = style->color.a / 255.0f;
- 					fz_matrix itm = fz_pre_translate(ctm, node->x, node->y - page_top);
-@@ -3884,7 +4040,7 @@
+@@ -4003,7 +4153,7 @@
  	}
  	else
  	{
@@ -946,14 +897,64 @@
  		float a = box->s.layout.em * 0.8f;
  		float d = box->s.layout.em * 0.2f;
  		if (a + d > h)
-@@ -3934,7 +4090,6 @@
- 		fz_rethrow(ctx);
+@@ -4093,6 +4243,8 @@
+ 
  }
  
--static int draw_block_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart);
- static int draw_table_row(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart);
++static int draw_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart);
++
+ static int draw_flow_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart)
+ {
+ 	fz_html_flow *node;
+@@ -4143,7 +4296,7 @@
+ 				}
+ 			}
  
- static int draw_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart)
+-			if (node->type == FLOW_IMAGE)
++			if (node->type == FLOW_IMAGE || node->type == FLOW_BLOCK)
+ 			{
+ 				if (node->y >= page_bot || node->y + node->h <= page_top)
+ 					continue;
+@@ -4176,7 +4329,7 @@
+ 					draw_rect(ctx, dev, ctm, page_top, bg,
+ 						node->x, node->y - 0.8f * node->h, node->x + node->w, node->y + 0.2f * node->h);
+ 
+-				line_width = fz_from_css_number(style->text_stroke_width, em, em, 0);
++				line_width = fz_from_css_number(style->text_stroke_width, em, em, 0, node->box->s.layout.rem);
+ 				filling = style->text_fill_color.a != 0;
+ 				stroking = style->text_stroke_color.a != 0;
+ 				if (stroking)
+@@ -4333,7 +4486,7 @@
+ 					y += y_advance * node_scale;
+ 				}
+ 			}
+-			else if (node->type == FLOW_IMAGE)
++			else if (node->type == FLOW_IMAGE || node->type == FLOW_BLOCK)
+ 			{
+ 				if (text)
+ 				{
+@@ -4351,7 +4504,11 @@
+ 					fz_drop_text(ctx, text);
+ 					text = NULL;
+ 				}
+-				if (style->visibility == V_VISIBLE)
++				if (node->type == FLOW_BLOCK)
++				{
++					(void)draw_box(ctx, node->box, page_top, page_bot, dev, ctm, hb_buf, NULL);
++				}
++				else if (style->visibility == V_VISIBLE)
+ 				{
+ 					float alpha = style->color.a / 255.0f;
+ 					fz_matrix itm = fz_pre_translate(ctm, node->x, node->y - page_top);
+@@ -4399,8 +4555,6 @@
+ 	return restartable_ended;
+ }
+ 
+-static int draw_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart);
+-
+ static int draw_block_box(fz_context *ctx, fz_html_box *box, float page_top, float page_bot, fz_device *dev, fz_matrix ctm, hb_buffer_t *hb_buf, fz_html_restarter *restart, fz_css_color bg1, fz_css_color bg2)
+ {
+ 	fz_html_box *child;
 @@ -4642,56 +4797,63 @@
  	story->complete = 0;
  }

@@ -44,23 +44,18 @@
  	{
 --- a/source/html/html-parse.c
 +++ b/source/html/html-parse.c
-@@ -1340,6 +1340,8 @@
- static void gen2_image_html(fz_context *ctx, struct genstate *g, fz_html_box *root_box, fz_xml *node, int display, fz_css_style *style)
+@@ -1356,8 +1356,13 @@
  {
  	const char *src = fz_xml_att(node, "src");
 +	if (display == DIS_NONE)
 +		return;
  	if (src)
  	{
- 		fz_css_style local_style = *style;
-@@ -1360,6 +1362,9 @@
- 		}
- 
- 		img = load_html_image(ctx, g->zip, g->base_uri, src);
+ 		fz_image *img = load_html_image(ctx, g->zip, g->base_uri, src);
 +		/* Floated replaced elements establish their own block. */
-+		if (local_style.float_side)
++		if (style->float_side)
 +			display = DIS_BLOCK;
- 		gen2_image_common(ctx, g, root_box, node, img, display, &local_style);
+ 		gen2_image_common(ctx, g, root_box, node, img, display, style);
  	}
  }
 --- a/source/html/html-layout.c

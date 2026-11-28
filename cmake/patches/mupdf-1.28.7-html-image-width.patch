@@ -18,10 +18,10 @@
  
  #ifdef DEBUG_HTML_SEQ
  	{
-@@ -1326,6 +1327,7 @@
+@@ -1342,6 +1343,7 @@
  	{
  		root_box = find_block_context(ctx, root_box);
- 		img_block_box = new_box(ctx, g, node, BOX_BLOCK, style);
+ 		img_block_box = new_box(ctx, g, node, BOX_BLOCK, &local_style);
 +		img_block_box->is_image_block = 1;
  		append_box(ctx, root_box, img_block_box);
  

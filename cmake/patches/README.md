@@ -25,7 +25,7 @@ number tree while page rearrangement replaces `/ParentTree` and copies retained
 pages' entries. This prevents use-after-free of the borrowed dictionary value.
 Coverage lives in `test/worker/document.cpp` (`flattenTaggedPageSelection`).
 
-`mupdf-1.28.5-html-layout.patch` measures inline images using the same
+`mupdf-1.28.7-html-layout.patch` measures inline images using the same
 baseline offsets as placement, reserving both ascent and descent for vertical
 alignment. Line-relative top/bottom images impose a minimum line height. This
 prevents images aligned to the middle, text edges, or explicit offsets from
@@ -98,7 +98,7 @@ Okular records undo per UI group, so uneven sets of mirrored options can still
 omit the previous selection in another group from undo history. Selection and
 persistence follow the PDF flag; fixing that undo limitation requires host support.
 
-`mupdf-1.28.5-html-image-float.patch` supports left/right floating HTML images,
+`mupdf-1.28.7-html-image-float.patch` supports left/right floating HTML images,
 including their margins, line-by-line text wrapping across paragraph and container
 boundaries, `clear`, and image pagination. Float overflow contributes to document
 height and remains drawable when the enclosing paragraph ends on an earlier page.
