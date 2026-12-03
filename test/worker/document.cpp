@@ -2956,15 +2956,18 @@ class TestDocument : public QObject {
     {
         QTest::addColumn<bool>("shared");
         QTest::addColumn<bool>("extras");
-        QTest::newRow("single-widget") << false << false;
-        QTest::newRow("shared-widgets") << true << false;
-        QTest::newRow("shared-with-unrelated-data") << true << true;
+        QTest::addColumn<bool>("malformedAnnots");
+        QTest::newRow("single-widget") << false << false << false;
+        QTest::newRow("shared-widgets") << true << false << false;
+        QTest::newRow("shared-with-unrelated-data") << true << true << false;
+        QTest::newRow("malformed-annots") << false << false << true;
     }
 
     void formMutationsCollectOnlyEditableWidgets()
     {
         QFETCH(bool, shared);
         QFETCH(bool, extras);
+        QFETCH(bool, malformedAnnots);
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
 
@@ -2979,7 +2982,8 @@ class TestDocument : public QObject {
                 QByteArray(extras ? "9 0 R 10 0 R 11 0 R 12 0 R" : "") + "] >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R /Annots [" +
                 QByteArray(shared ? "7 0 R" : "") + "] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R " +
+                QByteArray(malformedAnnots ? "/Annots 42" : "") + " >>",
             "<< /Type /Annot /Subtype /Widget /Parent 8 0 R /P 3 0 R /Rect [10 10 90 30] >>",
             "<< /Type /Annot /Subtype /Widget /Parent 8 0 R /P 4 0 R /Rect [10 10 90 30] >>",
             "<< /FT /Tx /T (Shared) /V (initial) /DA (/Helv 10 Tf 0 g) /Kids [6 0 R " +
@@ -3008,8 +3012,29 @@ class TestDocument : public QObject {
         ::paperbox::worker::engine::PdfDocument document;
         QVERIFY2(document.openFd(::dup(file.handle()), "mutations.pdf", &error), error.c_str());
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(document.updateFormField(0, 6, ::paperbox::model::FormTextValue{"updated"}, &mutations, &error),
-                 error.c_str());
+        auto* context = document.context();
+        auto* native = document.document();
+        struct PageLoads {
+            fz_document_load_page_fn* load;
+            std::array<int, 3> counts{};
+        } pageLoads{native->load_page};
+        {
+            auto* previousUser = fz_user_context(context);
+            fz_set_user_context(context, &pageLoads);
+            const auto restore = qScopeGuard([&] {
+                native->load_page = pageLoads.load;
+                fz_set_user_context(context, previousUser);
+            });
+            native->load_page = [](fz_context* ctx, fz_document* doc, int chapter, int page) {
+                auto* loads = static_cast<PageLoads*>(fz_user_context(ctx));
+                ++loads->counts.at(static_cast<std::size_t>(page));
+                return loads->load(ctx, doc, chapter, page);
+            };
+            QVERIFY2(document.updateFormField(0, 6, ::paperbox::model::FormTextValue{"updated"}, &mutations, &error),
+                     error.c_str());
+        }
+        QCOMPARE(pageLoads.counts[1] > 0, shared);
+        QCOMPARE(pageLoads.counts[2] > 0, malformedAnnots);
         QCOMPARE(mutations.size(), shared ? size_t(2) : size_t(1));
         for (std::size_t i = 0; i < mutations.size(); ++i) {
             QCOMPARE(mutations[i].page, static_cast<int>(i));

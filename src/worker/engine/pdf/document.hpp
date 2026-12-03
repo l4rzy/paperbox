@@ -25,6 +25,9 @@ extern "C" {
 
 namespace paperbox::worker::engine {
 
+/// Returns true only when the page dictionary confirms there are no annotations or widgets.
+[[nodiscard]] bool pageObjectHasNoAnnotations(fz_context* context, pdf_obj* pageObject);
+
 /**
  * High-performance PDF document engine backed by libmupdf (`pdf_document`).
  *

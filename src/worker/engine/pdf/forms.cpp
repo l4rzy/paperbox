@@ -295,11 +295,30 @@ void requireWritableFormField(fz_context* context, int fieldFlags, int annotatio
         fz_throw(context, FZ_ERROR_GENERIC, "form field is read-only");
 }
 
-void updateAllPages(fz_context* context, fz_document* document, int pageCount, pdf_obj* changedChoiceField = nullptr)
+bool canSkipUnannotatedPage(fz_context* context, pdf_document* document, int page)
 {
-    // Field values can be shared by widgets on different pages. Rebuild every
-    // page's appearance stream before extracting mutation results.
+    if (!document)
+        return false;
+    bool unannotated = false;
+    fz_try(context) { unannotated = pageObjectHasNoAnnotations(context, pdf_lookup_page_obj(context, document, page)); }
+    fz_catch(context)
+    {
+        // Let the normal page loader handle a failed dictionary lookup.
+        fz_ignore_error(context);
+        return false;
+    }
+    return unannotated;
+}
+
+void refreshFormAppearances(fz_context* context, fz_document* document, int pageCount,
+                            pdf_obj* changedChoiceField = nullptr)
+{
+    // Shared widgets and calculations can affect multiple pages. Refresh every
+    // page that may have widgets before collecting any values.
+    pdf_document* pdf = pdf_specifics(context, document);
     for (int pageNumber = 0; pageNumber < pageCount; ++pageNumber) {
+        if (canSkipUnannotatedPage(context, pdf, pageNumber))
+            continue;
         fz_page* volatile page = nullptr;
         fz_try(context)
         {
@@ -340,7 +359,10 @@ bool PdfDocument::collectFormMutations(std::vector<FieldMutation>* mutations, st
     // only form fields; annotations, signatures, and links are unrelated.
     mutations->clear();
     ExtractionBudgets budgets;
+    pdf_document* pdf = pdf_specifics(m_context, m_document);
     for (int currentPage = 0; currentPage < pageCount(); ++currentPage) {
+        if (canSkipUnannotatedPage(m_context, pdf, currentPage))
+            continue;
         std::string fieldsError;
         std::vector<FormField> fields;
         ByteBudget pageBudget = budgets.forms;
@@ -639,7 +661,7 @@ bool PdfDocument::finishFormMutation(std::vector<FieldMutation>* mutations, std:
 {
     // Refresh and collect even after a late MuPDF error so callers learn about
     // any field changes that the action committed before it failed.
-    updateAllPages(m_context, m_document, pageCount(), changedChoiceField);
+    refreshFormAppearances(m_context, m_document, pageCount(), changedChoiceField);
     pdf_drop_obj(m_context, changedChoiceField);
     clearPageCache();
     return collectFormMutations(mutations, error);
@@ -761,7 +783,7 @@ bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::p
             const bool useExportValues = pdf_choice_widget_options(m_context, targetWidget, 1, nullptr) == numOpts;
             effectsPossible = 1;
             // Retain the resolved dictionary through page-cache eviction so
-            // updateAllPages can match widgets by logical field identity.
+            // the appearance refresh can match widgets by logical field identity.
             changedChoiceField = pdf_keep_obj(m_context, pdf_resolve_indirect(m_context, logicalField));
             if (selectionVal.selectedIndices.empty()) {
                 pdf_dict_del(m_context, logicalField, PDF_NAME(V));
@@ -843,12 +865,12 @@ bool PdfDocument::resetForm(int page, std::int32_t objectNumber, std::vector<Fie
         // the listed /Fields entries. MuPDF applies the result to all widgets.
         pdf_reset_form(m_context, pdfDocument, pdf_dict_get(m_context, action, PDF_NAME(Fields)),
                        pdf_dict_get_int(m_context, action, PDF_NAME(Flags)) & 1);
-        updateAllPages(m_context, m_document, pageCount());
+        refreshFormAppearances(m_context, m_document, pageCount());
     }
     fz_always(m_context)
     {
         fz_drop_page(m_context, nativePage);
-        // updateAllPages refreshed widgets through separate page handles, so the
+        // The appearance refresh used separate page handles, so the
         // page cache can no longer be trusted.
         clearPageCache();
     }

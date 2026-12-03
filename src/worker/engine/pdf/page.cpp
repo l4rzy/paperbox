@@ -25,6 +25,14 @@ namespace paperbox::worker::engine {
 using namespace paperbox::model;
 using namespace ::paperbox::internal::protocol;
 
+bool pageObjectHasNoAnnotations(fz_context* context, pdf_obj* pageObject)
+{
+    if (!pdf_is_dict(context, pageObject))
+        return false;
+    auto* annotations = pdf_dict_get(context, pageObject, PDF_NAME(Annots));
+    return !annotations || (pdf_is_array(context, annotations) && pdf_array_len(context, annotations) == 0);
+}
+
 namespace {
 
 PageGeometry geometryFromBounds(const fz_rect& bounds, const char* label)
@@ -41,17 +49,14 @@ std::optional<PageGeometry> readUnannotatedPageGeometry(fz_context* context, fz_
     {
         auto* pdf = pdf_specifics(context, document);
         auto* object = pdf ? pdf_lookup_page_obj(context, pdf, page) : nullptr;
-        if (pdf_is_dict(context, object)) {
-            auto* annotations = pdf_dict_get(context, object, PDF_NAME(Annots));
-            if (!annotations || (pdf_is_array(context, annotations) && pdf_array_len(context, annotations) == 0)) {
-                // Widgets and links also live in Annots. With none present,
-                // the same crop transform and label APIs work without a page handle.
-                fz_matrix transform;
-                pdf_page_obj_transform(context, object, &bounds, &transform);
-                bounds = fz_transform_rect(bounds, transform);
-                pdf_page_label(context, pdf, page, label, sizeof(label));
-                geometryRead = true;
-            }
+        if (pageObjectHasNoAnnotations(context, object)) {
+            // Widgets and links also live in Annots. With none present,
+            // the same crop transform and label APIs work without a page handle.
+            fz_matrix transform;
+            pdf_page_obj_transform(context, object, &bounds, &transform);
+            bounds = fz_transform_rect(bounds, transform);
+            pdf_page_label(context, pdf, page, label, sizeof(label));
+            geometryRead = true;
         }
     }
     fz_catch(context)
