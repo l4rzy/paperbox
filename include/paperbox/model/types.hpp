@@ -693,7 +693,7 @@ struct AnnotationHandle {
 };
 
 /// Document formats supported by the worker.
-enum class DocumentType : std::uint8_t { Pdf = 0, Epub = 1, Mobi = 2, Kindle = 3, Xps = 4, Unknown = 255 };
+enum class DocumentType : std::uint8_t { Pdf = 0, Epub = 1, Mobi = 2, Kindle = 3, Xps = 4, Djvu = 5, Unknown = 255 };
 
 inline bool isReflowableDocument(DocumentType type) noexcept
 {
@@ -705,10 +705,12 @@ namespace detail {
 struct DocumentMimeType {
     DocumentType type;
     std::string_view canonical;
-    std::array<std::string_view, 2> aliases{};
+    std::array<std::string_view, 3> aliases{};
 };
 
 inline constexpr std::array DocumentMimeTypes{
+    DocumentMimeType{
+        DocumentType::Djvu, "image/vnd.djvu", {"image/vnd.djvu+multipage", "image/x-djvu", "image/x.djvu"}},
     DocumentMimeType{DocumentType::Epub, "application/epub+zip"},
     DocumentMimeType{DocumentType::Mobi, "application/x-mobipocket-ebook"},
     DocumentMimeType{DocumentType::Kindle, "application/vnd.amazon.mobi8-ebook", {"application/x-mobi8-ebook"}},

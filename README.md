@@ -8,7 +8,8 @@ client API for rendering and interacting with documents.
 
 - Open PDF, EPUB, MOBI, DRM-free AZW3 and KFX, and XPS/OpenXPS from a path or
   memory. Read page geometry and labels, document metadata, fonts, and PDF
-  attachments.
+  attachments. The optional DjVu backend opens self-contained DjVu documents
+  from a path or memory.
 - Render full pages or tiles to RGBA8888. Read outlines, generate a PDF outline
   when needed, and resolve internal and external links.
 - Extract positioned text and run background OCR. Manage the OCR, EPUB

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <mupdf/fitz.h>
 #include <paperbox/model/types.hpp>
@@ -57,6 +58,7 @@ ThemeRenderPlan planThemeRendering(const ::paperbox::model::DocumentSettings& se
 std::uint32_t readingPaperColor(const ::paperbox::model::DocumentSettings& settings) noexcept;
 
 bool isMostlyDarkPixmap(fz_context* context, fz_pixmap* pixmap);
+bool isMostlyDarkRgba(const unsigned char* samples, int width, int height, std::size_t stride) noexcept;
 ThemePageInfo inspectThemePage(fz_context* context, fz_page* page, fz_rect bounds,
                                ::paperbox::model::DocumentTheme theme, fz_cookie* cookie,
                                fz_display_list* list = nullptr);
@@ -64,7 +66,11 @@ ThemePageInfo inspectThemePage(fz_context* context, fz_page* page, fz_rect bound
 // Dim premultiplied RGBA to 80%, retaining alpha.
 void dimImageRow(unsigned char* pixel, int width) noexcept;
 
-// Transform an RGBA viewing pixmap, preserving premultiplied alpha.
+// Recolor premultiplied RGBA in place. Returns false on cancellation.
+bool applyBitmapTheme(unsigned char* samples, int width, int height, std::size_t stride,
+                      ::paperbox::model::DocumentTheme theme, const fz_cookie* cookie);
+
+// Transform a MuPDF viewing pixmap, using the drawing device for Dusk.
 void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, ::paperbox::model::DocumentTheme theme,
                         const fz_cookie* cookie);
 

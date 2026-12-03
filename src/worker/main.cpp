@@ -21,6 +21,9 @@
 #include "internal/transport/fd_channel.hpp"
 #include "runtime/worker_server.hpp"
 #include "sys/sandbox.hpp"
+#ifdef PAPERBOX_HAVE_DJVU
+#include <libdjvu/ddjvuapi.h>
+#endif
 
 namespace {
 
@@ -234,6 +237,13 @@ int main(int argc, char* argv[])
     }
     const auto socketPath = result["socket"].as<std::string>();
     const auto fdSocketPath = result["fd-socket"].as<std::string>();
+
+#ifdef PAPERBOX_HAVE_DJVU
+    // DjVuLibre loads locale catalogs on its first context. Initialize it
+    // before sandbox activation and before receiving any document data.
+    if (auto* context = ddjvu_context_create("paperbox-worker"))
+        ddjvu_context_release(context);
+#endif
 
     // Step 2: Connect auxiliary file descriptor channel to the parent generator process.
     // This channel uses SCM_RIGHTS to receive document file descriptors and shared memory frames.

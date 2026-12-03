@@ -156,6 +156,7 @@ set_tests_properties(test_host_client PROPERTIES LABELS "host;integration;securi
 add_executable(test_host_documents documents.cpp)
 set_target_properties(test_host_documents PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
 target_link_libraries(test_host_documents PRIVATE Paperbox::paperbox)
+target_compile_definitions(test_host_documents PRIVATE PAPERBOX_TEST_DJVU=$<BOOL:${PAPERBOX_ENABLE_DJVU}>)
 add_dependencies(test_host_documents paperbox-worker)
 add_test(NAME test_host_documents
     COMMAND paperbox_ipc_runner $<TARGET_FILE:test_host_documents> $<TARGET_FILE:paperbox-worker>

@@ -97,13 +97,15 @@ bool isMostlyDarkPixmap(fz_context* context, fz_pixmap* pixmap)
 {
     if (fz_pixmap_components(context, pixmap) != 4)
         fz_throw(context, FZ_ERROR_ARGUMENT, "document theme requires an RGBA viewing pixmap");
-    const int width = fz_pixmap_width(context, pixmap);
-    const int height = fz_pixmap_height(context, pixmap);
-    const int stride = fz_pixmap_stride(context, pixmap);
-    const auto* samples = fz_pixmap_samples(context, pixmap);
+    return isMostlyDarkRgba(fz_pixmap_samples(context, pixmap), fz_pixmap_width(context, pixmap),
+                            fz_pixmap_height(context, pixmap), fz_pixmap_stride(context, pixmap));
+}
+
+bool isMostlyDarkRgba(const unsigned char* samples, int width, int height, std::size_t stride) noexcept
+{
     std::size_t darkPixels = 0;
     for (int y = 0; y < height; ++y) {
-        const auto* pixel = samples + static_cast<std::size_t>(y) * static_cast<std::size_t>(stride);
+        const auto* pixel = samples + static_cast<std::size_t>(y) * stride;
         std::uint32_t darkRow = 0;
         for (int x = 0; x < width; ++x, pixel += 4)
             darkRow += isDarkPixel(pixel);
@@ -219,40 +221,21 @@ void dimImageRow(unsigned char* pixel, int width) noexcept
     }
 }
 
-// Transform an RGBA viewing pixmap, preserving premultiplied alpha.
-void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, ::paperbox::model::DocumentTheme theme,
-                        const fz_cookie* cookie)
+bool applyBitmapTheme(unsigned char* samples, int width, int height, std::size_t stride,
+                      model::DocumentTheme documentTheme, const fz_cookie* cookie)
 {
-    // Dusk is applied by its image-preserving rendering device.
-    if (theme == ::paperbox::model::DocumentTheme::Default || theme == ::paperbox::model::DocumentTheme::Dusk)
-        return;
-    if (fz_pixmap_components(context, pixmap) != 4)
-        fz_throw(context, FZ_ERROR_ARGUMENT, "document theme requires an RGBA viewing pixmap");
-    std::array<int, 3> background;
-    std::array<int, 3> foreground;
-    bool invertBrightness = false;
-    switch (theme) {
-    case ::paperbox::model::DocumentTheme::Twilight:
-        background = ::paperbox::model::theme_color::splitRgb(::paperbox::model::theme_color::TwilightBackground);
-        foreground = ::paperbox::model::theme_color::splitRgb(::paperbox::model::theme_color::TwilightForeground);
-        break;
-    case ::paperbox::model::DocumentTheme::Dark:
-        background = ::paperbox::model::theme_color::splitRgb(::paperbox::model::theme_color::DarkBackground);
-        foreground = ::paperbox::model::theme_color::splitRgb(::paperbox::model::theme_color::DarkForeground);
-        invertBrightness = true;
-        break;
-    default:
-        return;
-    }
+    namespace colors = model::theme_color;
+    const bool invertBrightness =
+        documentTheme == model::DocumentTheme::Dark || documentTheme == model::DocumentTheme::Dusk;
+    if (!invertBrightness && documentTheme != model::DocumentTheme::Twilight)
+        return true;
+    const auto background = colors::splitRgb(colors::getBackground(documentTheme));
+    const auto foreground = colors::splitRgb(invertBrightness ? colors::DarkForeground : colors::TwilightForeground);
     const auto palette = makeThemePalette(background, foreground);
-    const int width = fz_pixmap_width(context, pixmap);
-    const int height = fz_pixmap_height(context, pixmap);
-    const int stride = fz_pixmap_stride(context, pixmap);
-    auto* samples = fz_pixmap_samples(context, pixmap);
     for (int y = 0; y < height; ++y) {
         if (cookie && cookie->abort)
-            fz_throw(context, FZ_ERROR_ABORT, "render cancelled");
-        auto* pixel = samples + static_cast<std::size_t>(y) * static_cast<std::size_t>(stride);
+            return false;
+        auto* pixel = samples + static_cast<std::size_t>(y) * stride;
         for (int x = 0; x < width; ++x, pixel += 4) {
             const int alpha = pixel[3];
             if (!alpha)
@@ -277,6 +260,19 @@ void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, ::paperbox::mode
             pixel[2] = static_cast<unsigned char>((palette[2][static_cast<std::size_t>(blue)] * alpha + 127) / 255);
         }
     }
+    return true;
+}
+
+void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, model::DocumentTheme theme, const fz_cookie* cookie)
+{
+    // Dusk is applied by its image-preserving rendering device.
+    if (theme == model::DocumentTheme::Default || theme == model::DocumentTheme::Dusk)
+        return;
+    if (fz_pixmap_components(context, pixmap) != 4)
+        fz_throw(context, FZ_ERROR_ARGUMENT, "document theme requires an RGBA viewing pixmap");
+    if (!applyBitmapTheme(fz_pixmap_samples(context, pixmap), fz_pixmap_width(context, pixmap),
+                          fz_pixmap_height(context, pixmap), fz_pixmap_stride(context, pixmap), theme, cookie))
+        fz_throw(context, FZ_ERROR_ABORT, "render cancelled");
 }
 
 } // namespace paperbox::worker::engine

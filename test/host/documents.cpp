@@ -15,6 +15,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -31,6 +32,7 @@ namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 
 namespace Model = paperbox::model;
+constexpr Model::RenderTile TestTile{36, 48, 72, 96};
 
 paperbox::Result<paperbox::OpenedDocument> openDocument(paperbox::WorkerClient& client, const fs::path& file,
                                                         const paperbox::OpenOptions& options, bool fromMemory)
@@ -49,7 +51,7 @@ paperbox::RenderedFrame render(paperbox::WorkerClient& client, int page, bool ti
 {
     std::optional<Model::RenderTile> tile;
     if (tiled)
-        tile = Model::RenderTile{36, 48, 72, 96};
+        tile = TestTile;
     auto result = client.renderAsync({page, 192, 240, tile, links != nullptr}).takeResult();
     if (!result)
         return {};
@@ -119,6 +121,9 @@ void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
         {fixtures / "mobi/sample.azw3", Type::Kindle, "application/vnd.amazon.mobi8-ebook"},
         {fixtures / "mobi/sample.kfx", Type::Kindle, "application/vnd.amazon.mobi8-ebook"},
         {fixtures / "xps/text-links.xps", Type::Xps, "application/vnd.ms-xpsdocument"},
+#if PAPERBOX_TEST_DJVU
+        {fixtures / "djvu/text.djvu", Type::Djvu, "image/vnd.djvu"},
+#endif
     };
     struct Snapshot {
         int pageCount;
@@ -148,7 +153,7 @@ void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
             const auto outline = client.synopsis(false);
             CHECK(outline);
             const auto formats = client.queryOutputFormats();
-            CHECK(formats && !formats->empty());
+            CHECK(formats && formats->empty() == (row.type == Type::Djvu));
             CHECK(!render(client, -1, false));
             Model::RenderLinks links;
             const auto full = render(client, 0, false, &links);
@@ -189,6 +194,61 @@ void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
             }
         }
     }
+}
+
+void inspectDjvu(paperbox::WorkerClient& client, const fs::path& fixtures)
+{
+    constexpr auto type = Model::DocumentType::Djvu;
+    const auto directory = fixtures / "djvu";
+#if PAPERBOX_TEST_DJVU
+    struct Case {
+        const char* fixture;
+        bool fromMemory;
+        std::size_t pages;
+    };
+    const Case cases[]{
+        {"single.djvu", false, 1},   {"bundled.djvu", true, 2}, {"links.djvu", false, 2},
+        {"indirect.djvu", false, 0}, {"README.md", true, 0},
+    };
+
+    for (const auto& row : cases) {
+        const auto opened = openDocument(client, directory / row.fixture, {.type = type}, row.fromMemory);
+        CHECK(opened.has_value() == (row.pages != 0));
+        CHECK(client.isConnected());
+        if (!opened)
+            continue;
+        const auto& pages = opened->pages;
+        CHECK(pages.size() == row.pages);
+        CHECK(pages.front().geometry.widthPoints == 32 * 72.0 / 100);
+        CHECK(pages.front().geometry.heightPoints == 48 * 72.0 / 100);
+        if (std::string_view(row.fixture) == "links.djvu") {
+            const auto target = client.resolveLink("#Chapter%20One");
+            CHECK(target.valid && !target.external && target.viewport.page == 1);
+        }
+
+        for (const auto theme : {Model::DocumentTheme::Default, Model::DocumentTheme::Dark}) {
+            Model::DocumentSettings settings;
+            settings.documentTheme = theme;
+            CHECK(client.applySettings(settings));
+            const auto full = render(client, 0, false);
+            const auto tile = render(client, 0, true);
+            CHECK(full && tile);
+            for (int rowIndex = 0; rowIndex < tile.height(); ++rowIndex) {
+                const auto tileRow = tile.pixels().subspan(rowIndex * tile.stride(), tile.width() * 4);
+                const auto fullRow =
+                    full.pixels().subspan((rowIndex + TestTile.y) * full.stride() + TestTile.x * 4, tile.width() * 4);
+                CHECK(std::ranges::equal(tileRow, fullRow));
+            }
+        }
+        CHECK(client.close());
+    }
+    CHECK(client.applySettings(Model::DocumentSettings{}));
+#else
+    for (const bool fromMemory : {false, true}) {
+        CHECK(!openDocument(client, directory / "single.djvu", {.type = type}, fromMemory));
+        CHECK(client.isConnected());
+    }
+#endif
 }
 
 void inspectPdfOperations(paperbox::WorkerClient& client, const fs::path& fixtures, const fs::path& output)
@@ -349,6 +409,7 @@ int main(int argc, char** argv)
         paperbox::WorkerClient client;
         CHECK(client.startSession({argv[1], {}, temporary.path / "cache"}));
         inspectDocuments(client, argv[2]);
+        inspectDjvu(client, argv[2]);
         inspectPdfOperations(client, argv[2], temporary.path);
         verifyResultApi(client, argv[2], temporary.path);
         client.stop();

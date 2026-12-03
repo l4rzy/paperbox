@@ -93,6 +93,13 @@ target_link_libraries(paperbox_worker_core PUBLIC
     ${CMAKE_DL_LIBS}
 )
 
+if(PAPERBOX_ENABLE_DJVU)
+    pkg_check_modules(DJVU REQUIRED IMPORTED_TARGET ddjvuapi)
+    target_sources(paperbox_worker_core PRIVATE engine/djvu/document.cpp engine/djvu/links.cpp engine/djvu/text.cpp)
+    target_link_libraries(paperbox_worker_core PUBLIC PkgConfig::DJVU)
+    target_compile_definitions(paperbox_worker_core PUBLIC PAPERBOX_HAVE_DJVU)
+endif()
+
 # The bundled MuPDF is built with tesseract enabled, so OCR is always available.
 target_compile_definitions(paperbox_worker_core PRIVATE
     PAPERBOX_WORKER_USE_SYSTEM_MUPDF=$<BOOL:${PAPERBOX_USE_SYSTEM_MUPDF}>

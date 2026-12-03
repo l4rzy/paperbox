@@ -27,6 +27,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: sudo bash .github/scripts/dependencies.sh apt
+      - run: sudo apt-get install -y --no-install-recommends libdjvulibre-dev
       - uses: ./.github/actions/build-inputs
       - name: Select matching LLVM coverage tools
         shell: bash
@@ -37,7 +38,7 @@ jobs:
               test -x "$llvm_bin/$tool"
           done
           echo "$llvm_bin" >> "$GITHUB_PATH"
-      - run: bash .github/scripts/build.sh coverage
+      - run: bash .github/scripts/build.sh coverage -DPAPERBOX_ENABLE_DJVU=ON
       - name: Generate coverage reports
         shell: bash
         run: |

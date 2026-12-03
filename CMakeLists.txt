@@ -10,6 +10,7 @@ set(PAPERBOX_SOVERSION 1)
 
 option(PAPERBOX_BUILD_HOST "Build the native host library" ON)
 option(PAPERBOX_BUILD_WORKER "Build the native document worker (requires MuPDF and cached Rust dependencies)" OFF)
+option(PAPERBOX_ENABLE_DJVU "Enable DjVu support in the worker (requires DjVuLibre)" OFF)
 option(PAPERBOX_BUILD_NSS "Build the optional host library for NSS-backed PDF signatures" OFF)
 option(ENABLE_BUILD_TREE_WORKER "Embed the development worker path in the host" OFF)
 option(PAPERBOX_DEBUG_BUILD "Enable native IPC debug logging and worker debugging behavior" OFF)

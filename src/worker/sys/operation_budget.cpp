@@ -39,14 +39,15 @@ void armTimer(timer_t* timer, clockid_t clock, std::chrono::milliseconds duratio
 
 namespace paperbox::worker::sys {
 
-OperationBudget::OperationBudget(std::chrono::milliseconds cpu, std::chrono::milliseconds elapsed)
+OperationBudget::OperationBudget(std::chrono::milliseconds cpu, std::chrono::milliseconds elapsed, CpuScope scope)
 {
 #ifdef __linux__
-    armTimer(&m_cpu, CLOCK_THREAD_CPUTIME_ID, cpu);
+    armTimer(&m_cpu, scope == CpuScope::Process ? CLOCK_PROCESS_CPUTIME_ID : CLOCK_THREAD_CPUTIME_ID, cpu);
     armTimer(&m_elapsed, CLOCK_MONOTONIC, elapsed);
 #else  // __linux__
     (void)cpu;
     (void)elapsed;
+    (void)scope;
 #endif // __linux__
 }
 

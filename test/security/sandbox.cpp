@@ -260,6 +260,7 @@ bool forbiddenOperationIsKilled(const std::string& allowedDirectory, ForbiddenOp
 enum class BudgetProbe {
     RepeatedOperations,
     CpuRunaway,
+    ProcessCpuRunaway,
     ElapsedRunaway,
     ConcurrentOperations,
     BackgroundRunaway,
@@ -313,6 +314,12 @@ int runBudgetProbe(BudgetProbe probe)
         case BudgetProbe::CpuRunaway: {
             const OperationBudget budget(80ms, 2s);
             consumeCpu(1s);
+            _exit(5);
+        }
+        case BudgetProbe::ProcessCpuRunaway: {
+            const OperationBudget budget(80ms, 2s, OperationBudget::CpuScope::Process);
+            std::thread decoder([] { consumeCpu(1s); });
+            decoder.join();
             _exit(5);
         }
         case BudgetProbe::ElapsedRunaway: {
@@ -400,6 +407,7 @@ void TestSandbox::testOperationBudgets_data()
     QTest::addColumn<int>("expectedExit");
     QTest::newRow("repeated-and-cleanup") << int(BudgetProbe::RepeatedOperations) << 0 << 0;
     QTest::newRow("cpu-runaway") << int(BudgetProbe::CpuRunaway) << SIGKILL << 0;
+    QTest::newRow("process-cpu-runaway") << int(BudgetProbe::ProcessCpuRunaway) << SIGKILL << 0;
     QTest::newRow("elapsed-runaway") << int(BudgetProbe::ElapsedRunaway) << SIGKILL << 0;
     QTest::newRow("concurrent-independent-cpu") << int(BudgetProbe::ConcurrentOperations) << 0 << 0;
     QTest::newRow("background-runaway") << int(BudgetProbe::BackgroundRunaway) << SIGKILL << 0;

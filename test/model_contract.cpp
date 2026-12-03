@@ -27,6 +27,10 @@ int main()
         const char* canonical;
     };
     const std::array mimeCases{
+        MimeCase{DocumentType::Djvu, "image/vnd.djvu", "image/vnd.djvu"},
+        MimeCase{DocumentType::Djvu, "image/vnd.djvu+multipage", "image/vnd.djvu"},
+        MimeCase{DocumentType::Djvu, "image/x-djvu", "image/vnd.djvu"},
+        MimeCase{DocumentType::Djvu, "image/x.djvu", "image/vnd.djvu"},
         MimeCase{DocumentType::Epub, "application/epub+zip", "application/epub+zip"},
         MimeCase{DocumentType::Mobi, "application/x-mobipocket-ebook", "application/x-mobipocket-ebook"},
         MimeCase{DocumentType::Kindle, "application/vnd.amazon.mobi8-ebook", "application/vnd.amazon.mobi8-ebook"},
@@ -45,6 +49,8 @@ int main()
         CHECK(documentTypeToMime(row.type) == row.canonical);
     }
     CHECK(documentTypeToMime(static_cast<DocumentType>(254)) == "application/octet-stream");
+    CHECK(!isReflowableDocument(DocumentType::Djvu));
+    CHECK(outputFormatsFor(DocumentType::Djvu).empty());
 
     struct ExportCase {
         DocumentType type;

@@ -198,8 +198,16 @@ std::optional<std::vector<std::byte>> CommandService::takeDeferredIncoming()
 bool CommandService::openFd(int fd, std::string displayName, DocumentType type, std::string* error,
                             const std::vector<std::uint8_t>& epubAccelerator)
 {
+#ifndef PAPERBOX_HAVE_DJVU
+    if (type == DocumentType::Djvu) {
+        ::close(fd);
+        if (error)
+            *error = "DjVu support is disabled in this worker";
+        return false;
+    }
+#endif
     if (type != DocumentType::Pdf && type != DocumentType::Epub && type != DocumentType::Mobi &&
-        type != DocumentType::Kindle && type != DocumentType::Xps) {
+        type != DocumentType::Kindle && type != DocumentType::Xps && type != DocumentType::Djvu) {
         ::close(fd);
         if (error)
             *error = "document type is unknown";

@@ -27,10 +27,13 @@ inline int requestTimeoutFor(const ::paperbox::internal::protocol::RequestPayloa
             if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::OcrPageRequest> ||
                           std::is_same_v<T, ::paperbox::internal::protocol::OcrResultRequest>)
                 return timeout::OcrMs;
-            if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::OpenRequest>)
-                // Boko conversion might take longer, thus longer wait time
-                return value.documentType == ::paperbox::model::DocumentType::Kindle ? timeout::ExportMs
-                                                                                     : timeout::GenericOpMs;
+            if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::OpenRequest>) {
+                using model::DocumentType;
+                // Kindle conversion and DjVu header decoding can exceed the generic deadline.
+                if (value.documentType == DocumentType::Kindle || value.documentType == DocumentType::Djvu)
+                    return timeout::ExportMs;
+                return timeout::GenericOpMs;
+            }
             if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::ExportRequest>) {
                 if (value.asynchronous || value.options.profileId == model::ExportProfileId::Native)
                     return timeout::GenericOpMs;

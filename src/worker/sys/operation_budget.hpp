@@ -13,14 +13,20 @@
 
 namespace paperbox::worker::sys {
 
-/// Bounds one operation's executing-thread CPU and elapsed time. Expiry kills
+/// Bounds one operation's CPU and elapsed time. Expiry kills
 /// the worker: interrupted document engines cannot safely be reused. Construct
 /// outside MuPDF fz_try regions so longjmp cannot bypass timer cleanup.
 class OperationBudget {
   public:
-    explicit OperationBudget(
-        std::chrono::milliseconds cpu = std::chrono::seconds(engine::constant::OperationCpuSeconds),
-        std::chrono::milliseconds elapsed = std::chrono::seconds(engine::constant::OperationElapsedSeconds));
+    enum class CpuScope { Thread, Process };
+    explicit OperationBudget(CpuScope scope = CpuScope::Thread)
+        : OperationBudget(std::chrono::seconds(engine::constant::OperationCpuSeconds),
+                          std::chrono::seconds(engine::constant::OperationElapsedSeconds), scope)
+    {
+    }
+
+    OperationBudget(std::chrono::milliseconds cpu, std::chrono::milliseconds elapsed,
+                    CpuScope scope = CpuScope::Thread);
     ~OperationBudget();
     OperationBudget(const OperationBudget&) = delete;
     OperationBudget& operator=(const OperationBudget&) = delete;

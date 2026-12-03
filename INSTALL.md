@@ -28,6 +28,9 @@ cargo fetch --locked --manifest-path src/worker/engine/kindle/Cargo.toml
 make full
 ```
 
+DjVu support is disabled by default. To enable it, install the DjVuLibre
+development package and run `make full CMAKE_ARGS="-DPAPERBOX_ENABLE_DJVU=ON"`.
+
 If English OCR data is installed outside `/usr/share/tessdata`, pass its
 directory as `CMAKE_ARGS="-DTESSDATA_DIR=/path/to/tessdata"`.
 
