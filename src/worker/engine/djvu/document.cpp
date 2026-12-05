@@ -2,34 +2,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/djvu/document.hpp"
+
+#include "engine/constants.hpp"
 #include "engine/theming/palette.hpp"
+#include "sys/operation_budget.hpp"
 
 #include <array>
 #include <bit>
 #include <cerrno>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
 #include <thread>
 #include <unistd.h>
-
-#include "sys/operation_budget.hpp"
+#include <utility>
 
 namespace paperbox::worker::engine {
 
 bool DjvuDocument::processMessages(std::string* error) const
 {
     bool success = true;
-    while (const auto* message = ddjvu_message_peek(m_context)) {
+    while (const auto* message = ddjvu_message_peek(m_context.get())) {
         if (message->m_any.tag == DDJVU_ERROR) {
             fail(error, message->m_error.message);
             success = false;
         } else if (message->m_any.tag == DDJVU_NEWSTREAM && message->m_newstream.streamid != 0) {
-            ddjvu_stream_close(m_document, message->m_newstream.streamid, true);
+            ddjvu_stream_close(message->m_any.document, message->m_newstream.streamid, true);
             fail(error, "indirect DjVu documents are not supported");
             success = false;
         }
-        ddjvu_message_pop(m_context);
+        ddjvu_message_pop(m_context.get());
     }
     return success;
 }
@@ -49,16 +51,18 @@ bool DjvuDocument::waitStep(Deadline deadline, std::string* error) const
 
 bool DjvuDocument::waitJob(ddjvu_job_t* job, fz_cookie* cookie, std::string* error) const
 {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    const auto deadline = std::chrono::steady_clock::now() + DecodeTimeout;
+    auto status = ddjvu_job_status(job);
     bool success = true;
-    while (ddjvu_job_status(job) < DDJVU_JOB_OK) {
+    while (status < DDJVU_JOB_OK) {
         // Cancellation discards the result, but decoding must finish while
         // the operation budget is still armed. ddjvu_job_stop is a no-op here.
         success = waitStep(deadline, error) && success;
+        status = ddjvu_job_status(job);
     }
     if (!processMessages(error) || !success)
         return false;
-    if (ddjvu_job_status(job) != DDJVU_JOB_OK)
+    if (status != DDJVU_JOB_OK)
         return fail(error, "DjVu decoding failed");
     return !(cookie && cookie->abort) || fail(error, "render cancelled");
 }
@@ -69,14 +73,13 @@ bool DjvuDocument::openFd(int fd, std::string, std::string* error)
     const sys::OperationBudget budget(sys::OperationBudget::CpuScope::Process);
     sys::FileDescriptor input(fd);
     close();
-    m_context = ddjvu_context_create("paperbox-worker");
-    if (!m_context)
+    Context context(ddjvu_context_create("paperbox-worker"), ddjvu_context_release);
+    if (!context)
         return fail(error, "could not create DjVu context");
-    m_document = ddjvu_document_create(m_context, nullptr, false);
-    if (!m_document) {
-        close();
+    m_document.reset(ddjvu_document_create(context.get(), nullptr, false));
+    if (!m_document)
         return fail(error, "could not create DjVu decoder");
-    }
+    m_context = std::move(context);
     std::array<char, 65536> buffer;
     off_t offset = 0;
     bool suppliedInput = true;
@@ -91,24 +94,28 @@ bool DjvuDocument::openFd(int fd, std::string, std::string* error)
         }
         if (count == 0)
             break;
-        ddjvu_stream_write(m_document, 0, buffer.data(), static_cast<unsigned long>(count));
+        ddjvu_stream_write(m_document.get(), 0, buffer.data(), static_cast<unsigned long>(count));
         offset += count;
         if (!processMessages(error)) {
             suppliedInput = false;
             break;
         }
     }
-    ddjvu_stream_close(m_document, 0, !suppliedInput);
-    if (!waitJob(ddjvu_document_job(m_document), nullptr, suppliedInput ? error : nullptr) || !suppliedInput) {
+    ddjvu_stream_close(m_document.get(), 0, !suppliedInput);
+    if (!waitJob(ddjvu_document_job(m_document.get()), nullptr, suppliedInput ? error : nullptr) || !suppliedInput) {
         close();
         return false;
     }
-    const auto kind = ddjvu_document_get_type(m_document);
+    const auto kind = ddjvu_document_get_type(m_document.get());
     if (kind != DDJVU_DOCTYPE_SINGLEPAGE && kind != DDJVU_DOCTYPE_BUNDLED) {
         close();
         return fail(error, "indirect DjVu documents are not supported");
     }
-    m_pageCount = ddjvu_document_get_pagenum(m_document);
+    m_pageCount = ddjvu_document_get_pagenum(m_document.get());
+    if (m_pageCount <= 0) {
+        close();
+        return fail(error, "DjVu document has no usable pages");
+    }
     // Masks describe native words; the shared buffer always contains RGBA bytes.
     unsigned int masks[4] = {0xff, 0xff00, 0xff0000, 0xff000000};
     if constexpr (std::endian::native == std::endian::big) {
@@ -117,29 +124,21 @@ bool DjvuDocument::openFd(int fd, std::string, std::string* error)
         masks[2] = 0xff00;
         masks[3] = 0xff;
     }
-    m_format = ddjvu_format_create(DDJVU_FORMAT_RGBMASK32, 4, masks);
-    if (!m_format || m_pageCount <= 0) {
+    m_format.reset(ddjvu_format_create(DDJVU_FORMAT_RGBMASK32, 4, masks));
+    if (!m_format) {
         close();
-        return fail(error, "DjVu document has no usable pages");
+        return fail(error, "could not create DjVu pixel format");
     }
-    ddjvu_format_set_row_order(m_format, true);
-    ddjvu_format_set_y_direction(m_format, true);
+    ddjvu_format_set_row_order(m_format.get(), true);
+    ddjvu_format_set_y_direction(m_format.get(), true);
     return true;
 }
 
 void DjvuDocument::close() noexcept
 {
-    if (m_document) {
-        ddjvu_stream_close(m_document, 0, true);
-        ddjvu_document_release(m_document);
-    }
-    if (m_format)
-        ddjvu_format_release(m_format);
-    if (m_context)
-        ddjvu_context_release(m_context);
-    m_document = nullptr;
-    m_context = nullptr;
-    m_format = nullptr;
+    m_format.reset();
+    m_document.reset();
+    m_context.reset();
     m_pageCount = 0;
     m_pageNames.clear();
     m_pageNamesLoaded = false;
@@ -149,10 +148,10 @@ bool DjvuDocument::loadPageInfo(int page, ddjvu_pageinfo_t& info, std::string* e
 {
     if (!isOpen() || page < 0 || page >= m_pageCount)
         return fail(error, "page is unavailable");
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    const auto deadline = std::chrono::steady_clock::now() + DecodeTimeout;
     ddjvu_status_t status;
     bool success = true;
-    while ((status = ddjvu_document_get_pageinfo(m_document, page, &info)) < DDJVU_JOB_OK)
+    while ((status = ddjvu_document_get_pageinfo(m_document.get(), page, &info)) < DDJVU_JOB_OK)
         success = waitStep(deadline, error) && success;
     if (!processMessages(error) || !success)
         return false;
@@ -168,7 +167,8 @@ PageGeometry DjvuDocument::pageGeometry(int page, std::string* error) const
     if (!loadPageInfo(page, info, error))
         return {};
     // ddjvu_document_get_pageinfo already applies the initial orientation.
-    return {info.width * 72.0 / info.dpi, info.height * 72.0 / info.dpi, -1, std::to_string(page + 1)};
+    return {info.width * constant::PointsPerInch / info.dpi, info.height * constant::PointsPerInch / info.dpi, -1,
+            std::to_string(page + 1)};
 }
 
 DocumentBase::PageDetails DjvuDocument::pageDetails(int page, std::string* error, bool includeLinks,
@@ -199,7 +199,7 @@ bool DjvuDocument::renderToBuffer(const RenderRequest& request, void* pixels, st
     if (request.cookie && request.cookie->abort)
         return fail(error, "render cancelled");
     auto release = [](ddjvu_page_t* page) { ddjvu_page_release(page); };
-    std::unique_ptr<ddjvu_page_t, decltype(release)> page(ddjvu_page_create_by_pageno(m_document, request.page),
+    std::unique_ptr<ddjvu_page_t, decltype(release)> page(ddjvu_page_create_by_pageno(m_document.get(), request.page),
                                                           release);
     if (!page)
         return fail(error, "could not create DjVu page");
@@ -207,7 +207,7 @@ bool DjvuDocument::renderToBuffer(const RenderRequest& request, void* pixels, st
         return false;
     const ddjvu_rect_t full{0, 0, static_cast<unsigned>(request.width), static_cast<unsigned>(request.height)};
     const ddjvu_rect_t region{tile.x, tile.y, static_cast<unsigned>(tile.width), static_cast<unsigned>(tile.height)};
-    if (!ddjvu_page_render(page.get(), DDJVU_RENDER_COLOR, &full, &region, m_format, stride,
+    if (!ddjvu_page_render(page.get(), DDJVU_RENDER_COLOR, &full, &region, m_format.get(), stride,
                            static_cast<char*>(pixels)))
         return fail(error, "DjVu rendering failed");
     const auto documentTheme = m_settings.documentTheme;
@@ -217,7 +217,7 @@ bool DjvuDocument::renderToBuffer(const RenderRequest& request, void* pixels, st
         // change whether this page is recolored or merely dimmed.
         alignas(std::uint32_t) std::array<unsigned char, theme::ThumbnailSize * theme::ThumbnailSize * 4> thumbnail;
         const ddjvu_rect_t probe{0, 0, theme::ThumbnailSize, theme::ThumbnailSize};
-        if (!ddjvu_page_render(page.get(), DDJVU_RENDER_COLOR, &probe, &probe, m_format, theme::ThumbnailSize * 4,
+        if (!ddjvu_page_render(page.get(), DDJVU_RENDER_COLOR, &probe, &probe, m_format.get(), theme::ThumbnailSize * 4,
                                reinterpret_cast<char*>(thumbnail.data())))
             return fail(error, "DjVu theme inspection failed");
         mostlyDark =

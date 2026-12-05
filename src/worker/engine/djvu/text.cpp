@@ -7,8 +7,6 @@
 
 #include <algorithm>
 #include <array>
-#include <libdjvu/miniexp.h>
-#include <memory>
 #include <string_view>
 
 namespace paperbox::worker::engine {
@@ -24,19 +22,10 @@ std::vector<TextBox> DjvuDocument::textBoxes(int page, double dpiX, double dpiY,
     ddjvu_pageinfo_t info{};
     if (!loadPageInfo(page, info, error))
         return {};
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    miniexp_t expression;
-    while ((expression = ddjvu_document_get_pagetext(m_document, page, "word")) == miniexp_dummy)
-        if (!waitStep(deadline, error))
-            return {};
-    auto release = [this](auto* value) { ddjvu_miniexp_release(m_document, value); };
-    const std::unique_ptr<miniexp_s, decltype(release)> owned(expression, release);
-    if (expression == miniexp_nil)
+    const auto textLayer = readExpression([&] { return ddjvu_document_get_pagetext(m_document.get(), page, "word"); },
+                                          "DjVu text decoding failed", error);
+    if (!textLayer)
         return {};
-    if (miniexp_symbolp(expression)) {
-        fail(error, "DjVu text decoding failed");
-        return {};
-    }
     const int rotation = info.rotation & 3;
     const double width = rotation & 1 ? info.height : info.width;
     const double height = rotation & 1 ? info.width : info.height;
@@ -88,18 +77,20 @@ std::vector<TextBox> DjvuDocument::textBoxes(int page, double dpiX, double dpiY,
                 const auto length = miniexp_to_lstr(child, &text);
                 if (!length)
                     continue;
-                if (length > limit::MaxTextBytes || !textBudget.charge(length + 1) || result.size() >= maxBoxes)
-                    return fail(error, "resource limit: DjVu text size exceeded");
                 const double x0 = std::clamp<double>(miniexp_to_int(header[1]), 0, width);
                 const double y0 = std::clamp<double>(miniexp_to_int(header[2]), 0, height);
                 const double x1 = std::clamp<double>(miniexp_to_int(header[3]), 0, width);
                 const double y1 = std::clamp<double>(miniexp_to_int(header[4]), 0, height);
                 if (x1 <= x0 || y1 <= y0)
                     continue;
+                const std::size_t separator = kind == "word" ? 1 : 0;
+                if (length > limit::MaxTextBytes - separator || !textBudget.charge(length + separator) ||
+                    result.size() >= maxBoxes)
+                    return fail(error, "resource limit: DjVu text size exceeded");
                 const auto a = transform(x0, y0);
                 const auto b = transform(x1, y1);
                 std::string value(text, length);
-                if (kind == "word")
+                if (separator)
                     value += ' ';
                 result.push_back({std::move(value), std::min(a.x, b.x) * dpiX / info.dpi,
                                   std::min(a.y, b.y) * dpiY / info.dpi, std::max(a.x, b.x) * dpiX / info.dpi,
@@ -118,7 +109,7 @@ std::vector<TextBox> DjvuDocument::textBoxes(int page, double dpiX, double dpiY,
         }
         return true;
     };
-    if (!visit(visit, expression, 0))
+    if (!visit(visit, textLayer.get(), 0))
         return {};
     return result;
 }

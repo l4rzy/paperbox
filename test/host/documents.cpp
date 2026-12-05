@@ -212,11 +212,16 @@ void inspectDjvu(paperbox::WorkerClient& client, const fs::path& fixtures)
     };
 
     for (const auto& row : cases) {
+        if (!row.pages)
+            CHECK(client.open(fixtures / "pdf/forms/application.pdf"));
         const auto opened = openDocument(client, directory / row.fixture, {.type = type}, row.fromMemory);
         CHECK(opened.has_value() == (row.pages != 0));
         CHECK(client.isConnected());
-        if (!opened)
+        if (!opened) {
+            CHECK(opened.error().code == Model::ErrorCode::InvalidRequest);
+            CHECK(client.getDocumentInfo().pageCount == 0);
             continue;
+        }
         const auto& pages = opened->pages;
         CHECK(pages.size() == row.pages);
         CHECK(pages.front().geometry.widthPoints == 32 * 72.0 / 100);
@@ -224,6 +229,32 @@ void inspectDjvu(paperbox::WorkerClient& client, const fs::path& fixtures)
         if (std::string_view(row.fixture) == "links.djvu") {
             const auto target = client.resolveLink("#Chapter%20One");
             CHECK(target.valid && !target.external && target.viewport.page == 1);
+            const auto outline = client.synopsis(false);
+            CHECK(outline && outline->size() == 2);
+            const auto& cover = outline->front();
+            CHECK(cover.title == "Cover" && cover.link.valid && cover.link.viewport.page == 0);
+            CHECK(cover.children.size() == 2);
+            CHECK(cover.children[0].title == "Chapter One" && cover.children[0].link.valid &&
+                  cover.children[0].link.viewport.page == 1);
+            CHECK(cover.children[1].link.valid && cover.children[1].link.external);
+            CHECK(cover.children[1].link.uri == "https://example.com/book");
+            CHECK(outline->back().title == "Unresolved" && !outline->back().link.valid);
+
+            std::optional<paperbox::signal::PageLinksReadyEvent> links;
+            const auto deadline = std::chrono::steady_clock::now() + 3s;
+            while (!links && std::chrono::steady_clock::now() < deadline) {
+                for (auto& event : client.takeEvents()) {
+                    auto* ready = std::get_if<paperbox::signal::PageLinksReadyEvent>(&event);
+                    if (ready && ready->epoch == opened->documentEpoch)
+                        links = std::move(*ready);
+                }
+                if (!links)
+                    std::this_thread::sleep_for(10ms);
+            }
+            CHECK(links && links->error.empty() && !links->resourceLimited);
+            CHECK(links->pages.size() == 2);
+            CHECK(links->pages[0].page == 0 && links->pages[0].links.size() == 6);
+            CHECK(links->pages[1].page == 1 && links->pages[1].links.size() == 1);
         }
 
         for (const auto theme : {Model::DocumentTheme::Default, Model::DocumentTheme::Dark}) {
@@ -245,8 +276,12 @@ void inspectDjvu(paperbox::WorkerClient& client, const fs::path& fixtures)
     CHECK(client.applySettings(Model::DocumentSettings{}));
 #else
     for (const bool fromMemory : {false, true}) {
-        CHECK(!openDocument(client, directory / "single.djvu", {.type = type}, fromMemory));
+        CHECK(client.open(fixtures / "pdf/forms/application.pdf"));
+        const auto opened = openDocument(client, directory / "single.djvu", {.type = type}, fromMemory);
+        CHECK(!opened && opened.error().code == Model::ErrorCode::InvalidRequest);
+        CHECK(opened.error().message == "DjVu support is disabled in this worker");
         CHECK(client.isConnected());
+        CHECK(client.getDocumentInfo().pageCount == 0);
     }
 #endif
 }

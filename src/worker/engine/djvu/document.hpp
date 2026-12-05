@@ -6,15 +6,15 @@
 
 #include <chrono>
 #include <libdjvu/ddjvuapi.h>
+#include <libdjvu/miniexp.h>
 #include <map>
+#include <memory>
 
 namespace paperbox::worker::engine {
 
 /// Read-only single-file DjVu backend. All input is supplied through the inherited FD.
 class DjvuDocument final : public DocumentBase {
   public:
-    ~DjvuDocument() override { close(); }
-
     model::DocumentType type() const noexcept override { return model::DocumentType::Djvu; }
 
     bool openFd(int fd, std::string displayName, std::string* error = nullptr) override;
@@ -51,7 +51,7 @@ class DjvuDocument final : public DocumentBase {
     std::vector<Link> extractLinks(int page, std::string* error = nullptr,
                                    ExtractionBudgets* budgets = nullptr) const override;
 
-    std::vector<OutlineNode> outline(std::string* = nullptr) const override { return {}; }
+    std::vector<OutlineNode> outline(std::string* error = nullptr) const override;
 
     DocumentMetadata metadata(const std::vector<std::string>& keys, std::string* = nullptr) const override;
 
@@ -63,18 +63,53 @@ class DjvuDocument final : public DocumentBase {
     }
 
   private:
+    struct ReleaseDocument {
+        void operator()(ddjvu_document_t* document) const noexcept { ddjvu_document_release(document); }
+    };
+
+    struct ReleaseExpression {
+        ddjvu_document_t* document;
+        void operator()(miniexp_t expression) const noexcept { ddjvu_miniexp_release(document, expression); }
+    };
+
+    using Expression = std::unique_ptr<miniexp_s, ReleaseExpression>;
+    using Context = std::unique_ptr<ddjvu_context_t, decltype(&ddjvu_context_release)>;
+    using Format = std::unique_ptr<ddjvu_format_t, decltype(&ddjvu_format_release)>;
     using Deadline = std::chrono::steady_clock::time_point;
+    static constexpr auto DecodeTimeout = std::chrono::seconds(10);
+
     bool processMessages(std::string* error) const;
     bool waitStep(Deadline deadline, std::string* error) const;
     bool waitJob(ddjvu_job_t* job, fz_cookie* cookie, std::string* error) const;
     bool loadPageInfo(int page, ddjvu_pageinfo_t& info, std::string* error) const;
+
+    template <typename Read> Expression readExpression(Read read, const char* failure, std::string* error) const
+    {
+        const auto deadline = std::chrono::steady_clock::now() + DecodeTimeout;
+        bool success = true;
+        auto value = read();
+        while (value == miniexp_dummy) {
+            success = waitStep(deadline, error) && success;
+            value = read();
+        }
+        const ReleaseExpression release{m_document.get()};
+        const bool failed = miniexp_symbolp(value);
+        Expression owned(failed ? nullptr : value, release);
+        if (!processMessages(error) || !success)
+            return Expression(nullptr, release);
+        // DjVuLibre uses symbols for failed/stopped and nil for absent data.
+        if (failed)
+            fail(error, failure);
+        return owned;
+    }
+
     ResolvedLink resolvePageLink(const std::string& uri, int sourcePage, std::string* error) const;
     bool loadPageNames(std::string* error) const;
     mutable std::map<std::string, int, std::less<>> m_pageNames;
     mutable bool m_pageNamesLoaded = false;
-    ddjvu_context_t* m_context = nullptr;
-    ddjvu_document_t* m_document = nullptr;
-    ddjvu_format_t* m_format = nullptr;
+    Context m_context{nullptr, ddjvu_context_release};
+    std::unique_ptr<ddjvu_document_t, ReleaseDocument> m_document;
+    Format m_format{nullptr, ddjvu_format_release};
     int m_pageCount = 0;
     DocumentSettings m_settings;
 };

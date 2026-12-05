@@ -198,23 +198,14 @@ std::optional<std::vector<std::byte>> CommandService::takeDeferredIncoming()
 bool CommandService::openFd(int fd, std::string displayName, DocumentType type, std::string* error,
                             const std::vector<std::uint8_t>& epubAccelerator)
 {
-#ifndef PAPERBOX_HAVE_DJVU
-    if (type == DocumentType::Djvu) {
-        ::close(fd);
-        if (error)
-            *error = "DjVu support is disabled in this worker";
-        return false;
-    }
-#endif
+    sys::FileDescriptor input(fd);
     if (type != DocumentType::Pdf && type != DocumentType::Epub && type != DocumentType::Mobi &&
         type != DocumentType::Kindle && type != DocumentType::Xps && type != DocumentType::Djvu) {
-        ::close(fd);
         if (error)
             *error = "document type is unknown";
         return false;
     }
     if (epubAccelerator.size() > ::paperbox::internal::protocol::limit::MaxEpubAcceleratorBytes) {
-        ::close(fd);
         if (error)
             *error = "EPUB accelerator exceeds limit";
         return false;
@@ -231,18 +222,19 @@ bool CommandService::openFd(int fd, std::string displayName, DocumentType type, 
     const auto storeSize = static_cast<std::size_t>(m_settings.memoryCacheBytes);
     m_document = engine::createDocument(type, storeSize);
     if (!m_document) {
-        ::close(fd);
         if (error)
-            *error = "document type is unknown";
+            *error =
+                type == DocumentType::Djvu ? "DjVu support is disabled in this worker" : "document type is unknown";
         return false;
     }
 
     m_document->setSettings(m_settings);
     // DocumentBase::openFd takes ownership of fd on every exit path.
-    const bool opened = type == DocumentType::Epub && !epubAccelerator.empty()
-                            ? static_cast<engine::EpubDocument*>(m_document.get())
-                                  ->openFdWithAccelerator(fd, std::move(displayName), epubAccelerator, error)
-                            : m_document->openFd(fd, std::move(displayName), error);
+    const bool opened =
+        type == DocumentType::Epub && !epubAccelerator.empty()
+            ? static_cast<engine::EpubDocument*>(m_document.get())
+                  ->openFdWithAccelerator(input.release(), std::move(displayName), epubAccelerator, error)
+            : m_document->openFd(input.release(), std::move(displayName), error);
     if (!opened)
         m_document.reset();
     return opened;
@@ -508,7 +500,7 @@ ResponseMessage CommandService::renderResponse(const RequestMessage& request, co
     if (!rendered || (cookie && cookie->abort)) {
         if (cookie && cookie->abort)
             return failure(request.id, ErrorCode::Cancelled, "render", "render cancelled");
-        return failure(request.id, ErrorCode::Internal, "render", error.empty() ? "MuPDF returned no image" : error);
+        return failure(request.id, ErrorCode::Internal, "render", error.empty() ? "renderer returned no image" : error);
     }
 
     // Pooled frames can contain old pixels. Clear only the inclusive edge
@@ -878,7 +870,7 @@ ResponseMessage CommandService::textBoxes(const RequestMessage& r, const TextBox
     std::string e;
     auto values = m_document->textBoxes(b.page, b.dpiX, b.dpiY, MaxResponseBoxes, b.skipAnnots, &e);
     if (!e.empty())
-        return failure(r.id, ErrorCode::Internal, "text_boxes", e);
+        return failure(r.id, isResourceLimitError(e) ? ErrorCode::ResourceLimit : ErrorCode::Internal, "text_boxes", e);
 
     return success(r.id, TextBoxesResponse{std::move(values)});
 }

@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/djvu/document.hpp"
+
+#include "engine/constants.hpp"
 #include "sys/operation_budget.hpp"
 
 #include <algorithm>
 #include <charconv>
-#include <libdjvu/miniexp.h>
 #include <limits>
-#include <memory>
 #include <string_view>
+#include <utility>
 
 namespace paperbox::worker::engine {
 namespace {
@@ -57,17 +58,13 @@ bool DjvuDocument::loadPageNames(std::string* error) const
         return true;
     std::map<std::string, int, std::less<>> names;
     ByteBudget budget;
-    const int count = ddjvu_document_get_filenum(m_document);
+    const int count = ddjvu_document_get_filenum(m_document.get());
     if (count < 0 || count > 1'000'000)
         return fail(error, "resource limit: DjVu component count exceeded");
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     for (int file = 0; file < count; ++file) {
         ddjvu_fileinfo_t info{};
-        ddjvu_status_t status;
-        while ((status = ddjvu_document_get_fileinfo(m_document, file, &info)) < DDJVU_JOB_OK)
-            if (!waitStep(deadline, error))
-                return false;
-        if (status != DDJVU_JOB_OK)
+        // The document header job has already completed before any link query.
+        if (ddjvu_document_get_fileinfo(m_document.get(), file, &info) != DDJVU_JOB_OK)
             return fail(error, "could not read DjVu page names");
         if (info.type != 'P' || info.pageno < 0 || info.pageno >= m_pageCount)
             continue;
@@ -155,14 +152,9 @@ std::vector<Link> DjvuDocument::extractLinks(int page, std::string* error, Extra
     ddjvu_pageinfo_t info{};
     if (!loadPageInfo(page, info, error))
         return {};
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    miniexp_t expression;
-    while ((expression = ddjvu_document_get_pageanno(m_document, page)) == miniexp_dummy)
-        if (!waitStep(deadline, error))
-            return {};
-    auto release = [this](auto* value) { ddjvu_miniexp_release(m_document, value); };
-    const std::unique_ptr<miniexp_s, decltype(release)> owned(expression, release);
-    if (!miniexp_listp(expression)) {
+    const auto annotations = readExpression([&] { return ddjvu_document_get_pageanno(m_document.get(), page); },
+                                            "DjVu annotation decoding failed", error);
+    if (!miniexp_listp(annotations.get())) {
         fail(error, "DjVu annotation decoding failed");
         return {};
     }
@@ -170,8 +162,12 @@ std::vector<Link> DjvuDocument::extractLinks(int page, std::string* error, Extra
     auto& bytes = (budgets ? *budgets : local).links;
     std::vector<Link> result;
     std::size_t entries = 0;
-    for (auto cursor = expression; cursor != miniexp_nil; cursor = miniexp_cdr(cursor)) {
-        if (!miniexp_consp(cursor) || ++entries > limit::MaxPageLinks) {
+    for (auto cursor = annotations.get(); cursor != miniexp_nil; cursor = miniexp_cdr(cursor)) {
+        if (!miniexp_consp(cursor)) {
+            fail(error, "invalid DjVu annotation list");
+            return {};
+        }
+        if (++entries > limit::MaxPageLinks) {
             fail(error, "resource limit: DjVu annotation count exceeded");
             return {};
         }
@@ -240,10 +236,6 @@ std::vector<Link> DjvuDocument::extractLinks(int page, std::string* error, Extra
         const double bottom = std::clamp(1.0 - y0 / info.height, 0.0, 1.0);
         if (x1 <= x0 || bottom <= top)
             continue;
-        if (!bytes.charge(sizeof(Link)) || !bytes.charge(length)) {
-            fail(error, ExtractionBudgetError);
-            return {};
-        }
         // Annotation coordinates already include the embedded page rotation.
         std::string linkError;
         auto target = resolvePageLink(std::string(text, length), page, &linkError);
@@ -251,10 +243,68 @@ std::vector<Link> DjvuDocument::extractLinks(int page, std::string* error, Extra
             fail(error, linkError);
             return {};
         }
-        if (target.valid)
-            result.push_back({x0, top, x1, bottom, std::move(target)});
+        if (!target.valid)
+            continue;
+        if (!bytes.charge(sizeof(Link)) || !bytes.charge(target.uri.size())) {
+            fail(error, ExtractionBudgetError);
+            return {};
+        }
+        result.push_back({x0, top, x1, bottom, std::move(target)});
     }
     return result;
+}
+
+std::vector<OutlineNode> DjvuDocument::outline(std::string* error) const
+{
+    if (!isOpen()) {
+        fail(error, "document is unavailable");
+        return {};
+    }
+    const sys::OperationBudget operation(sys::OperationBudget::CpuScope::Process);
+    const auto bookmarks = readExpression([&] { return ddjvu_document_get_outline(m_document.get()); },
+                                          "DjVu outline decoding failed", error);
+    if (!bookmarks)
+        return {};
+    if (!symbolIs(miniexp_car(bookmarks.get()), "bookmarks")) {
+        fail(error, "invalid DjVu outline");
+        return {};
+    }
+
+    ByteBudget bytes;
+    std::size_t count = 0;
+    const auto copyNodes = [&](auto&& self, miniexp_t list, std::size_t depth,
+                               std::vector<OutlineNode>& nodes) -> bool {
+        for (; miniexp_consp(list); list = miniexp_cdr(list)) {
+            if (++count > constant::MaxOutlineNodes || depth >= constant::MaxOutlineDepth)
+                return fail(error, "resource limit: DjVu outline hierarchy exceeded");
+            const auto entry = miniexp_car(list);
+            const auto title = field(entry, 0);
+            const auto url = field(entry, 1);
+            if (!miniexp_stringp(title) || !miniexp_stringp(url))
+                return fail(error, "invalid DjVu bookmark");
+            const char* titleData = nullptr;
+            const char* urlData = nullptr;
+            const auto titleSize = miniexp_to_lstr(title, &titleData);
+            const auto urlSize = miniexp_to_lstr(url, &urlData);
+            if (titleSize > limit::MaxTextBytes || urlSize > limit::MaxLinkStringBytes ||
+                !bytes.charge(sizeof(OutlineNode)) || !bytes.charge(titleSize) || !bytes.charge(urlSize))
+                return fail(error, "resource limit: DjVu outline size exceeded");
+            OutlineNode node;
+            node.title.assign(titleData, titleSize);
+            std::string linkError;
+            node.link = resolvePageLink(std::string(urlData, urlSize), -1, &linkError);
+            if (!linkError.empty())
+                return fail(error, linkError);
+            if (!self(self, miniexp_cdr(miniexp_cdr(entry)), depth + 1, node.children))
+                return false;
+            nodes.push_back(std::move(node));
+        }
+        return list == miniexp_nil || fail(error, "invalid DjVu outline list");
+    };
+    std::vector<OutlineNode> nodes;
+    if (!copyNodes(copyNodes, miniexp_cdr(bookmarks.get()), 0, nodes))
+        return {};
+    return nodes;
 }
 
 } // namespace paperbox::worker::engine

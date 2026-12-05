@@ -19,6 +19,8 @@ to the same file; the `-180` and `-270` variants apply rotations 2 and 3. These 
 percent-encoded title, and `?page=` links, plus unresolved and invalid targets.
 Rectangle, oval, and polygon areas use native page coordinates.
 `links-rotated.djvu` applies `set-rotation 1` to its first page.
+`links.djvu` also contains a nested outline added with `djvused set-outline`.
+Its entries cover numeric, named, external, and unresolved destinations.
 
 `malformed-links.djvu` includes malformed shapes, excessive coordinates, and
 invalid targets alongside one valid link. `oversized-link.djvu` contains a URL

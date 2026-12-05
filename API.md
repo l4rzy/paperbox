@@ -48,11 +48,16 @@ Call `open(path, options)` or `openData(bytes, options)`. Both return
 `Result<OpenedDocument>`, which contains the page snapshots and their
 `documentEpoch` on success. If the call returns `ErrorCode::PasswordRequired`,
 set `OpenOptions::password` and retry. The default `OpenOptions::type` is
-`DocumentType::Pdf`. Use `Epub`, `Mobi`, `Kindle`
-(AZW3 or KFX), or `Xps` (XPS or OpenXPS) for the other supported formats.
+`DocumentType::Pdf`. Use `Epub`, `Mobi`, `Kindle` (AZW3 or KFX), `Xps`
+(XPS or OpenXPS), or `Djvu` for the other supported formats.
 `documentTypeFromMime()` and `documentTypeToMime()` map between the public
 document types and MIME types. `openData()` borrows the byte span for the
 duration of the call.
+
+With [DjVu support enabled](INSTALL.md#worker-and-tests), `DocumentType::Djvu`
+opens single-page and bundled DjVu files through either input API. It supports
+rendering, embedded text, hyperlinks, and bookmarks. `queryOutputFormats()`
+returns an empty list for DjVu.
 
 Each zero-based `PageInfo` contains geometry and any initial links, PDF
 annotations, forms, and signature fields. Call `close()` to release the
