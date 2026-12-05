@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   package:
-    name: ${{ matrix.distro }} / ${{ matrix.compiler }} / ${{ matrix.arch }}
+    name: ${{ matrix.compiler }}_${{ matrix.arch }}_${{ matrix.distro }}
     runs-on: ${{ matrix.runner || 'ubuntu-26.04' }}
     container:
       image: ${{ matrix.image }}
