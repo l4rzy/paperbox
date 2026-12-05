@@ -89,6 +89,7 @@ ties it to the document returned by `open()`. For other formats, set
 ## Documentation
 
 - [C++ API reference and usage examples](API.md)
+- [Buildable C++ examples](example/README.md)
 - [Source layout and project history](src/README.md)
 - [Tests and fixtures](test/README.md)
 

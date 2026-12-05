@@ -7,7 +7,7 @@ CTEST_ARGS ?=
 PRESETS := host host-debug full release asan coverage
 
 .DEFAULT_GOAL := all
-.PHONY: all configure test clean $(PRESETS)
+.PHONY: all configure example test clean $(PRESETS)
 
 all: configure
 	+$(CMAKE) --build "$(BUILD_DIR)"
@@ -15,6 +15,11 @@ all: configure
 configure:
 	$(CMAKE) -S . -B "$(BUILD_DIR)" -DPAPERBOX_BUILD_HOST=ON -DPAPERBOX_BUILD_WORKER=ON \
 		-DPAPERBOX_BUILD_TESTING=ON -DPAPERBOX_BUILD_NSS=ON -DENABLE_BUILD_TREE_WORKER=ON $(CMAKE_ARGS)
+
+example: all
+	$(CMAKE) --install "$(BUILD_DIR)" --prefix "$(abspath $(BUILD_DIR))/example-prefix"
+	$(CMAKE) -S example -B "$(BUILD_DIR)/example" -DCMAKE_PREFIX_PATH="$(abspath $(BUILD_DIR))/example-prefix"
+	+$(CMAKE) --build "$(BUILD_DIR)/example"
 
 test: all
 	$(CTEST) --test-dir "$(BUILD_DIR)" --output-on-failure $(CTEST_ARGS)
