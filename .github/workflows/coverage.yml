@@ -28,11 +28,30 @@ jobs:
           persist-credentials: false
       - run: sudo bash .github/scripts/dependencies.sh apt
       - uses: ./.github/actions/build-inputs
+      - name: Select matching LLVM coverage tools
+        shell: bash
+        run: |
+          version="$(/usr/bin/clang -dumpversion)"
+          llvm_bin="/usr/lib/llvm-${version%%.*}/bin"
+          for tool in clang clang++ llvm-profdata llvm-readelf llvm-cov; do
+              test -x "$llvm_bin/$tool"
+          done
+          echo "$llvm_bin" >> "$GITHUB_PATH"
       - run: bash .github/scripts/build.sh coverage
       - name: Generate coverage reports
         shell: bash
         run: |
-          llvm-profdata merge -sparse build/profiles/*.profraw -o build/paperbox.profdata
+          profiles=()
+          for profile in build/profiles/*.profraw; do
+              if [[ -s "$profile" ]]; then
+                  profiles+=("$profile")
+              fi
+          done
+          if [[ "${#profiles[@]}" -eq 0 ]]; then
+              echo "::error::No non-empty LLVM coverage profiles were generated"
+              exit 1
+          fi
+          llvm-profdata merge -sparse --failure-mode=all "${profiles[@]}" -o build/paperbox.profdata
           objects=()
           while IFS= read -r -d '' binary; do
               if llvm-readelf --sections --wide "$binary" 2>/dev/null | grep '__llvm_covmap' >/dev/null; then
