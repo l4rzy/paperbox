@@ -60,7 +60,7 @@ struct OcrResult {
     std::vector<TextBox> boxes;
 };
 
-/// Stable categories for errors returned across the worker boundary.
+/// Stable categories for operation errors.
 enum class ErrorCode : std::uint16_t {
     InvalidRequest,
     NotOpen,
@@ -70,10 +70,11 @@ enum class ErrorCode : std::uint16_t {
     Cancelled,
     Unavailable,
     Internal,
+    // Host API errors. These values are not sent across the worker boundary.
+    PasswordRequired,
+    Io,
+    StaleDocument,
 };
-
-/// Result of opening a document.
-enum class OpenStatus : std::uint8_t { Success, NeedsPassword, Failed };
 
 /// A point in normalized page or annotation coordinates, depending on context.
 struct Point {

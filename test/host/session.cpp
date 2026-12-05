@@ -96,8 +96,7 @@ struct TransportTests {
              {Case{-1, 16, 16, {}, false}, Case{0, 0, 16, {}, false}, Case{0, 16, -1, {}, false},
               Case{0, 16, 16, ::paperbox::model::RenderTile{17, 0, 1, 1}, false}, Case{0, 16, 16, {}, true}}) {
             WorkerSession session;
-            ::paperbox::model::RenderLinks links;
-            CHECK(!session.render(row.page, row.width, row.height, row.tile, 0, row.includeLinks ? &links : nullptr));
+            CHECK(!session.renderPage({row.page, row.width, row.height, row.tile, row.includeLinks}, 0));
             CHECK(session.m_nextTransfer == 1 && session.m_nextId == 1);
         }
         return true;

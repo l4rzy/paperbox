@@ -8,10 +8,21 @@
 namespace paperbox {
 
 using namespace host;
+
+namespace
+{
+
+std::unexpected<OperationError> unavailableWorker()
+{
+    return std::unexpected(OperationError{model::ErrorCode::Unavailable, "worker is unavailable"});
+}
+
+} // namespace
+
 WorkerClient::WorkerClient() : m_connection(std::make_unique<host::WorkerConnection>(true)) {}
 WorkerClient::~WorkerClient() = default;
 
-bool WorkerClient::start(LaunchOptions options) { return m_connection->start(std::move(options)); }
+Result<void> WorkerClient::startSession(LaunchOptions options) { return m_connection->start(std::move(options)); }
 
 void WorkerClient::stop() { m_connection->stop(); }
 
@@ -45,20 +56,15 @@ std::optional<std::uint64_t> WorkerClient::workerMemoryBytes() const
     return m_connection->invoke([&](WorkerSession& session) { return session.workerMemoryBytes(); });
 }
 
-::paperbox::model::OpenStatus WorkerClient::open(const std::filesystem::path& path, const std::string& password,
-                                                 std::vector<::paperbox::model::PageInfo>* pages,
-                                                 ::paperbox::model::DocumentType type) const
+Result<OpenedDocument> WorkerClient::open(const std::filesystem::path& path, const OpenOptions& options) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.open(path, password, pages, type); },
-                                ::paperbox::model::OpenStatus::Failed);
+    return m_connection->invoke([&](WorkerSession& session) { return session.open(path, options); }, unavailableWorker);
 }
 
-::paperbox::model::OpenStatus WorkerClient::openData(std::span<const std::byte> data, const std::string& password,
-                                                     std::vector<::paperbox::model::PageInfo>* pages,
-                                                     ::paperbox::model::DocumentType type) const
+Result<OpenedDocument> WorkerClient::openData(std::span<const std::byte> data, const OpenOptions& options) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.openData(data, password, pages, type); },
-                                ::paperbox::model::OpenStatus::Failed);
+    return m_connection->invoke([&](WorkerSession& session) { return session.openData(data, options); },
+                                unavailableWorker);
 }
 
 bool WorkerClient::close() const
@@ -76,23 +82,23 @@ FileDescriptor WorkerClient::openSourceInput() const
     return m_connection->invoke([&](WorkerSession& session) { return session.resolveLink(uri); });
 }
 
-std::vector<::paperbox::model::TextBox> WorkerClient::getTextBoxesForPage(int page, double dpiX, double dpiY,
-                                                                          bool skipAnnots, bool* success) const
+Result<std::vector<model::TextBox>> WorkerClient::extractPageText(int page, double dpiX, double dpiY,
+                                                                  bool skipAnnots) const
 {
-    if (success)
-        *success = false;
     return m_connection->invoke(
-        [&](WorkerSession& session) { return session.getTextBoxesForPage(page, dpiX, dpiY, skipAnnots, success); });
+        [&](WorkerSession& session) { return session.extractPageText(page, dpiX, dpiY, skipAnnots); },
+        unavailableWorker);
 }
 
-std::optional<std::uint64_t> WorkerClient::startOcrPage(int page, const std::string& language, int dpi) const
+Result<std::uint64_t> WorkerClient::submitOcrPage(int page, const std::string& language, int dpi) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.startOcrPage(page, language, dpi); });
+    return m_connection->invoke([&](WorkerSession& session) { return session.submitOcrPage(page, language, dpi); },
+                                unavailableWorker);
 }
 
-::paperbox::model::OcrResult WorkerClient::ocrResult(std::uint64_t id) const
+Result<model::OcrResult> WorkerClient::takeOcrResult(std::uint64_t id) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.ocrResult(id); });
+    return m_connection->invoke([&](WorkerSession& session) { return session.takeOcrResult(id); }, unavailableWorker);
 }
 
 bool WorkerClient::cancelOcrJobs() const
@@ -153,21 +159,22 @@ bool WorkerClient::removeAnnotation(int page, const std::string& handle) const
     return m_connection->invoke([&](WorkerSession& session) { return session.removeAnnotation(page, handle); });
 }
 
-std::optional<std::vector<::paperbox::model::OutputFormatInfo>> WorkerClient::outputFormats() const
+Result<std::vector<model::OutputFormatInfo>> WorkerClient::queryOutputFormats() const
 {
-    return m_connection->invoke([](WorkerSession& session) { return session.outputFormats(); });
+    return m_connection->invoke([](WorkerSession& session) { return session.queryOutputFormats(); }, unavailableWorker);
 }
 
-bool WorkerClient::exportDocument(const std::filesystem::path& target,
-                                  const ::paperbox::model::ExportOptions& options) const
+Result<void> WorkerClient::exportToFile(const std::filesystem::path& target, const model::ExportOptions& options) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.exportDocument(target, options); });
+    return m_connection->invoke([&](WorkerSession& session) { return session.exportToFile(target, options); },
+                                unavailableWorker);
 }
 
-std::optional<std::uint64_t> WorkerClient::startExport(const std::filesystem::path& target,
-                                                       const ::paperbox::model::ExportOptions& options) const
+Result<std::uint64_t> WorkerClient::submitExport(const std::filesystem::path& target,
+                                                 const model::ExportOptions& options) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.startExport(target, options); });
+    return m_connection->invoke([&](WorkerSession& session) { return session.submitExport(target, options); },
+                                unavailableWorker);
 }
 
 ::paperbox::model::SignResponse WorkerClient::signToFile(::paperbox::model::SignOptions request,
@@ -178,7 +185,7 @@ std::optional<std::uint64_t> WorkerClient::startExport(const std::filesystem::pa
         [&](WorkerSession& session) {
             return session.signToFile({{}, std::move(request)}, std::move(provider), target);
         },
-        ::paperbox::model::SignResponse{::paperbox::model::SigningResult::GenericError, "worker is unavailable"});
+        [] { return model::SignResponse{model::SigningResult::GenericError, "worker is unavailable"}; });
 }
 
 std::optional<::paperbox::model::FormUpdateResponse>
@@ -199,28 +206,25 @@ WorkerClient::clickFormButton(const ::paperbox::model::FormButtonClickRequest& r
     return m_connection->invoke([&](WorkerSession& session) { return session.clickFormButton(request); });
 }
 
-bool WorkerClient::setSettings(const ::paperbox::model::DocumentSettings& settings) const
+Result<void> WorkerClient::applySettings(const model::DocumentSettings& settings) const
 {
-    return m_connection->invoke([&](WorkerSession& session) { return session.setSettings(settings); });
+    return m_connection->invoke([&](WorkerSession& session) { return session.applySettings(settings); },
+                                unavailableWorker);
 }
 
-RenderJob WorkerClient::renderAsync(int page, int width, int height, std::optional<::paperbox::model::RenderTile> tile,
-                                    bool includeLinks) const
+RenderJob WorkerClient::renderAsync(const PageRenderRequest& request) const
 {
     auto state = std::make_shared<host::detail::CancellationState>();
     auto result = m_connection->enqueue(
-        [page, width, height, tile, state, includeLinks](WorkerSession& session) {
+        [request, state](WorkerSession& session) -> Result<RenderedPage> {
             {
                 const std::lock_guard lock(state->mutex);
                 if (state->requested)
-                    return RenderResult{};
+                    return std::unexpected(OperationError{model::ErrorCode::Cancelled, "render cancelled"});
             }
-            RenderResult result;
-            result.frame = session.render(page, width, height, tile, state->descriptor.get(),
-                                          includeLinks ? &result.links : nullptr);
-            return result;
+            return session.renderPage(request, state->descriptor.get());
         },
-        RenderResult{},
+        unavailableWorker,
         [state] {
             const std::lock_guard lock(state->mutex);
             state->ready.notify_all();

@@ -18,127 +18,98 @@ namespace timeout = ::paperbox::internal::ipc::timeout;
 // Document Saving & Asynchronous Export
 // =============================================================================
 
-std::optional<std::vector<OutputFormatInfo>> WorkerSession::outputFormats()
+Result<std::vector<OutputFormatInfo>> WorkerSession::queryOutputFormats()
 {
-    auto response = call(OutputFormatsRequest{});
-    if (!response || response->error)
-        return std::nullopt;
-    auto* formats = std::get_if<OutputFormatsResponse>(&response->payload);
+    auto formats = takeResponse<OutputFormatsResponse>(call(OutputFormatsRequest{}), "export format query");
     if (!formats)
-        return std::nullopt;
+        return std::unexpected(std::move(formats.error()));
     return std::move(formats->formats);
 }
 
-bool WorkerSession::canExport(const ExportOptions& options, bool asynchronous)
+Result<void> WorkerSession::validateExport(const ExportOptions& options, bool asynchronous)
 {
-    if (!isValidExportOptions(options))
-        return false;
-    const auto formats = outputFormats();
-    // The worker checks the current page count after claiming descriptors. The
-    // host does not infer capabilities from an extension or stale open metadata.
-    return formats && findExportProfile(*formats, options, asynchronous, std::numeric_limits<std::int32_t>::max());
-}
-
-bool WorkerSession::exportDocument(const std::filesystem::path& target, const ExportOptions& options)
-{
-    if (!canExport(options, false))
-        return false;
-    ExportRequest request{{}, {}, options, false};
-    auto file = createOutputFile(target);
-    if (!file)
-        return false;
-    request.output.transferId = m_nextTransfer++;
+    std::string_view reason;
+    if (!isValidExportOptions(options, &reason))
+        return std::unexpected(OperationError{ErrorCode::InvalidRequest, std::string(reason)});
+    auto formats = queryOutputFormats();
+    if (!formats)
+        return std::unexpected(std::move(formats.error()));
+    // The worker checks the current page count after claiming descriptors.
     std::string error;
-    if (!m_fd.send(request.output.transferId, file->descriptor(), &error)) {
-        PAPERBOX_LOG(warning, "paperbox::host", "could not send output FD for " + target.string() + ": " + error);
-        return false;
-    }
-    auto response = call(std::move(request));
-    if (!response) {
-        PAPERBOX_LOG(warning, "paperbox::host", "worker did not answer the write request for " + target.string());
-        return false;
-    }
-    if (response->error) {
-        PAPERBOX_LOG(warning, "paperbox::host",
-               "worker failed to write " + target.string() + ": " + response->error->message);
-        return false;
-    }
-    if (!file->commit(&error)) {
-        PAPERBOX_LOG(warning, "paperbox::host", "could not finalize output for " + target.string() + ": " + error);
-        return false;
-    }
-    return true;
+    if (!findExportProfile(*formats, options, asynchronous, std::numeric_limits<std::int32_t>::max(), &error))
+        return std::unexpected(OperationError{ErrorCode::Unavailable, std::move(error)});
+    return {};
 }
 
-std::optional<OutputFile> WorkerSession::createOutputFile(const std::filesystem::path& target)
+Result<void> WorkerSession::exportToFile(const std::filesystem::path& target, const ExportOptions& options)
 {
+    if (isConnected() && !m_sourceFile)
+        return std::unexpected(OperationError{ErrorCode::NotOpen, "no document is open"});
+    if (auto supported = validateExport(options, false); !supported)
+        return supported;
+
     std::string error;
     auto file = OutputFile::create(target, &error);
     if (!file)
-        PAPERBOX_LOG(warning, "paperbox::host",
-                     "could not create temporary file for " + target.string() + ": " + error);
-    return file;
+        return std::unexpected(OperationError{ErrorCode::Io, "could not stage export output: " + error});
+    ExportRequest request{{}, {}, options, false};
+    request.output.transferId = m_nextTransfer++;
+    if (!m_fd.send(request.output.transferId, file->descriptor(), &error))
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "could not send export output: " + error});
+    auto response = takeResponse<std::monostate>(call(std::move(request)), "export");
+    if (!response)
+        return std::unexpected(std::move(response.error()));
+    if (!file->commit(&error))
+        return std::unexpected(OperationError{ErrorCode::Io, "could not publish export: " + error});
+    return {};
 }
 
-std::optional<std::uint64_t> WorkerSession::startExport(const std::filesystem::path& target,
-                                                        const ExportOptions& options)
+Result<std::uint64_t> WorkerSession::submitExport(const std::filesystem::path& target, const ExportOptions& options)
 {
-    // One export at a time, using an independent reader of the opened source.
-    if (!isConnected() || m_export || !m_sourceFile || !canExport(options, true))
-        return std::nullopt;
+    if (!isConnected())
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "worker is unavailable"});
+    if (m_export)
+        return std::unexpected(OperationError{ErrorCode::ResourceLimit, "an export is already pending"});
+    if (!m_sourceFile)
+        return std::unexpected(OperationError{ErrorCode::NotOpen, "no document is open"});
+    if (auto supported = validateExport(options, true); !supported)
+        return std::unexpected(std::move(supported.error()));
     // The capability request can drain a disconnect and clear document state.
-    if (!isConnected() || m_export || !m_sourceFile)
-        return std::nullopt;
+    if (!isConnected() || !m_sourceFile)
+        return std::unexpected(
+            OperationError{ErrorCode::Unavailable, "worker disconnected during export format query"});
 
-    // Every fallible local step precedes any FD send: a descriptor queued but
-    // never claimed by its request would desynchronize the channel.
-    ExportRequest request{{}, {}, options, true};
-    auto input = m_sourceFile->openReader();
-    if (!input) {
-        PAPERBOX_LOG(warning, "paperbox::host", "could not reopen retained source for " + target.string());
-        return std::nullopt;
-    }
-
-    auto file = createOutputFile(target);
+    // Stage both descriptors before sending either over the side channel.
+    std::string error;
+    auto input = m_sourceFile->openReader(&error);
+    if (!input)
+        return std::unexpected(OperationError{ErrorCode::Io, "could not reopen source for export: " + error});
+    auto file = OutputFile::create(target, &error);
     if (!file)
-        return std::nullopt;
-    const auto outputTransfer = m_nextTransfer++;
-    std::string e;
-    if (!m_fd.send(outputTransfer, file->descriptor(), &e)) {
-        PAPERBOX_LOG(warning, "paperbox::host", "could not send output FD for " + target.string() + ": " + e);
-        return std::nullopt;
-    }
+        return std::unexpected(OperationError{ErrorCode::Io, "could not stage export output: " + error});
 
-    const auto inputTransfer = m_nextTransfer++;
-    if (!m_fd.send(inputTransfer, input.get(), &e)) {
-        // The output descriptor is already queued, but no request will be sent
-        // to claim it. Tear the session down so the orphaned packet cannot
-        // desynchronize later FD exchanges.
-        PAPERBOX_LOG(critical, "paperbox::host",
-               "could not send input FD for " + target.string() + ": " + e + "; aborting transport");
+    ExportRequest request{{}, {}, options, true};
+    request.output.transferId = m_nextTransfer++;
+    if (!m_fd.send(request.output.transferId, file->descriptor(), &error))
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "could not send export output: " + error});
+
+    request.input.transferId = m_nextTransfer++;
+    if (!m_fd.send(request.input.transferId, input.get(), &error)) {
+        // The worker cannot claim the queued output descriptor without the request.
+        PAPERBOX_LOG(warning, "paperbox::host", "could not send export source: " + error + "; aborting transport");
         abort();
-        return std::nullopt;
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "could not send export source: " + error});
     }
 
-    request.output.transferId = outputTransfer;
-    request.input.transferId = inputTransfer;
-    auto response = call(std::move(request));
-    if (!response || response->error) {
-        PAPERBOX_LOG(warning, "paperbox::host",
-               "worker did not accept the async export for " + target.string() + ": " +
-                   (response && response->error ? response->error->message : "no response"));
-        return std::nullopt;
-    }
-    const auto* job = std::get_if<JobResponse>(&response->payload);
-    if (!job || job->jobId == 0) {
-        PAPERBOX_LOG(warning, "paperbox::host", "worker returned no export job id for " + target.string());
-        return std::nullopt;
-    }
+    auto job = takeResponse<JobResponse>(call(std::move(request)), "export submission");
+    if (!job)
+        return std::unexpected(std::move(job.error()));
+    if (job->jobId == 0)
+        return std::unexpected(OperationError{ErrorCode::Internal, "worker returned an invalid export job ID"});
 
     m_export = PendingExport{std::move(*file), target, job->jobId};
     m_exportDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout::ExportMs);
-    // call() defers draining this request's buffered notifications until the
-    // returned job is registered. A fast export may already have completed.
+    // Drain after registering the job so a fast export can publish its result.
     processIncomingNotifications();
     return job->jobId;
 }

@@ -344,7 +344,7 @@ struct TransportTests {
                 return;
             peerSucceeded = true;
         });
-        const auto job = transport.startExport(target, {"pdf", model::ExportProfileId::SourceWithReferences, {}, 0});
+        const auto job = transport.submitExport(target, {"pdf", model::ExportProfileId::SourceWithReferences, {}, 0});
         worker.join();
         CHECK(peerSucceeded);
         transport.service();
@@ -383,7 +383,7 @@ struct TransportTests {
                         transport.m_nextId, ::paperbox::internal::protocol::OpenResponse{{}, 123, {}}, std::nullopt},
                     1000, &error));
                 CHECK(::paperbox::internal::ipc::zpp_codec::writeMessage(peer, done, 1000, &error));
-                CHECK(transport.open(source, {}, nullptr) == ::paperbox::model::OpenStatus::Success);
+                CHECK(transport.open(source, {}));
                 ::paperbox::FileDescriptor reopened(descriptors.receive(transfer + 2, &error, 1000));
                 CHECK(reopened);
             } else if (scenario == 6) {
@@ -440,7 +440,7 @@ struct TransportTests {
             peer,
             ::paperbox::internal::protocol::ResponseMessage{transport.m_nextId + 1, std::monostate{}, std::nullopt},
             1000, &error));
-        CHECK(!transport.startExport("unused.pdf", {"pdf", model::ExportProfileId::SourceWithReferences, {}, 0}));
+        CHECK(!transport.submitExport("unused.pdf", {"pdf", model::ExportProfileId::SourceWithReferences, {}, 0}));
         CHECK(!transport.m_sourceFile);
         CHECK(!transport.isConnected());
     }
@@ -451,29 +451,27 @@ struct TransportTests {
         std::byte pixel;
         {
             WorkerConnection connection;
-            ::paperbox::internal::protocol::PingResponse ping;
-            CHECK(connection.start({WORKER_BUILD_PATH, {}, {}}, &ping));
-            CHECK(ping.pid > 0);
+            CHECK(connection.start({WORKER_BUILD_PATH, {}, {}}));
+            CHECK(connection.workerInfo().pid > 0);
             const auto opened = connection.invoke([](WorkerSession& session) {
-                std::vector<::paperbox::model::PageInfo> pages;
-                return session.open(TEST_PDF_PATH, {}, &pages) == ::paperbox::model::OpenStatus::Success &&
-                       !pages.empty();
+                const auto document = session.open(TEST_PDF_PATH, {});
+                return document && !document->pages.empty();
             });
             CHECK(opened);
-            retained =
-                connection.invoke([](WorkerSession& session) { return session.render(0, 160, 160, std::nullopt); });
+            const auto render = [](WorkerSession& session) {
+                return session.renderPage({.width = 160, .height = 160}).value().frame;
+            };
+            retained = connection.invoke(render);
             CHECK(retained && retained.width() == 160 && !retained.pixels().empty());
             pixel = retained.pixels().front();
             for (int attempt = 0; attempt < 2; ++attempt) {
                 const std::byte* releasedPixels;
                 {
-                    const auto frame = connection.invoke(
-                        [](WorkerSession& session) { return session.render(0, 160, 160, std::nullopt); });
+                    const auto frame = connection.invoke(render);
                     CHECK(frame);
                     releasedPixels = frame.pixels().data();
                 }
-                const auto reused =
-                    connection.invoke([](WorkerSession& session) { return session.render(0, 160, 160, std::nullopt); });
+                const auto reused = connection.invoke(render);
                 CHECK(reused && reused.pixels().data() == releasedPixels);
             }
             ::paperbox::FileDescriptor cancellation(::memfd_create("native-cancel", MFD_CLOEXEC | MFD_ALLOW_SEALING));
@@ -482,17 +480,16 @@ struct TransportTests {
             CHECK(::fcntl(cancellation.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0);
             const std::int32_t cancelled = 1;
             CHECK(::pwrite(cancellation.get(), &cancelled, sizeof(cancelled), 0) == sizeof(cancelled));
-            CHECK(!connection.invoke(
-                [&](WorkerSession& session) { return session.render(0, 160, 160, std::nullopt, cancellation.get()); }));
+            CHECK(connection.invoke([&](WorkerSession& session) {
+                const auto result = session.renderPage({.width = 160, .height = 160}, cancellation.get());
+                return !result && result.error().code == model::ErrorCode::Cancelled;
+            }));
             // The cancellation's terminal response must be consumed before another
             // RPC.
-            CHECK(connection.invoke([](WorkerSession& session) { return session.render(0, 160, 160, std::nullopt); }));
+            CHECK(connection.invoke(render));
             auto text = std::async(std::launch::async, [&] {
-                return connection.invoke([](WorkerSession& session) {
-                    bool success = false;
-                    session.getTextBoxesForPage(0, 72, 72, false, &success);
-                    return success;
-                });
+                return connection.invoke(
+                    [](WorkerSession& session) { return session.extractPageText(0, 72, 72, false).has_value(); });
             });
             auto metadata = std::async(std::launch::async, [&] {
                 return connection.invoke([](WorkerSession& session) {
@@ -514,9 +511,9 @@ struct TransportTests {
         WorkerConnection connection;
         CHECK(!connection.start({"/bin/false", {}, {}}));
         CHECK(!connection.start({TEST_PDF_PATH, {}, {}})); // existing, non-executable file
-        ::paperbox::internal::protocol::PingResponse ping;
-        CHECK(connection.start({WORKER_BUILD_PATH, {}, {}}, &ping));
-        CHECK_EQUAL(::kill(static_cast<pid_t>(ping.pid), SIGKILL), 0);
+        CHECK(connection.start({WORKER_BUILD_PATH, {}, {}}));
+        const auto pid = static_cast<pid_t>(connection.workerInfo().pid);
+        CHECK_EQUAL(::kill(pid, SIGKILL), 0);
         bool died = false;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!died && std::chrono::steady_clock::now() < deadline) {
@@ -528,7 +525,7 @@ struct TransportTests {
         }
         CHECK(died);
         int status;
-        CHECK_EQUAL(::waitpid(static_cast<pid_t>(ping.pid), &status, WNOHANG), -1);
+        CHECK_EQUAL(::waitpid(pid, &status, WNOHANG), -1);
         CHECK_EQUAL(errno, ECHILD);
         CHECK(!connection.invoke([](WorkerSession& session) { return session.isConnected(); }));
     }

@@ -33,7 +33,6 @@ The CMake target for the client library is `Paperbox::paperbox`.
 #include <cmath>
 #include <iostream>
 #include <paperbox/client.hpp>
-#include <vector>
 
 int main(int argc, char** argv)
 {
@@ -43,34 +42,37 @@ int main(int argc, char** argv)
     }
 
     paperbox::WorkerClient client;
-    if (!client.start({})) {
-        std::cerr << "Could not start the Paperbox worker\n";
+    const auto started = client.startSession();
+    if (!started) {
+        std::cerr << started.error().message << '\n';
         return 1;
     }
 
-    std::vector<paperbox::model::PageInfo> pages;
-    const auto status = client.open(argv[1], {}, &pages);
-    if (status == paperbox::model::OpenStatus::NeedsPassword) {
-        std::cerr << "Document requires a password\n";
+    const auto document = client.open(argv[1]);
+    if (!document) {
+        std::cerr << document.error().message << '\n';
         return 1;
     }
-    if (status != paperbox::model::OpenStatus::Success || pages.empty()) {
-        std::cerr << "Could not open a document with pages\n";
-        return 1;
-    }
-
-    const auto& geometry = pages.front().geometry;
-    const auto width = static_cast<int>(std::ceil(geometry.widthPoints));
-    const auto height = static_cast<int>(std::ceil(geometry.heightPoints));
-    auto job = client.renderAsync(pages.front().number, width, height);
-    auto result = job.take();
-    if (!result.frame) {
-        std::cerr << "Could not render the page\n";
+    if (document->pages.empty()) {
+        std::cerr << "Document has no pages\n";
         return 1;
     }
 
-    const auto pixels = result.frame.pixels();
-    std::cout << result.frame.width() << " x " << result.frame.height() << ", " << pixels.size()
+    const auto& page = document->pages.front();
+    auto job = client.renderAsync({
+        .page = page.number,
+        .width = static_cast<int>(std::ceil(page.geometry.widthPoints)),
+        .height = static_cast<int>(std::ceil(page.geometry.heightPoints)),
+        .documentEpoch = document->documentEpoch,
+    });
+    auto result = job.takeResult();
+    if (!result) {
+        std::cerr << result.error().message << '\n';
+        return 1;
+    }
+
+    const auto pixels = result->frame.pixels();
+    std::cout << result->frame.width() << " x " << result->frame.height() << ", " << pixels.size()
               << " bytes of RGBA8888\n";
     if (!client.close()) {
         std::cerr << "Could not close the document\n";
@@ -80,8 +82,9 @@ int main(int argc, char** argv)
 ```
 
 Keep a copy of the frame alive while your UI uses its pixel buffer, and use
-`frame.stride()` to move between rows. For other formats, pass the matching
-`DocumentType` to `open()`. For preloaded bytes, call `openData()`.
+`frame.stride()` to move between rows. The epoch in the render request
+ties it to the document returned by `open()`. For other formats, set
+`OpenOptions::type`. For preloaded bytes, call `openData()`.
 
 ## Documentation
 

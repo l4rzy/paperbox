@@ -12,6 +12,8 @@
 #include <optional>
 #include <paperbox/client.hpp>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "host/caching/epub_cache.hpp"
@@ -37,7 +39,7 @@ class WorkerSession final {
     ~WorkerSession();
     WorkerSession(const WorkerSession&) = delete;
     WorkerSession& operator=(const WorkerSession&) = delete;
-    bool start(const LaunchOptions& options, ::paperbox::internal::protocol::PingResponse* workerInfo = nullptr);
+    Result<::paperbox::internal::protocol::PingResponse> start(const LaunchOptions& options);
     /// Safe from any thread: shuts down stable duplicated sockets to wake I/O.
     void interrupt();
     void service();
@@ -50,26 +52,20 @@ class WorkerSession final {
     /// Resident memory of the worker process in bytes; nullopt unless the
     /// process is running and its status is readable.
     std::optional<std::uint64_t> workerMemoryBytes() const;
-    ::paperbox::model::OpenStatus open(const std::filesystem::path& path, const std::string& password,
-                                       std::vector<::paperbox::model::PageInfo>* pages,
-                                       ::paperbox::model::DocumentType type = ::paperbox::model::DocumentType::Pdf);
-    ::paperbox::model::OpenStatus openData(std::span<const std::byte> data, const std::string& password,
-                                           std::vector<::paperbox::model::PageInfo>* pages,
-                                           ::paperbox::model::DocumentType type = ::paperbox::model::DocumentType::Pdf);
+    Result<OpenedDocument> open(const std::filesystem::path& path, const OpenOptions& options);
+    Result<OpenedDocument> openData(std::span<const std::byte> data, const OpenOptions& options);
     /// Closes the open document and clears staged input. Abandons any
     /// in-flight background export silently (result discarded, no signal).
     bool close();
     FileDescriptor openSourceInput() const;
-    RenderedFrame render(int page, int width, int height, const std::optional<::paperbox::model::RenderTile>& rect,
-                         int cancellationFd = -1, ::paperbox::model::RenderLinks* links = nullptr);
+    Result<RenderedPage> renderPage(const PageRenderRequest& request, int cancellationFd = -1);
     ::paperbox::model::ResolvedLink resolveLink(const std::string& uri);
 
     [[nodiscard]] std::uint64_t documentEpoch() const noexcept { return m_documentEpoch.load(); }
 
-    std::vector<::paperbox::model::TextBox> getTextBoxesForPage(int page, double dpiX, double dpiY,
-                                                                bool skipAnnots = false, bool* success = nullptr);
-    std::optional<std::uint64_t> startOcrPage(int page, const std::string& language, int dpi);
-    ::paperbox::model::OcrResult ocrResult(std::uint64_t id);
+    Result<std::vector<model::TextBox>> extractPageText(int page, double dpiX, double dpiY, bool skipAnnots);
+    Result<std::uint64_t> submitOcrPage(int page, const std::string& language, int dpi);
+    Result<model::OcrResult> takeOcrResult(std::uint64_t id);
     bool cancelOcrJobs();
     std::vector<::paperbox::model::Font> fonts(int page);
     /// Empty collections are successful; nullopt preserves retrieval failure.
@@ -86,11 +82,10 @@ class WorkerSession final {
     bool modifyAnnotation(int page, const std::string& handle, const ::paperbox::model::Annotation& annotation,
                           bool appearance);
     bool removeAnnotation(int page, const std::string& handle);
-    std::optional<std::vector<::paperbox::model::OutputFormatInfo>> outputFormats();
-    bool exportDocument(const std::filesystem::path& target, const ::paperbox::model::ExportOptions& options);
+    Result<std::vector<model::OutputFormatInfo>> queryOutputFormats();
+    Result<void> exportToFile(const std::filesystem::path& target, const model::ExportOptions& options);
     /// Atomic publication follows completion; only advertised background profiles are accepted.
-    std::optional<std::uint64_t> startExport(const std::filesystem::path& target,
-                                             const ::paperbox::model::ExportOptions& options);
+    Result<std::uint64_t> submitExport(const std::filesystem::path& target, const model::ExportOptions& options);
     ::paperbox::model::SignResponse signToFile(::paperbox::internal::protocol::SignRequest request,
                                                SigningProvider provider, const std::filesystem::path& target);
     std::optional<::paperbox::model::FormUpdateResponse>
@@ -98,12 +93,12 @@ class WorkerSession final {
     std::optional<::paperbox::model::FormUpdateResponse> resetForm(const ::paperbox::model::FormResetRequest& request);
     std::optional<::paperbox::model::FormUpdateResponse>
     clickFormButton(const ::paperbox::model::FormButtonClickRequest& request);
-    bool setSettings(const ::paperbox::model::DocumentSettings& settings);
+    Result<void> applySettings(const model::DocumentSettings& settings);
 
   private:
     friend struct TransportTests;
     void emitEvent(Event event);
-    bool canExport(const ::paperbox::model::ExportOptions& options, bool asynchronous);
+    Result<void> validateExport(const ::paperbox::model::ExportOptions& options, bool asynchronous);
     bool publishInterrupts();
 
     /// In-flight asynchronous export owned until the completion notification,
@@ -119,9 +114,6 @@ class WorkerSession final {
     void completeExport(bool success, std::string error);
     void abandonExport();
 
-    /// Creates a temporary output beside the destination for atomic publication.
-    static std::optional<OutputFile> createOutputFile(const std::filesystem::path& target);
-
     std::optional<::paperbox::model::LayersResponse>
     requestLayers(::paperbox::internal::protocol::RequestPayload request);
     std::optional<::paperbox::model::FormUpdateResponse>
@@ -131,13 +123,24 @@ class WorkerSession final {
 
     /// Memoized for the retained source; reset on open or layout changes.
     std::filesystem::path epubCachePath(const InputFile& source);
-    ::paperbox::model::OpenStatus openInput(InputFile source, const std::string& password,
-                                            std::vector<::paperbox::model::PageInfo>* pages,
-                                            ::paperbox::model::DocumentType type, bool useEpubAcceleratorCache);
+    Result<OpenedDocument> openInput(InputFile source, const OpenOptions& options, bool useEpubAcceleratorCache);
+    template <class Payload>
+    static Result<Payload> takeResponse(std::optional<::paperbox::internal::protocol::ResponseMessage> response,
+                                        std::string_view operation)
+    {
+        if (!response)
+            return std::unexpected(
+                OperationError{model::ErrorCode::Unavailable, std::string(operation) + ": worker did not respond"});
+        if (response->error)
+            return std::unexpected(OperationError{response->error->code, std::move(response->error->message)});
+        if (auto* payload = std::get_if<Payload>(&response->payload))
+            return std::move(*payload);
+        return std::unexpected(
+            OperationError{model::ErrorCode::Internal, std::string(operation) + ": unexpected worker response"});
+    }
+
     // A request may receive asynchronous notifications while its response is
     // pending; call() serializes that exchange and handles both message kinds.
-    std::optional<::paperbox::internal::protocol::ResponseMessage> requestOcr(int page, const std::string& language,
-                                                                              int dpi);
     // Opt in only when the caller has no existing error presentation.
     std::optional<::paperbox::internal::protocol::ResponseMessage>
     call(::paperbox::internal::protocol::RequestPayload payload, bool reportFailure = false);

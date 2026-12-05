@@ -15,6 +15,7 @@
 #include <paperbox/model/sandbox_status.hpp>
 #include <paperbox/model/types.hpp>
 #include <paperbox/render_job.hpp>
+#include <paperbox/result.hpp>
 #include <paperbox/signing_provider.hpp>
 #include <span>
 #include <string>
@@ -42,6 +43,17 @@ struct LaunchOptions {
     std::filesystem::path bubblewrap;
 };
 
+struct OpenOptions {
+    model::DocumentType type = model::DocumentType::Pdf;
+    std::string password = {};
+};
+
+struct OpenedDocument {
+    std::vector<model::PageInfo> pages;
+    /// Identifies these page snapshots within the client that opened the document.
+    std::uint64_t documentEpoch = 0;
+};
+
 /// Thread-safe client for one worker session and one open document at a time.
 /// During recovery, callers can reopen the document, restore settings, inspect
 /// the result, and confirm readiness. The caller owns the recovery policy.
@@ -54,7 +66,7 @@ class WorkerClient final {
     ~WorkerClient();
 
     /// Starts a fresh session and waits for the worker handshake.
-    bool start(LaunchOptions options);
+    [[nodiscard]] Result<void> startSession(LaunchOptions options = {});
 
     /// Stops the worker, disables automatic recovery, and clears queued events.
     void stop();
@@ -92,31 +104,24 @@ class WorkerClient final {
     /// Removes and returns all queued events in delivery order.
     std::deque<Event> takeEvents();
 
-    /// On success, replaces the optional pages output with zero-based page snapshots.
-    /// Retry with a password when the result is NeedsPassword.
-    ::paperbox::model::OpenStatus
-    open(const std::filesystem::path& path, const std::string& password,
-         std::vector<::paperbox::model::PageInfo>* pages,
-         ::paperbox::model::DocumentType type = ::paperbox::model::DocumentType::Pdf) const;
-    /// Opens bytes with the same result contract as open(). The input span is borrowed for the call.
-    ::paperbox::model::OpenStatus
-    openData(std::span<const std::byte> data, const std::string& password,
-             std::vector<::paperbox::model::PageInfo>* pages,
-             ::paperbox::model::DocumentType type = ::paperbox::model::DocumentType::Pdf) const;
+    /// Returns the initial page snapshots and their epoch. Retry with a password on PasswordRequired.
+    [[nodiscard]] Result<OpenedDocument> open(const std::filesystem::path& path, const OpenOptions& options = {}) const;
+    /// Borrows bytes for the duration of the call.
+    [[nodiscard]] Result<OpenedDocument> openData(std::span<const std::byte> data,
+                                                  const OpenOptions& options = {}) const;
+
     /// Closes the document and discards any pending background export output.
     bool close() const;
-    /// Queues a render for a zero-based page. Width and height specify the full page in pixels.
-    /// A tile crops that pixel canvas. Optional links use normalized page coordinates.
-    RenderJob renderAsync(int page, int width, int height, std::optional<::paperbox::model::RenderTile> tile = {},
-                          bool includeLinks = false) const;
+    /// Submit a render and use RenderJob::takeResult() for the frame, epoch, or error.
+    [[nodiscard]] RenderJob renderAsync(const PageRenderRequest& request) const;
     ::paperbox::model::ResolvedLink resolveLink(const std::string& uri) const;
-    /// Returns device-pixel text bounds at the given DPI. Use success to distinguish an empty page from failure.
-    std::vector<::paperbox::model::TextBox> getTextBoxesForPage(int page, double dpiX, double dpiY,
-                                                                bool skipAnnots = false, bool* success = nullptr) const;
+    /// Returns UTF-8 text boxes in device pixels at the requested DPI.
+    [[nodiscard]] Result<std::vector<model::TextBox>> extractPageText(int page, double dpiX, double dpiY,
+                                                                      bool skipAnnots = false) const;
     /// Queues OCR on the retained source and returns the job ID if accepted.
-    std::optional<std::uint64_t> startOcrPage(int page, const std::string& language, int dpi) const;
-    /// Consumes the completed result for an ID received in paperbox::signal::OcrDoneEvent.
-    ::paperbox::model::OcrResult ocrResult(std::uint64_t id) const;
+    [[nodiscard]] Result<std::uint64_t> submitOcrPage(int page, const std::string& language, int dpi) const;
+    /// Consumes a completed job reported by OcrDoneEvent. OcrStatus describes the recognition outcome.
+    [[nodiscard]] Result<model::OcrResult> takeOcrResult(std::uint64_t id) const;
     bool cancelOcrJobs() const;
     /// A negative page index requests fonts across the document.
     std::vector<::paperbox::model::Font> fonts(int page) const;
@@ -136,13 +141,14 @@ class WorkerClient final {
                           bool appearance) const;
     bool removeAnnotation(int page, const std::string& handle) const;
     /// Queries the export profiles advertised for the current document.
-    std::optional<std::vector<::paperbox::model::OutputFormatInfo>> outputFormats() const;
+    [[nodiscard]] Result<std::vector<model::OutputFormatInfo>> queryOutputFormats() const;
     /// Runs the export synchronously and publishes the destination only on success.
-    bool exportDocument(const std::filesystem::path& target, const ::paperbox::model::ExportOptions& options) const;
+    [[nodiscard]] Result<void> exportToFile(const std::filesystem::path& target,
+                                            const model::ExportOptions& options) const;
     /// Starts an original-source export and returns the ID used by paperbox::signal::ExportProgressEvent.
     /// One background export can be pending at a time.
-    std::optional<std::uint64_t> startExport(const std::filesystem::path& target,
-                                             const ::paperbox::model::ExportOptions& options) const;
+    [[nodiscard]] Result<std::uint64_t> submitExport(const std::filesystem::path& target,
+                                                     const model::ExportOptions& options) const;
     /// Runs the signing exchange and publishes the signed copy only on success.
     ::paperbox::model::SignResponse signToFile(::paperbox::model::SignOptions request, SigningProvider provider,
                                                const std::filesystem::path& target) const;
@@ -153,7 +159,7 @@ class WorkerClient final {
     std::optional<::paperbox::model::FormUpdateResponse>
     clickFormButton(const ::paperbox::model::FormButtonClickRequest& request) const;
     /// Applies settings to the connected worker, including to documents opened later in that session.
-    bool setSettings(const ::paperbox::model::DocumentSettings& settings) const;
+    [[nodiscard]] Result<void> applySettings(const model::DocumentSettings& settings) const;
 
   private:
     friend class nss::SourceAccess;

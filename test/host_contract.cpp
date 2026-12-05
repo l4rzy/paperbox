@@ -67,6 +67,11 @@ int main()
     paperbox::WorkerClient client;
     if (client.state() != paperbox::State::Stopped || client.isConnected())
         return 1;
+    const auto open = client.open("document.pdf");
+    const auto render = client.renderAsync({.width = 72, .height = 72}).takeResult();
+    if (open || open.error().code != paperbox::model::ErrorCode::Unavailable || render ||
+        render.error().code != paperbox::model::ErrorCode::Unavailable)
+        return 5;
     paperbox::RenderedFrame frame;
     auto retained = frame;
     if (retained || !retained.pixels().empty())

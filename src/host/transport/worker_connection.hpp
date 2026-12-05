@@ -22,7 +22,7 @@ class WorkerConnection {
     ~WorkerConnection();
     WorkerConnection(const WorkerConnection&) = delete;
     WorkerConnection& operator=(const WorkerConnection&) = delete;
-    bool start(LaunchOptions options, ::paperbox::internal::protocol::PingResponse* info = nullptr);
+    Result<void> start(LaunchOptions options);
     void stop();
     /// Nonblocking scheduling hook; replacement waits for any active hook.
     void setEventWakeup(std::function<void()> wakeup);
@@ -41,45 +41,48 @@ class WorkerConnection {
     void commitSessionFailed();
 
     // Internal execution surface for the typed facade and protocol tests.
-    template <class Fn, class Result = std::invoke_result_t<Fn, WorkerSession&>>
-    Result invoke(Fn&& fn, Result initial = {})
+    template <class Fn, class Result = std::invoke_result_t<Fn, WorkerSession&>> Result invoke(Fn&& fn)
     {
-        return submit(std::forward<Fn>(fn), std::move(initial), false);
+        return invoke(std::forward<Fn>(fn), [] { return Result{}; });
     }
 
-    template <class Fn, class Result = std::invoke_result_t<Fn, WorkerSession&>>
-    std::future<Result> enqueue(Fn&& fn, Result initial, std::function<void()> completed)
+    template <class Fn, class Reject> auto invoke(Fn&& fn, Reject reject)
     {
-        return submitAsync(std::forward<Fn>(fn), std::move(initial), false, false, std::move(completed));
+        return submit(std::forward<Fn>(fn), std::move(reject), false);
+    }
+
+    template <class Fn, class Reject> auto enqueue(Fn&& fn, Reject reject, std::function<void()> completed)
+    {
+        return submitAsync(std::forward<Fn>(fn), std::move(reject), false, false, std::move(completed));
     }
 
   private:
     struct Wakeup;
 
-    template <class Fn, class Result> Result submit(Fn&& fn, Result initial, bool control, bool stopBarrier = false)
+    template <class Fn, class Reject> auto submit(Fn&& fn, Reject reject, bool control, bool stopBarrier = false)
     {
-        return submitAsync(std::forward<Fn>(fn), std::move(initial), control, stopBarrier, {}).get();
+        return submitAsync(std::forward<Fn>(fn), std::move(reject), control, stopBarrier, {}).get();
     }
 
-    template <class Fn, class Result>
-    std::future<Result> submitAsync(Fn&& fn, Result initial, bool control, bool stopBarrier,
+    template <class Fn, class Reject, class Result = std::invoke_result_t<Fn, WorkerSession&>>
+    std::future<Result> submitAsync(Fn&& fn, Reject reject, bool control, bool stopBarrier,
                                     std::function<void()> completed)
     {
         std::unique_lock lock(m_commandsMutex);
         if (std::this_thread::get_id() == m_thread.get_id() || m_quitting ||
             (m_commands.size() >= 256 && !stopBarrier) || (!control && m_stopping.load())) {
             std::promise<Result> rejected;
-            rejected.set_value(std::move(initial));
+            rejected.set_value(reject());
             return rejected.get_future();
         }
         const auto generation = m_generation;
         auto task = std::make_shared<std::packaged_task<Result()>>([this, generation, control, stopBarrier,
                                                                     fn = std::forward<Fn>(fn),
-                                                                    initial = std::move(initial)]() mutable -> Result {
+                                                                    reject = std::move(reject)]() mutable -> Result {
             {
                 const std::lock_guard policy(m_commandsMutex);
                 if ((!stopBarrier && generation != m_generation) || (!control && m_stopping.load()))
-                    return std::move(initial);
+                    return reject();
             }
             return fn(m_session);
         });

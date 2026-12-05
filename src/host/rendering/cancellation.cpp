@@ -3,6 +3,7 @@
 #include "host/rendering/cancellation_state.hpp"
 #include "internal/logging/logging.hpp"
 #include "internal/transport/common.hpp"
+#include <cstdint>
 #include <fcntl.h>
 #include <paperbox/render_job.hpp>
 #include <sys/mman.h>
@@ -11,7 +12,7 @@
 namespace paperbox {
 RenderJob::RenderJob(RenderJob&&) noexcept = default;
 RenderJob& RenderJob::operator=(RenderJob&&) noexcept = default;
-RenderJob::RenderJob(std::shared_ptr<host::detail::CancellationState> state, std::future<RenderResult> result)
+RenderJob::RenderJob(std::shared_ptr<host::detail::CancellationState> state, std::future<Result<RenderedPage>> result)
     : m_state(std::move(state)), m_result(std::move(result))
 {
 }
@@ -58,14 +59,14 @@ bool RenderJob::waitFor(std::chrono::milliseconds timeout) const
     });
 }
 
-RenderResult RenderJob::take()
+Result<RenderedPage> RenderJob::takeResult()
 {
     std::unique_lock lock(m_state->mutex);
     m_state->ready.wait(lock, [&] {
         return m_state->requested || m_result.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready;
     });
     if (m_state->requested)
-        return {};
+        return std::unexpected(OperationError{model::ErrorCode::Cancelled, "render cancelled"});
     lock.unlock();
     return m_result.get();
 }

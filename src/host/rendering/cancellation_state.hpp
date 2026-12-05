@@ -12,7 +12,7 @@ struct CancellationState {
     CancellationState();
     ~CancellationState();
     void request();
-    mutable std::mutex mutex;
+    std::mutex mutex;
     std::condition_variable ready;
     bool requested = false;
     ::paperbox::FileDescriptor descriptor;

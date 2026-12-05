@@ -77,43 +77,88 @@ void initialAndCancelledJobs()
         CHECK(client.state() == ::paperbox::State::Failed);
         client.commitSessionReady();
         CHECK(client.state() == ::paperbox::State::Ready);
-        auto empty = client.renderAsync(0, 160, 160);
+        auto empty = client.renderAsync({.width = 160, .height = 160});
         CHECK(empty.waitFor(0ms));
-        CHECK(!empty.take().frame);
+        CHECK(!empty.takeResult());
         client.stop();
         CHECK(client.state() == ::paperbox::State::Stopped);
-        CHECK(client.start({WORKER_BUILD_PATH, {}, {}}));
-        std::vector<::paperbox::model::PageInfo> pages;
-        CHECK(client.open(TEST_PDF_PATH, {}, &pages) == ::paperbox::model::OpenStatus::Success);
-        auto abandoned = client.renderAsync(0, 800, 800);
+        CHECK(client.startSession({WORKER_BUILD_PATH, {}, {}}));
+        CHECK(client.open(TEST_PDF_PATH));
+        auto abandoned = client.renderAsync({.width = 800, .height = 800});
         abandoned.cancel();
         CHECK(abandoned.waitFor(0ms));
-        CHECK(!abandoned.take().frame);
-        retained = client.renderAsync(0, 160, 160).take().frame;
-        CHECK(retained);
+        const auto cancelled = abandoned.takeResult();
+        CHECK(!cancelled && cancelled.error().code == model::ErrorCode::Cancelled);
+        auto result = client.renderAsync({.width = 160, .height = 160}).takeResult();
+        CHECK(result && result->frame);
+        retained = std::move(result->frame);
         auto metadata = std::async(std::launch::async, [&] { return client.getDocumentInfo().pageCount; });
-        auto text = std::async(std::launch::async, [&] {
-            bool success = false;
-            client.getTextBoxesForPage(0, 72, 72, false, &success);
-            return success;
-        });
+        auto text = std::async(std::launch::async, [&] { return client.extractPageText(0, 72, 72); });
         CHECK(metadata.get() > 0 && text.get());
-        pending.emplace(client.renderAsync(0, 800, 800));
+        pending.emplace(client.renderAsync({.width = 800, .height = 800}));
         client.stop();
     }
     CHECK(pending->waitFor(1s));
-    (void)pending->take();
+    (void)pending->takeResult();
     pending->cancel();
     CHECK(!retained.pixels().empty());
+}
+
+void setupResults()
+{
+    using enum model::ErrorCode;
+    WorkerClient client;
+    struct StartCase {
+        const char* executable;
+        model::ErrorCode code;
+    };
+    for (const auto& row : {StartCase{TEST_PDF_PATH, InvalidRequest}, StartCase{"/bin/false", Unavailable}}) {
+        const auto start = client.startSession({.binary = row.executable});
+        CHECK(!start && start.error().code == row.code && !start.error().message.empty());
+        CHECK(client.state() == State::Stopped && !client.isConnected());
+    }
+
+    CHECK(client.startSession({.binary = WORKER_BUILD_PATH}));
+    CHECK(client.state() == State::Ready && client.isConnected());
+    model::DocumentSettings invalid;
+    invalid.graphicsAntialiasing = -1;
+    const auto settings = client.applySettings(invalid);
+    CHECK(!settings && settings.error().code == InvalidRequest && !settings.error().message.empty());
+    CHECK(client.applySettings({}));
+    client.stop();
+    const auto stopped = client.applySettings({});
+    CHECK(!stopped && stopped.error().code == Unavailable);
+}
+
+void buildsRejectionOnlyWhenNeeded()
+{
+    ::paperbox::host::WorkerConnection connection;
+    int rejections = 0;
+    const auto run = [](auto&) { return true; };
+    const auto reject = [&] {
+        ++rejections;
+        return false;
+    };
+    struct Case {
+        bool connected;
+        int rejections;
+    };
+    for (const auto& row : {Case{false, 2}, Case{true, 2}, Case{false, 4}}) {
+        if (row.connected)
+            CHECK(connection.start({WORKER_BUILD_PATH, {}, {}}));
+        else
+            connection.stop();
+        CHECK(connection.invoke(run, reject) == row.connected);
+        CHECK(connection.enqueue(run, reject, {}).get() == row.connected);
+        CHECK(rejections == row.rejections);
+    }
 }
 
 void recoveryAndExhaustion()
 {
     ::paperbox::host::WorkerConnection client(true);
     CHECK(client.start({WORKER_BUILD_PATH, {}, {}}));
-    std::vector<::paperbox::model::PageInfo> pages;
-    CHECK(client.invoke([&](auto& session) { return session.open(TEST_PDF_PATH, {}, &pages); }) ==
-          ::paperbox::model::OpenStatus::Success);
+    CHECK(client.invoke([](auto& session) { return session.open(TEST_PDF_PATH, {}).has_value(); }));
     const auto epoch = client.documentEpoch();
     for (std::uint64_t cycle = 1; cycle <= 3; ++cycle) {
         CHECK(::kill(static_cast<pid_t>(client.workerInfo().pid), SIGKILL) == 0);
@@ -129,8 +174,7 @@ void recoveryAndExhaustion()
         CHECK(client.documentEpoch() > epoch);
         CHECK(client.invoke([](auto& session) { return session.getDocumentInfo({}).pageCount; }) ==
               0); // recovery does not reopen the source
-        CHECK(client.invoke([&](auto& session) { return session.open(TEST_PDF_PATH, {}, &pages); }) ==
-              ::paperbox::model::OpenStatus::Success);
+        CHECK(client.invoke([](auto& session) { return session.open(TEST_PDF_PATH, {}).has_value(); }));
         CHECK(client.state() == ::paperbox::State::Recovering);
         client.commitSessionReady();
         CHECK(client.state() == ::paperbox::State::Ready);
@@ -153,9 +197,7 @@ void sourceReaderSurvivesClose()
     const auto openSource = [&] { return client.invoke([](auto& session) { return session.openSourceInput(); }); };
     CHECK(!openSource());
     CHECK(client.start({WORKER_BUILD_PATH, {}, {}}));
-    std::vector<::paperbox::model::PageInfo> pages;
-    CHECK(client.invoke([&](auto& session) { return session.open(TEST_PDF_PATH, {}, &pages); }) ==
-          ::paperbox::model::OpenStatus::Success);
+    CHECK(client.invoke([](auto& session) { return session.open(TEST_PDF_PATH, {}).has_value(); }));
     auto first = openSource();
     auto second = openSource();
     CHECK(first && second);
@@ -207,12 +249,11 @@ void exportResultSurvivesStop()
     } cleanup{root};
 
     ::paperbox::WorkerClient client;
-    CHECK(client.start({WORKER_BUILD_PATH, {}, {}}));
-    std::vector<::paperbox::model::PageInfo> pages;
-    CHECK(client.open(std::filesystem::path(TEST_PDF_PATH).parent_path().parent_path() / "epub/sample.epub", {}, &pages,
-                      ::paperbox::model::DocumentType::Epub) == ::paperbox::model::OpenStatus::Success);
+    CHECK(client.startSession({WORKER_BUILD_PATH, {}, {}}));
+    CHECK(client.open(std::filesystem::path(TEST_PDF_PATH).parent_path().parent_path() / "epub/sample.epub",
+                      {.type = model::DocumentType::Epub}));
     const auto target = cleanup.path / "export.pdf";
-    const auto job = client.startExport(target, {"pdf", model::ExportProfileId::SourceWithReferences, {}, 0});
+    const auto job = client.submitExport(target, {"pdf", model::ExportProfileId::SourceWithReferences, {}, 0});
     CHECK(job);
     client.stop();
     const auto events = client.takeEvents();
@@ -252,6 +293,8 @@ int main()
     try {
         restartPolicy();
         initialAndCancelledJobs();
+        setupResults();
+        buildsRejectionOnlyWhenNeeded();
         recoveryAndExhaustion();
         failedRetries();
         sourceReaderSurvivesClose();

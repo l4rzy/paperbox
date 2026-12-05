@@ -80,10 +80,11 @@ WorkerConnection::~WorkerConnection()
 
 void WorkerConnection::wake() { m_wakeup->notify(); }
 
-bool WorkerConnection::start(LaunchOptions options, ::paperbox::internal::protocol::PingResponse* info)
+Result<void> WorkerConnection::start(LaunchOptions options)
 {
     if (std::this_thread::get_id() == m_thread.get_id())
-        return false;
+        return std::unexpected(
+            OperationError{model::ErrorCode::InvalidRequest, "cannot start a worker on its I/O thread"});
     const std::lock_guard startLock(m_startMutex);
     std::uint64_t generation;
     {
@@ -92,12 +93,15 @@ bool WorkerConnection::start(LaunchOptions options, ::paperbox::internal::protoc
         m_stopping = true;
     }
     m_session.interrupt();
+    const auto interrupted = [] {
+        return std::unexpected(OperationError{model::ErrorCode::Cancelled, "worker startup was interrupted"});
+    };
     return submit(
-        [this, generation, options = std::move(options), info](WorkerSession& session) {
+        [this, generation, options = std::move(options), interrupted](WorkerSession& session) -> Result<void> {
             {
                 const std::lock_guard lock(m_commandsMutex);
                 if (generation != m_generation)
-                    return false;
+                    return interrupted();
                 m_stopping = false;
             }
             {
@@ -112,20 +116,19 @@ bool WorkerConnection::start(LaunchOptions options, ::paperbox::internal::protoc
             m_launchOptions = options;
             m_state = State::Stopped;
             publishInfo({});
-            ::paperbox::internal::protocol::PingResponse facts;
-            const bool started = session.start(options, &facts);
+            auto started = session.start(options);
             // stop() may have interrupted startup before its control barrier runs.
             if (m_stopping.load()) {
                 session.stop();
-                return false;
+                return interrupted();
             }
-            publishInfo(started ? facts : ::paperbox::internal::protocol::PingResponse{});
-            m_state = started ? State::Ready : State::Stopped;
-            if (started && info)
-                *info = facts;
-            return started;
+            if (!started)
+                return std::unexpected(std::move(started.error()));
+            publishInfo(std::move(*started));
+            m_state = State::Ready;
+            return {};
         },
-        false, true, true);
+        interrupted, true, true);
 }
 
 void WorkerConnection::stop()
@@ -153,7 +156,7 @@ void WorkerConnection::stop()
             clearEvents();
             return true;
         },
-        false, true, true);
+        [] { return false; }, true, true);
     m_eventsReady.notify_all();
 }
 
@@ -286,9 +289,8 @@ void WorkerConnection::serviceRestart()
     if (!m_restartAt || m_stopping.load() || std::chrono::steady_clock::now() < *m_restartAt)
         return;
     m_restartAt.reset();
-    ::paperbox::internal::protocol::PingResponse facts;
-    if (m_session.start(m_launchOptions, &facts) && !m_stopping.load()) {
-        publishInfo(std::move(facts));
+    if (auto started = m_session.start(m_launchOptions); started && !m_stopping.load()) {
+        publishInfo(std::move(*started));
         m_restartPolicy.recordRestart(std::chrono::steady_clock::now());
         ++m_restartCount;
         m_state = State::Recovering;
@@ -304,7 +306,7 @@ void WorkerConnection::commitSessionReady()
             m_state = State::Ready;
             return true;
         },
-        false, true);
+        [] { return false; }, true);
 }
 
 void WorkerConnection::commitSessionFailed()
@@ -314,7 +316,7 @@ void WorkerConnection::commitSessionFailed()
             m_state = State::Failed;
             return true;
         },
-        false, true);
+        [] { return false; }, true);
 }
 
 void WorkerConnection::run()

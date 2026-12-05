@@ -24,7 +24,7 @@ namespace timeout = ::paperbox::internal::ipc::timeout;
 SignResponse WorkerSession::signToFile(SignRequest request, SigningProvider provider,
                                        const std::filesystem::path& target)
 {
-    auto file = createOutputFile(target);
+    auto file = OutputFile::create(target);
     if (!file)
         return {SigningResult::WriteFailed, "could not create signing output"};
     const auto transfer = m_nextTransfer++;

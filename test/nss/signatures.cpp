@@ -146,10 +146,9 @@ bool testCms(const std::filesystem::path& root)
 bool testDocuments(const std::filesystem::path& root, const char* worker, const std::filesystem::path& fixtures)
 {
     WorkerClient client;
-    CHECK(client.start({worker, {}, {}, {}}));
-    std::vector<PageInfo> pages;
+    CHECK(client.startSession({worker, {}, {}, {}}));
     // Sign with the certificate created for this run so expiry cannot change the fixture.
-    CHECK(client.open(fixtures / "forms/application.pdf", {}, &pages) == OpenStatus::Success);
+    CHECK(client.open(fixtures / "forms/application.pdf"));
     SignOptions request;
     request.page = 0;
     request.rectangle = {.1, .1, .5, .2};
@@ -186,7 +185,9 @@ bool testDocuments(const std::filesystem::path& root, const char* worker, const 
         {tampered, SignatureStatus::DigestMismatch, false},
     };
     for (const auto& row : cases) {
-        CHECK(client.open(row.path, {}, &pages) == OpenStatus::Success);
+        auto opened = client.open(row.path);
+        CHECK(opened);
+        auto& pages = opened->pages;
         validateDocumentSignatures(client, pages, false);
         CHECK(!pages.empty() && pages.front().signatureFields.size() == 1);
         const auto& field = pages.front().signatureFields.front();

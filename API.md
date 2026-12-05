@@ -9,7 +9,7 @@ a complete open-and-render example. [Client header](include/paperbox/client.hpp)
 
 | API | Contract |
 | --- | --- |
-| `start(LaunchOptions)` | Starts a fresh worker and waits for its handshake. Returns whether the handshake succeeded. |
+| `startSession(LaunchOptions)` | Starts a fresh worker and waits for its handshake. Returns a structured error if executable discovery, launch, or the handshake fails. |
 | `stop()` | Stops the worker, disables automatic recovery, and clears queued events. |
 | `state()`, `isConnected()` | The client state is `Stopped`, `Ready`, `Recovering`, or `Failed`. The transport can be connected while the client is recovering. |
 | `commitSessionReady()`, `commitSessionFailed()` | Report the outcome of restoring application-owned document state after an automatic restart. |
@@ -34,9 +34,9 @@ callback waits for an active invocation to finish.
 | `OperationFailedEvent` | Use the error code and message to report the failure. Each operation still has its own return contract. |
 | `WorkerDiedEvent` | Mark the reader session interrupted. `exitCode == -1` indicates unavailable process status. |
 | `WorkerRestartedEvent` | Restore settings, reopen the document, rebuild page snapshots, and restore any application-tracked edits. Call `commitSessionReady()` after restoration or `commitSessionFailed()` if restoration fails. |
-| `WorkerUnavailableEvent` | The worker needs an explicit `start()` before the application can restore the session. |
+| `WorkerUnavailableEvent` | Call `startSession()` before restoring the session. |
 | `PageLinksReadyEvent` | Apply the returned links only if `epoch` still matches `documentEpoch()`. Check `resourceLimited` and `error` before treating the results as complete. |
-| `OcrDoneEvent` | Pass the matching `jobId` to `ocrResult()`. |
+| `OcrDoneEvent` | Pass the matching `jobId` to `takeOcrResult()`. |
 | `ExportProgressEvent` | Match the `jobId` and use `phase`, `completed`, `total`, and `error` to update export status. |
 
 See [event.hpp](include/paperbox/event.hpp) and
@@ -44,20 +44,24 @@ See [event.hpp](include/paperbox/event.hpp) and
 
 ## Open and inspect a document
 
-Call `open(path, password, &pages, type)` or
-`openData(bytes, password, &pages, type)`. Pass an empty password on the
-first attempt and retry with a password on `OpenStatus::NeedsPassword`.
-Both methods default to `DocumentType::Pdf`. Use `Epub`, `Mobi`, `Kindle`
+Call `open(path, options)` or `openData(bytes, options)`. Both return
+`Result<OpenedDocument>`, which contains the page snapshots and their
+`documentEpoch` on success. If the call returns `ErrorCode::PasswordRequired`,
+set `OpenOptions::password` and retry. The default `OpenOptions::type` is
+`DocumentType::Pdf`. Use `Epub`, `Mobi`, `Kindle`
 (AZW3 or KFX), or `Xps` (XPS or OpenXPS) for the other supported formats.
 `documentTypeFromMime()` and `documentTypeToMime()` map between the public
 document types and MIME types. `openData()` borrows the byte span for the
 duration of the call.
 
-On `Success`, `pages` is replaced with zero-based `PageInfo` snapshots
-containing geometry and any initial links, PDF annotations, forms, and
-signature fields. Pass `nullptr` if you only need the open status. Call
-`close()` to release the active document and discard pending background
-export output.
+Each zero-based `PageInfo` contains geometry and any initial links, PDF
+annotations, forms, and signature fields. Call `close()` to release the
+active document and discard pending background export output.
+
+The result APIs use `Result<T>`, an alias for
+`std::expected<T, OperationError>`. Use `error().code` for decisions and
+`error().message` for diagnostics. A successful `Result<void>` indicates
+completion. [Result types](include/paperbox/result.hpp)
 
 | API | What it returns |
 | --- | --- |
@@ -67,8 +71,9 @@ export output.
 | `fonts(page)` | Font metadata for one page, or the whole document for a negative page index. |
 | `embeddedFiles()` | Attachments and their metadata. An empty vector means there are no attachments. `std::nullopt` indicates a failed query. Check `contentTooLarge` before using attachment bytes. |
 
-Call `setSettings(DocumentSettings)` to apply rendering options and ebook
-layout preferences to the worker session. Set ebook layout before opening.
+Call `applySettings(DocumentSettings)` to apply rendering options and ebook
+layout preferences to the worker session. Check its result to distinguish
+invalid settings from an unavailable worker. Set ebook layout before opening.
 To change pagination or CSS for an open ebook, set the new options and
 reopen it to obtain updated page snapshots. Custom EPUB CSS is base64-encoded
 UTF-8. The settings also cover antialiasing, image quality, cache size, idle
@@ -78,28 +83,35 @@ original colors.
 
 ## Render pages and read text
 
-- `renderAsync(page, width, height, tile, includeLinks)` submits work for
-  a zero-based page. Width and height are the full-page pixel dimensions.
-  For a tile, supply a `RenderTile` rectangle in those pixels with a
-  top-left origin. Request `includeLinks` to get normalized page link
-  rectangles with the render result. A link error can accompany a usable frame.
+- `renderAsync(PageRenderRequest)` submits work for a zero-based page.
+  Width and height are the full-page pixel dimensions. For a tile, supply a
+  `RenderTile` rectangle in those pixels with a top-left origin. Set
+  `includeLinks` to request normalized link rectangles. A link error can
+  accompany a usable frame.
+- Pass the epoch from `OpenedDocument` in the render request to reject work
+  with `ErrorCode::StaleDocument` if the document changes before it runs.
+  A successful render reports the epoch of the document it used. Compare that
+  epoch with the document your UI is displaying before applying the result.
+  Epochs are local to a client, so compare values from the same client.
 - `RenderJob` is move-only. Use `waitFor(timeout)` to poll for completion
-  or cancellation, then call `take()` once to consume the result.
+  or cancellation, then call `takeResult()` once to consume the frame and
+  epoch or receive a structured error.
   `cancel()` requests cancellation and wakes waiters. Dropping the job lets
-  the render continue. A failed or cancelled render has an empty frame.
+  the render continue.
 - `RenderedFrame` is copyable and holds an RGBA8888 pixel mapping. Use
   `width()`, `height()`, and the row `stride()` in bytes. Keep a frame
   alive while borrowing the `pixels()` span. The frame can outlive the client.
-- `getTextBoxesForPage(page, dpiX, dpiY, skipAnnots, &success)` returns
-  UTF-8 text with bounds in device pixels at the given DPI. Check `success`
-  to distinguish an empty page from a failed extraction.
-- `startOcrPage(page, language, dpi)` submits OCR against the retained
+- `extractPageText(page, dpiX, dpiY, skipAnnots)` returns
+  UTF-8 text with bounds in device pixels at the given DPI. A successful
+  empty vector means no text was found.
+- `submitOcrPage(page, language, dpi)` submits OCR against the retained
   document source and returns a job ID when accepted. Use a Tesseract language
   code such as `eng` and a DPI such as `paperbox::ocr::BalancedDpi`. After
-  `OcrDoneEvent`, retrieve the result once with `ocrResult(jobId)`. Check
-  its `OcrStatus` before using its UTF-8 text boxes. OCR bounds use normalized
-  page coordinates with a top-left origin. `cancelOcrJobs()` requests
-  cancellation of outstanding OCR jobs.
+  `OcrDoneEvent`, retrieve the result once with `takeOcrResult(jobId)`.
+  An error from that call describes a retrieval failure. On successful
+  retrieval, `OcrStatus` describes the recognition outcome. OCR bounds use
+  normalized page coordinates with a top-left origin. `cancelOcrJobs()`
+  requests cancellation of outstanding OCR jobs.
 
 See [render_job.hpp](include/paperbox/render_job.hpp),
 [frame.hpp](include/paperbox/frame.hpp), and
@@ -137,11 +149,11 @@ normalized top-left coordinates and bottom-left PDF user space.
 
 ## Export a document
 
-Query `outputFormats()` on the open document. Each format lists its ID,
+Call `queryOutputFormats()` on the open document. Each format lists its ID,
 extensions, and profiles. Each profile describes representation, live or
 original-source content, supported flags, whether it includes unsaved changes,
 and the execution modes it supports. Use the returned capabilities when
-presenting export options.
+presenting export options. A successful empty list means no formats are available.
 
 Build `ExportOptions` with the advertised format and profile IDs. An empty
 `pages` vector selects all pages. For profiles that support page selection,
@@ -156,12 +168,12 @@ const paperbox::model::ExportOptions options{
     .pages = {},
     .flags = static_cast<std::uint32_t>(paperbox::model::ExportFlag::IncludeAnnotations),
 };
-const bool saved = client.exportDocument("edited.pdf", options);
+const auto saved = client.exportToFile("edited.pdf", options);
 ```
 
-`exportDocument()` returns success after the output is published.
-`startExport()` accepts an asynchronous original-source profile and
-returns a job ID. Only one background export can be pending per client.
+`exportToFile()` returns success after the output is published.
+`submitExport()` accepts an asynchronous original-source profile and
+returns a job ID or a submission error. Only one background export can be pending per client.
 Wait for its matching `ExportProgressEvent` with `ExportPhase::Succeeded`
 before using the destination. A terminal `Failed` phase carries an error.
 

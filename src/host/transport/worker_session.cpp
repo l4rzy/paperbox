@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <system_error>
 #include <unistd.h>
 #include <utility>
 
@@ -56,37 +57,44 @@ void WorkerSession::interrupt()
         ::shutdown(m_interruptDescriptors.get(), SHUT_RDWR);
 }
 
-bool WorkerSession::start(const LaunchOptions& options, PingResponse* workerInfo)
+Result<PingResponse> WorkerSession::start(const LaunchOptions& options)
 {
     stop();
     m_cacheRoot = options.cacheRoot;
     const auto stopped = [&] { return m_stopping && m_stopping->load(); };
-    const auto fail = [&] {
+    const auto fail = [&](OperationError failure) {
+        if (stopped())
+            failure = {ErrorCode::Cancelled, "worker startup was interrupted"};
         cleanupSession();
-        return false;
+        return std::unexpected(std::move(failure));
     };
     auto binary = WorkerProcess::findBinary(options.binary);
-    if (binary.empty() || stopped())
-        return fail();
+    if (binary.empty() || stopped()) {
+        if (options.binary.empty())
+            return fail({ErrorCode::NotFound, "could not find the paperbox-worker executable"});
+        return fail({ErrorCode::InvalidRequest, "worker path is not executable: " + options.binary.string()});
+    }
     if (!options.bubblewrap.empty()) {
         std::error_code error;
         binary = std::filesystem::canonical(binary, error);
         if (error)
-            return fail();
+            return fail({ErrorCode::Io, "could not resolve worker path: " + error.message()});
     }
     auto root = temporaryDirectory();
     if (root.empty())
-        return fail();
+        return fail({ErrorCode::Io, "could not access the Paperbox temporary directory"});
     auto pattern = (root / ("worker-" + std::to_string(::getpid()) + "-XXXXXX")).string();
     const char* directory = ::mkdtemp(pattern.data());
-    if (!directory)
-        return fail();
+    if (!directory) {
+        const std::error_code error(errno, std::generic_category());
+        return fail({ErrorCode::Io, "could not create worker session directory: " + error.message()});
+    }
     m_sessionDirectory = directory;
     const auto control = m_sessionDirectory / "ctrl.sock";
     const auto descriptors = m_sessionDirectory / "fd.sock";
     std::string error;
     if (!m_fd.listen(descriptors.string(), &error))
-        return fail();
+        return fail({ErrorCode::Io, "could not listen on worker descriptor socket: " + error});
     std::vector<std::string> arguments{"--socket", control.string(), "--fd-socket", descriptors.string()};
     std::vector<std::filesystem::path> tessDataDirectories;
     for (const auto& path : options.tessDataDirectories) {
@@ -98,13 +106,13 @@ bool WorkerSession::start(const LaunchOptions& options, PingResponse* workerInfo
             std::error_code ec;
             const auto absolute = std::filesystem::absolute(path, ec).lexically_normal();
             if (ec)
-                return fail();
+                return fail({ErrorCode::Io, "could not resolve OCR data directory: " + ec.message()});
             tessDataDirectories.push_back(absolute);
             arguments.insert(arguments.end(), {"--tessdata-dir", absolute.string()});
         }
     }
     if (stopped())
-        return fail();
+        return fail({ErrorCode::Cancelled, "worker startup was interrupted"});
     if (options.bubblewrap.empty()) {
         if (m_process.start(binary, arguments, &error))
             m_workerPid = m_process.pid();
@@ -114,8 +122,9 @@ bool WorkerSession::start(const LaunchOptions& options, PingResponse* workerInfo
                                                 tessDataDirectories, deadline, &error);
     }
     if (m_workerPid <= 0) {
-        PAPERBOX_LOG(warning, "paperbox::host", "could not launch worker " + binary.string() + ": " + error);
-        return fail();
+        auto message = "could not launch worker " + binary.string() + ": " + error;
+        PAPERBOX_LOG(warning, "paperbox::host", message);
+        return fail({ErrorCode::Unavailable, std::move(message)});
     }
     bool accepted = false;
     const auto fdDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout::FdChannelTimeoutMs);
@@ -126,9 +135,9 @@ bool WorkerSession::start(const LaunchOptions& options, PingResponse* workerInfo
         }
     }
     if (!accepted)
-        return fail();
+        return fail({ErrorCode::Unavailable, "worker did not connect to the descriptor socket"});
     if (!publishInterrupts())
-        return fail();
+        return fail({ErrorCode::Io, "could not duplicate worker sockets"});
     const auto controlDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     while (!stopped() && std::chrono::steady_clock::now() < controlDeadline && !m_process.takeExit()) {
         if (m_ctrl.connect(control.string(), m_workerPid, &error, 25))
@@ -136,22 +145,22 @@ bool WorkerSession::start(const LaunchOptions& options, PingResponse* workerInfo
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     if (!m_ctrl.valid() || stopped())
-        return fail();
+        return fail({ErrorCode::Unavailable, "could not connect to the worker control socket"});
     if (!publishInterrupts())
-        return fail();
-    auto pong = call(PingRequest{std::string(::paperbox::internal::ipc::COMPAT)});
-    if (!pong || pong->error || stopped())
-        return fail();
-    const auto* info = std::get_if<PingResponse>(&pong->payload);
-    if (!info || info->compat != ::paperbox::internal::ipc::COMPAT || info->pid != m_workerPid)
-        return fail();
+        return fail({ErrorCode::Io, "could not duplicate worker sockets"});
+    auto info = takeResponse<PingResponse>(call(PingRequest{std::string(::paperbox::internal::ipc::COMPAT)}),
+                                           "worker handshake");
+    if (!info)
+        return fail(std::move(info.error()));
+    if (stopped())
+        return fail({ErrorCode::Cancelled, "worker startup was interrupted"});
+    if (info->compat != ::paperbox::internal::ipc::COMPAT || info->pid != m_workerPid)
+        return fail({ErrorCode::Unavailable, "worker handshake reported an incompatible protocol or process"});
     if (!options.bubblewrap.empty() && info->sandbox.profile != "paperbox.linux.bwrap.v1")
-        return fail();
-    if (workerInfo)
-        *workerInfo = *info;
+        return fail({ErrorCode::Unavailable, "worker did not report the requested Bubblewrap profile"});
     m_intentionalStop = false;
     m_frames.start(m_frameSession, m_wakeup);
-    return true;
+    return info;
 }
 
 int WorkerSession::pollTimeout() const
@@ -282,31 +291,33 @@ std::filesystem::path WorkerSession::epubCachePath(const InputFile& source)
     return cachePath;
 }
 
-OpenStatus WorkerSession::open(const std::filesystem::path& path, const std::string& password,
-                               std::vector<PageInfo>* pages, DocumentType type)
+Result<OpenedDocument> WorkerSession::open(const std::filesystem::path& path, const OpenOptions& options)
 {
-    auto source = InputFile::open(path);
+    if (!isConnected())
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "worker is unavailable"});
+    std::string error;
+    auto source = InputFile::open(path, &error);
     if (!source)
-        return OpenStatus::Failed;
-    return openInput(std::move(*source), password, pages, type, true);
+        return std::unexpected(OperationError{ErrorCode::Io, "could not open document: " + error});
+    return openInput(std::move(*source), options, true);
 }
 
-OpenStatus WorkerSession::openInput(InputFile source, const std::string& password, std::vector<PageInfo>* pages,
-                                    DocumentType type, bool useEpubAcceleratorCache)
+Result<OpenedDocument> WorkerSession::openInput(InputFile source, const OpenOptions& options,
+                                                bool useEpubAcceleratorCache)
 {
 #ifdef PAPERBOX_DEBUG_ENABLED
     const auto pageLinksStartedAt = std::chrono::steady_clock::now();
 #endif
-    const bool cacheEpub = useEpubAcceleratorCache && type == DocumentType::Epub;
+    const bool cacheEpub = useEpubAcceleratorCache && options.type == DocumentType::Epub;
     const auto cachePath = cacheEpub ? caching::epub::Cache::cacheFilePath(m_cacheRoot, source.path(), m_settings)
                                      : std::filesystem::path{};
     std::vector<std::uint8_t> accelerator;
     if (auto cached = caching::epub::Cache::loadAt(cachePath); cached && cached->accelerator)
         accelerator = std::move(*cached->accelerator);
-    OpenRequest req{{m_nextTransfer++}, source.path().filename().string(), password, type, accelerator};
+    OpenRequest req{{m_nextTransfer++}, source.path().filename().string(), options.password, options.type, accelerator};
     std::string error;
     if (!m_fd.send(req.file.transferId, source.descriptor(), &error))
-        return OpenStatus::Failed;
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "could not send document to worker: " + error});
     // A pending export owns a snapshot of its source and survives a direct
     // reopen. Explicit close() still abandons publication of that export.
     m_epubCachePath.reset();
@@ -319,19 +330,15 @@ OpenStatus WorkerSession::openInput(InputFile source, const std::string& passwor
 #ifdef PAPERBOX_DEBUG_ENABLED
     m_pageLinksStartedAt = pageLinksStartedAt;
 #endif
-    auto response = call(std::move(req));
-    if (!response || response->error) {
-        if (response && response->error)
-            PAPERBOX_LOG(warning, "paperbox::host", std::string("open failed: ") + response->error->message);
-        else
-            PAPERBOX_LOG(warning, "paperbox::host", "open produced no response");
-        return response && response->error && response->error->code == ErrorCode::PermissionDenied
-                   ? OpenStatus::NeedsPassword
-                   : OpenStatus::Failed;
+    auto opened = takeResponse<OpenResponse>(call(std::move(req)), "open");
+    if (!opened) {
+        if (opened.error().code == ErrorCode::PermissionDenied)
+            opened.error().code = ErrorCode::PasswordRequired;
+        PAPERBOX_LOG(warning, "paperbox::host", "open failed: " + opened.error().message);
+        return std::unexpected(std::move(opened.error()));
     }
-    auto* opened = std::get_if<OpenResponse>(&response->payload);
-    if (!opened || !isConnected())
-        return OpenStatus::Failed;
+    if (!isConnected())
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "worker disconnected while opening document"});
     m_frames.clearMappings();
     if (!cachePath.empty()) {
         m_epubCachePath = cachePath;
@@ -339,23 +346,22 @@ OpenStatus WorkerSession::openInput(InputFile source, const std::string& passwor
         if (!opened->epubAccelerator.empty() && opened->epubAccelerator != accelerator)
             (void)caching::epub::Cache::saveAcceleratorAt(cachePath, opened->epubAccelerator);
     }
-    if (type == DocumentType::Pdf) {
+    if (options.type == DocumentType::Pdf)
         m_pdfPageCount = static_cast<int>(opened->pages.size());
-    }
-    if (pages)
-        *pages = std::move(opened->pages);
     m_sourceFile = std::move(source);
     m_useEpubCache = cacheEpub;
-    return OpenStatus::Success;
+    return OpenedDocument{std::move(opened->pages), documentEpoch()};
 }
 
-OpenStatus WorkerSession::openData(std::span<const std::byte> data, const std::string& password,
-                                   std::vector<PageInfo>* pages, DocumentType type)
+Result<OpenedDocument> WorkerSession::openData(std::span<const std::byte> data, const OpenOptions& options)
 {
-    auto source = InputFile::stage(data, m_sessionDirectory);
+    if (!isConnected())
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "worker is unavailable"});
+    std::string error;
+    auto source = InputFile::stage(data, m_sessionDirectory, &error);
     if (!source)
-        return OpenStatus::Failed;
-    return openInput(std::move(*source), password, pages, type, false);
+        return std::unexpected(OperationError{ErrorCode::Io, "could not stage document data: " + error});
+    return openInput(std::move(*source), options, false);
 }
 
 FileDescriptor WorkerSession::openSourceInput() const
@@ -397,111 +403,98 @@ bool WorkerSession::close()
     return {};
 }
 
-RenderedFrame WorkerSession::render(int page, int width, int height, const std::optional<RenderTile>& rect,
-                                    int cancellationFd, ::paperbox::model::RenderLinks* links)
+Result<RenderedPage> WorkerSession::renderPage(const PageRenderRequest& page, int cancellationFd)
 {
-    // Validate before sending the cookie: a rejected request would leave its
-    // unclaimed descriptor queued on the worker's FD channel.
-    RenderRequest request{page, width, height, std::nullopt};
-    request.includeLinks = links != nullptr;
+    const auto epoch = documentEpoch();
+    if (page.documentEpoch && *page.documentEpoch != epoch)
+        return std::unexpected(
+            OperationError{ErrorCode::StaleDocument, "render request refers to a previous document"});
+
+    // Validate before sending the cookie so the worker can claim its descriptor.
+    RenderRequest request{page.page, page.width, page.height, page.tile};
+    request.includeLinks = page.includeLinks;
     request.generation = m_linkGeneration;
-    request.tile = rect;
-    if (!isValidRenderRequest(request))
-        return {};
+    std::string_view reason;
+    if (!isValidRenderRequest(request, &reason))
+        return std::unexpected(OperationError{ErrorCode::InvalidRequest, std::string(reason)});
+    if (!isConnected())
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "worker is unavailable"});
+
     if (cancellationFd >= 0) {
         request.cancelTransferId = m_nextTransfer++;
         std::string error;
         if (!m_fd.send(request.cancelTransferId, cancellationFd, &error)) {
-            PAPERBOX_LOG(warning, "paperbox::host", "could not send render cancellation cookie: " + error);
-            return {};
+            return std::unexpected(
+                OperationError{ErrorCode::Unavailable, "could not send render cancellation cookie: " + error});
         }
     }
 
-    // A lost or rejected request returns
-    // an empty image, and the payload must come back as a RenderResponse.
     const auto id = m_nextId;
-    auto response = call(request);
-    if (!response || response->error)
-        return {};
-    auto* render = std::get_if<RenderResponse>(&response->payload);
+    auto render = takeResponse<RenderResponse>(call(request), "render");
     if (!render)
-        return {};
+        return std::unexpected(std::move(render.error()));
 
-    if (links && render->links && render->links->generation == m_linkGeneration) {
-        if (::paperbox::model::isValidRenderLinks(*render->links))
-            *links = std::move(*render->links);
-        else
-            *links = ::paperbox::model::RenderLinks{m_linkGeneration, {}, "invalid render link metadata"};
-    }
-
-    // The native store owns descriptor validation, mappings, and leases. The
-    // Qt client wraps the validated pixels without taking over their lifetime.
     std::string error;
     const int descriptor = render->frame.transferId ? m_fd.receive(render->frame.transferId, &error) : -1;
     auto frame = m_frames.acquire(render->frame, id, descriptor, &error);
     if (!frame)
-        PAPERBOX_LOG(warning, "paperbox::host", "could not acquire render frame: " + error);
-    return frame;
+        return std::unexpected(OperationError{ErrorCode::Internal, "could not acquire render frame: " + error});
+
+    RenderLinks links;
+    if (page.includeLinks && render->links && render->links->generation == m_linkGeneration) {
+        if (::paperbox::model::isValidRenderLinks(*render->links))
+            links = std::move(*render->links);
+        else
+            links = {m_linkGeneration, {}, "invalid render link metadata"};
+    }
+    return RenderedPage{std::move(frame), std::move(links), epoch};
 }
 
-std::vector<TextBox> WorkerSession::getTextBoxesForPage(int page, double dpiX, double dpiY, bool skipAnnots,
-                                                        bool* success)
+Result<std::vector<TextBox>> WorkerSession::extractPageText(int page, double dpiX, double dpiY, bool skipAnnots)
 {
-    if (success)
-        *success = false;
-    auto response = call(TextBoxesRequest{page, dpiX, dpiY, skipAnnots});
-    if (!response || response->error)
-        return {};
-    if (auto* boxes = std::get_if<TextBoxesResponse>(&response->payload)) {
-        if (success)
-            *success = true;
-        return std::move(boxes->boxes);
-    }
-    return {};
+    auto text =
+        takeResponse<TextBoxesResponse>(call(TextBoxesRequest{page, dpiX, dpiY, skipAnnots}), "text extraction");
+    if (!text)
+        return std::unexpected(std::move(text.error()));
+    return std::move(text->boxes);
 }
 
 // =============================================================================
 // OCR Input Transfer & Job Control
 // =============================================================================
 
-std::optional<ResponseMessage> WorkerSession::requestOcr(int page, const std::string& language, int dpi)
+Result<std::uint64_t> WorkerSession::submitOcrPage(int page, const std::string& language, int dpi)
 {
-    // The request must be known valid before transferring the
-    // document descriptor: the worker pre-validates this payload and would
-    // reject it before reading the FD, stranding it on the channel.
+    // The worker validates the request before claiming the descriptor.
     OcrPageRequest request{{m_nextTransfer}, page, dpi, language};
-    if (!isValidOcrPageRequest(request))
-        return std::nullopt;
+    std::string_view reason;
+    if (!isValidOcrPageRequest(request, &reason))
+        return std::unexpected(OperationError{ErrorCode::InvalidRequest, std::string(reason)});
+    if (!isConnected())
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "worker is unavailable"});
+    if (!m_sourceFile)
+        return std::unexpected(OperationError{ErrorCode::NotOpen, "no document is open"});
 
-    auto input = m_sourceFile ? m_sourceFile->openReader() : ::paperbox::FileDescriptor{};
-    if (!input)
-        return std::nullopt;
-    const auto transfer = m_nextTransfer++;
     std::string error;
+    auto input = m_sourceFile->openReader(&error);
+    if (!input)
+        return std::unexpected(OperationError{ErrorCode::Io, "could not reopen document for OCR: " + error});
+    const auto transfer = m_nextTransfer++;
     if (!m_fd.send(transfer, input.get(), &error))
-        return std::nullopt;
+        return std::unexpected(OperationError{ErrorCode::Unavailable, "could not send OCR source: " + error});
     request.file.transferId = transfer;
-    return call(std::move(request));
+    auto job = takeResponse<JobResponse>(call(std::move(request)), "OCR submission");
+    if (!job)
+        return std::unexpected(std::move(job.error()));
+    return job->jobId;
 }
 
-std::optional<std::uint64_t> WorkerSession::startOcrPage(int page, const std::string& language, int dpi)
+Result<OcrResult> WorkerSession::takeOcrResult(std::uint64_t id)
 {
-    auto response = requestOcr(page, language, dpi);
-    if (!response || response->error)
-        return std::nullopt;
-    if (auto* job = std::get_if<JobResponse>(&response->payload))
-        return job->jobId;
-    return std::nullopt;
-}
-
-OcrResult WorkerSession::ocrResult(std::uint64_t id)
-{
-    auto response = call(OcrResultRequest{id});
-    if (!response || response->error)
-        return {};
-    if (auto* result = std::get_if<OcrResponse>(&response->payload))
-        return std::move(result->result);
-    return {};
+    auto result = takeResponse<OcrResponse>(call(OcrResultRequest{id}), "OCR result");
+    if (!result)
+        return std::unexpected(std::move(result.error()));
+    return std::move(result->result);
 }
 
 bool WorkerSession::cancelOcrJobs()
@@ -676,15 +669,16 @@ std::optional<FormUpdateResponse> WorkerSession::requestFormUpdate(RequestPayloa
 // Document Settings
 // =============================================================================
 
-bool WorkerSession::setSettings(const DocumentSettings& settings)
+Result<void> WorkerSession::applySettings(const DocumentSettings& settings)
 {
-    if (!isValidDocumentSettings(settings))
-        return false;
-    auto response = call(SettingsRequest{settings});
-    if (!response || response->error)
-        return false;
+    std::string_view reason;
+    if (!isValidDocumentSettings(settings, &reason))
+        return std::unexpected(OperationError{ErrorCode::InvalidRequest, std::string(reason)});
+    auto response = takeResponse<std::monostate>(call(SettingsRequest{settings}), "apply settings");
+    if (!response)
+        return std::unexpected(std::move(response.error()));
     m_settings = settings;
-    return true;
+    return {};
 }
 
 // =============================================================================
