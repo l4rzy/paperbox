@@ -34,6 +34,8 @@ class WorkerProcess {
     int pid() const noexcept { return m_pid; }
 
     static std::filesystem::path findBinary(const std::filesystem::path& hint);
+    /// Resolves an executable name through PATH. Names containing a path separator are rejected.
+    static std::filesystem::path findExecutable(std::string_view name);
 
   private:
     bool spawn(const std::filesystem::path& binary, const std::vector<std::string>& arguments, std::string* error,

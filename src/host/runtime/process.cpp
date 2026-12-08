@@ -25,6 +25,19 @@ extern char** environ;
 namespace paperbox::host {
 namespace {
 
+bool isExecutable(const std::filesystem::path& path)
+{
+    std::error_code error;
+    return !path.empty() && std::filesystem::is_regular_file(path, error) && ::access(path.c_str(), X_OK) == 0;
+}
+
+std::filesystem::path absolutePath(const std::filesystem::path& path)
+{
+    std::error_code error;
+    const auto result = std::filesystem::absolute(path, error);
+    return error ? std::filesystem::path{} : result;
+}
+
 void removeOrphans(const std::filesystem::path& root)
 {
     std::error_code error;
@@ -106,18 +119,9 @@ std::filesystem::path WorkerProcess::findBinary(const std::filesystem::path& hin
 {
     if (hint.native().find('\0') != std::string::npos)
         return {};
-    const auto isExecutable = [](const std::filesystem::path& path) {
-        std::error_code error;
-        return !path.empty() && std::filesystem::is_regular_file(path, error) && ::access(path.c_str(), X_OK) == 0;
-    };
-    const auto absolute = [](const std::filesystem::path& path) {
-        std::error_code error;
-        auto result = std::filesystem::absolute(path, error);
-        return error ? std::filesystem::path{} : result;
-    };
     // An explicit path is authoritative; only an empty hint enables discovery.
     if (!hint.empty())
-        return isExecutable(hint) ? absolute(hint) : std::filesystem::path{};
+        return isExecutable(hint) ? absolutePath(hint) : std::filesystem::path{};
 #ifdef WORKER_BUILD_PATH
     if (isExecutable(WORKER_BUILD_PATH))
         return WORKER_BUILD_PATH;
@@ -126,20 +130,28 @@ std::filesystem::path WorkerProcess::findBinary(const std::filesystem::path& hin
     if (isExecutable(WORKER_INSTALL_PATH))
         return WORKER_INSTALL_PATH;
 #endif
-    if (const char* environment = std::getenv("PATH")) {
-        std::string_view paths(environment);
-        while (!paths.empty()) {
-            const auto end = paths.find(':');
-            const auto directory = paths.substr(0, end);
-            if (!directory.empty()) {
-                const auto candidate = std::filesystem::path(directory) / "paperbox-worker";
-                if (isExecutable(candidate))
-                    return absolute(candidate);
-            }
-            if (end == std::string_view::npos)
-                break;
-            paths.remove_prefix(end + 1);
+    return findExecutable("paperbox-worker");
+}
+
+std::filesystem::path WorkerProcess::findExecutable(std::string_view name)
+{
+    if (name.empty() || name.find('/') != std::string_view::npos || name.find('\0') != std::string_view::npos)
+        return {};
+    const char* environment = std::getenv("PATH");
+    if (!environment)
+        return {};
+    std::string_view paths(environment);
+    while (!paths.empty()) {
+        const auto end = paths.find(':');
+        const auto directory = paths.substr(0, end);
+        if (!directory.empty()) {
+            const std::filesystem::path candidate = std::filesystem::path(directory) / name;
+            if (isExecutable(candidate))
+                return absolutePath(candidate);
         }
+        if (end == std::string_view::npos)
+            break;
+        paths.remove_prefix(end + 1);
     }
     return {};
 }

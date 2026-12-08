@@ -111,13 +111,41 @@ bool discoversWorkerOnPath()
     return true;
 }
 
+bool discoversExecutableOnPath()
+{
+    using ::paperbox::host::WorkerProcess;
+    char pattern[] = "/tmp/paperbox-executable-path-XXXXXX";
+    CHECK(::mkdtemp(pattern));
+    const std::filesystem::path directory(pattern);
+    const auto executable = directory / "sandbox-launcher";
+    std::filesystem::create_symlink(std::filesystem::read_symlink("/proc/self/exe"), executable);
+    const char* oldPath = std::getenv("PATH");
+    const std::optional<std::string> savedPath = oldPath ? std::optional<std::string>(oldPath) : std::nullopt;
+    const auto searchPath = (directory / "missing").string() + ':' + directory.string();
+    const auto result = ::setenv("PATH", searchPath.c_str(), 1);
+    const auto discovered = WorkerProcess::findExecutable("sandbox-launcher");
+    const auto missing = WorkerProcess::findExecutable("missing-sandbox-launcher");
+    const auto withSeparator = WorkerProcess::findExecutable("missing/sandbox-launcher");
+    if (savedPath)
+        ::setenv("PATH", savedPath->c_str(), 1);
+    else
+        ::unsetenv("PATH");
+    std::filesystem::remove(executable);
+    std::filesystem::remove(directory);
+    CHECK(result == 0);
+    CHECK(discovered == executable);
+    CHECK(missing.empty() && withSeparator.empty());
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
     if (argc == 2 && std::string_view(argv[1]) == "--probe")
         return 7;
-    return temporaryDirectoryIsPrivate() && bubblewrapPidValidation() && launchValidation() && discoversWorkerOnPath()
+    return temporaryDirectoryIsPrivate() && bubblewrapPidValidation() && launchValidation() && discoversWorkerOnPath() &&
+                   discoversExecutableOnPath()
                ? 0
                : 1;
 }

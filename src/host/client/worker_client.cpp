@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/rendering/cancellation_state.hpp"
+#include "host/runtime/process.hpp"
 #include "host/transport/worker_connection.hpp"
+#include "internal/logging/logging.hpp"
 #include "internal/protocol/types.hpp"
+#include <cstdlib>
 #include <paperbox/client.hpp>
+#include <string_view>
 
 namespace paperbox {
 
@@ -17,12 +21,36 @@ std::unexpected<OperationError> unavailableWorker()
     return std::unexpected(OperationError{model::ErrorCode::Unavailable, "worker is unavailable"});
 }
 
+/// Applies PAPERBOX_SANDBOX=bwrap unless the caller supplied an explicit launcher.
+Result<void> applySandboxEnvironment(LaunchOptions& options)
+{
+    if (!options.bubblewrap.empty())
+        return { };
+    const char* environment = std::getenv("PAPERBOX_SANDBOX");
+    const std::string_view profile = environment ? environment : std::string_view{};
+    if (profile.empty() || profile == "builtin")
+        return { };
+    if (profile != "bwrap") {
+        PAPERBOX_LOG(warning, "paperbox::host", "Unknown PAPERBOX_SANDBOX value. Falling back to the built-in sandbox.");
+        return { };
+    }
+    options.bubblewrap = WorkerProcess::findExecutable("bwrap");
+    if (options.bubblewrap.empty())
+        return std::unexpected(OperationError{model::ErrorCode::NotFound, "could not find the bwrap executable"});
+    return { };
+}
+
 } // namespace
 
 WorkerClient::WorkerClient() : m_connection(std::make_unique<host::WorkerConnection>(true)) {}
 WorkerClient::~WorkerClient() = default;
 
-Result<void> WorkerClient::startSession(LaunchOptions options) { return m_connection->start(std::move(options)); }
+Result<void> WorkerClient::startSession(LaunchOptions options)
+{
+    if (const auto sandbox = applySandboxEnvironment(options); !sandbox)
+        return sandbox;
+    return m_connection->start(std::move(options));
+}
 
 void WorkerClient::stop() { m_connection->stop(); }
 

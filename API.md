@@ -20,7 +20,11 @@ a complete open-and-render example. [Client header](include/paperbox/client.hpp)
 searches configured locations and then `PATH`. Set `tessDataDirectories` to
 add OCR language-data directories, `cacheRoot` to enable persistent worker
 caches, or `bubblewrap` to select the Bubblewrap sandbox profile with an
-explicit executable path.
+explicit executable path. Set `PAPERBOX_SANDBOX=bwrap` to resolve `bwrap` on
+`PATH` without changing the application. `PAPERBOX_SANDBOX=builtin` or an
+unset variable selects the built-in sandbox; other values log a warning and
+also select the built-in sandbox. An explicit `bubblewrap` path takes
+precedence over the environment.
 
 The client is thread-safe. Stop calling its methods before destroying it.
 `setEventWakeup()` registers a short callback on the I/O thread. Have the

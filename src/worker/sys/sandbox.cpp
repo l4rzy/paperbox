@@ -57,7 +57,7 @@ Status reportLinuxStatus(const LinuxStatus& activation, bool disabled = false)
     add("linux.no_new_privileges", ProtectionCategory::Process, activation.noNewPrivileges, true);
     add("linux.namespaces", ProtectionCategory::Process, activation.linuxNamespace, true);
     if (activation.namespacesInherited)
-        result.protections.back().diagnostic = "Namespaces inherited from Bubblewrap launcher";
+        result.protections.back().diagnostic = "inherited from bubblewrap launcher";
     add("linux.resource_limits", ProtectionCategory::Resources, activation.resourceLimits, true);
     add("linux.landlock", ProtectionCategory::Filesystem, activation.landlock, true);
     if (activation.landlockAbi > 0)
