@@ -21,17 +21,25 @@ struct CancellationState;
 
 /// Pixel dimensions and an optional crop on a zero-based page.
 struct PageRenderRequest {
+    /// Zero-based page index to render.
     int page = 0;
+    /// Width of the full page render in pixels.
     int width = 0;
+    /// Height of the full page render in pixels.
     int height = 0;
+    /// Optional crop within the full render dimensions.
     std::optional<model::RenderTile> tile = {};
+    /// Whether to include link metadata for the rendered region.
     bool includeLinks = false;
     /// Reject the request if this document has been closed or replaced.
     std::optional<std::uint64_t> documentEpoch = {};
 };
 
+/// Completed render output and its document epoch.
 struct RenderedPage {
+    /// RGBA8888 pixels and row geometry.
     RenderedFrame frame;
+    /// Links extracted for the rendered region.
     model::RenderLinks links;
     /// Epoch of the document used by the worker for this render.
     std::uint64_t documentEpoch = 0;
@@ -41,7 +49,9 @@ struct RenderedPage {
 /// submission continue. The host drains any active exchange after cancel().
 class RenderJob {
   public:
+    /// Transfers the render submission.
     RenderJob(RenderJob&&) noexcept;
+    /// Transfers the render submission, releasing the previous handle state.
     RenderJob& operator=(RenderJob&&) noexcept;
     /// Returns true when the result is ready or cancellation has been requested.
     bool waitFor(std::chrono::milliseconds timeout) const;

@@ -25,22 +25,31 @@ namespace paperbox {
 bool storeCachedOcr(const std::filesystem::path& root, std::string_view documentHash, int page,
                     std::string_view language, int dpi, std::span<const model::TextBox> boxes);
 
+/// Cache trees managed by the maintenance helpers.
 enum class CacheKind { All, Ocr, EpubAccelerator, PdfToc };
 
 /// Bytes counted for each cache kind and the number of inspection errors.
 struct CacheUsage {
+    /// Bytes occupied by OCR cache entries.
     std::uint64_t ocrBytes = 0;
+    /// Bytes occupied by EPUB accelerator cache entries.
     std::uint64_t epubAcceleratorBytes = 0;
+    /// Bytes occupied by PDF outline cache entries.
     std::uint64_t pdfTocBytes = 0;
+    /// Number of entries or directories that could not be inspected.
     int errors = 0;
 
+    /// Sum of all reported cache-tree sizes.
     [[nodiscard]] std::uint64_t totalBytes() const noexcept { return ocrBytes + epubAcceleratorBytes + pdfTocBytes; }
 };
 
 /// Counts removed entries and any errors encountered during cleanup.
 struct CacheCleanup {
+    /// Number of cache files removed.
     int filesRemoved = 0;
+    /// Number of empty cache directories removed.
     int dirsRemoved = 0;
+    /// Number of entries that could not be removed or inspected.
     int errors = 0;
 };
 

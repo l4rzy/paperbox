@@ -20,14 +20,20 @@ class RenderedFrame {
   public:
     RenderedFrame() noexcept;
     ~RenderedFrame();
+    /// Copies the mapping and its lease.
     RenderedFrame(const RenderedFrame&) noexcept;
+    /// Copies the mapping and its lease, releasing the previous mapping.
     RenderedFrame& operator=(const RenderedFrame&) noexcept;
+    /// Transfers the mapping and its lease.
     RenderedFrame(RenderedFrame&&) noexcept;
+    /// Transfers the mapping and its lease, releasing the previous mapping.
     RenderedFrame& operator=(RenderedFrame&&) noexcept;
+    /// True when the frame contains pixel storage.
     [[nodiscard]] explicit operator bool() const noexcept;
 
     /// Frame dimensions in pixels. An empty frame has zero dimensions.
     [[nodiscard]] int width() const noexcept;
+    /// Frame height in pixels. An empty frame has zero dimensions.
     [[nodiscard]] int height() const noexcept;
     /// Number of bytes between row starts, including any padding.
     [[nodiscard]] int stride() const noexcept;

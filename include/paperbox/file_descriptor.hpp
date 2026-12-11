@@ -15,10 +15,13 @@ class FileDescriptor {
     ~FileDescriptor();
     FileDescriptor(const FileDescriptor&) = delete;
     FileDescriptor& operator=(const FileDescriptor&) = delete;
+    /// Transfers the descriptor from another handle.
     FileDescriptor(FileDescriptor&& other) noexcept;
+    /// Closes the current descriptor and transfers the descriptor from another handle.
     FileDescriptor& operator=(FileDescriptor&& other) noexcept;
     /// Borrows the stored descriptor. An empty handle returns -1.
     [[nodiscard]] int get() const noexcept;
+    /// True when the handle owns a descriptor.
     [[nodiscard]] explicit operator bool() const noexcept;
     /// Transfers ownership without closing the descriptor.
     [[nodiscard]] int release() noexcept;

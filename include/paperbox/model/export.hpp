@@ -36,29 +36,49 @@ enum class ExportProfileId : std::uint8_t {
 
 /// Capabilities and content semantics of one writer profile.
 struct ExportProfile {
+    /// Profile selected by ExportOptions::profileId.
     ExportProfileId id = ExportProfileId::Invalid;
+    /// Representation of page content in the output.
     ExportRepresentation representation = ExportRepresentation::Native;
+    /// Whether the writer uses the live document or the retained source.
     ExportContent content = ExportContent::LiveDocument;
+    /// Bit mask of ExportFlag values supported by this profile.
     std::uint32_t supportedFlags = 0;
+    /// Whether the profile writes pending document edits.
     bool includesUnsavedChanges = false;
-    bool synchronous = true, asynchronous = false;
+    /// Whether the profile can run through the synchronous export API.
+    bool synchronous = true;
+    /// Whether the profile can run through the background export API.
+    bool asynchronous = false;
+    /// Cancellation behavior when the profile runs asynchronously.
     ExportCancellation cancellation = ExportCancellation::QueuedOnly;
 };
 
 /// Output format advertised for the current document. Use id as ExportOptions::formatId.
 struct OutputFormatInfo {
-    std::string id, mimeType;
+    /// Format identifier accepted by ExportOptions::formatId.
+    std::string id;
+    /// MIME type of the produced output.
+    std::string mimeType;
+    /// Preferred filename extensions for the output format.
     std::vector<std::string> extensions;
+    /// Writer profiles advertised for the format.
     std::vector<ExportProfile> profiles;
 };
 
+/// Format, profile, page selection, and required flags for an export.
 struct ExportOptions {
+    /// Output format identifier from OutputFormatInfo::id.
     std::string formatId;
+    /// Writer profile identifier from OutputFormatInfo::profiles.
     ExportProfileId profileId = ExportProfileId::Invalid;
-    std::vector<std::int32_t> pages; // Empty selects all; otherwise ordered zero-based indices.
-    std::uint32_t flags = 0;         // Requirements; never silently ignored or approximated.
+    /// Ordered zero-based page indices; empty selects all pages.
+    std::vector<std::int32_t> pages;
+    /// Required ExportFlag bits; unsupported requirements are rejected.
+    std::uint32_t flags = 0;
 };
 
+/// Lifecycle phase reported for an export.
 enum class ExportPhase : std::uint8_t { CreatingPages, Finalizing, Succeeded, Failed };
 
 /// Returns a profile for the exact format, options, and execution mode, or nullptr.

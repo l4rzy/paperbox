@@ -5,8 +5,10 @@
 
 #include <string_view>
 
+/// Diagnostic logging helpers.
 namespace paperbox::log {
 
+/// Severity used for a diagnostic message.
 enum class Level {
     Critical,
     Warning,

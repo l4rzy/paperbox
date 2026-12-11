@@ -13,13 +13,17 @@
 namespace paperbox {
 class WorkerClient;
 
+/// Optional NSS-backed certificate selection, signing, and verification.
 namespace nss {
 
 /// Access level of the process-wide NSS runtime.
 enum class RuntimeMode { Unavailable, NoDb, ReadOnly, ReadWrite };
 
+/// Current NSS runtime mode and the selected database path.
 struct Runtime {
+    /// Access level selected for the process-wide NSS runtime.
     RuntimeMode mode = RuntimeMode::Unavailable;
+    /// Canonical database path, or empty when no database is selected.
     std::string database;
 };
 

@@ -11,6 +11,7 @@ set(PAPERBOX_SOVERSION 1)
 option(PAPERBOX_BUILD_HOST "Build the native host library" ON)
 option(PAPERBOX_BUILD_WORKER "Build the native document worker (requires MuPDF and cached Rust dependencies)" OFF)
 option(PAPERBOX_BUILD_NSS "Build the optional host library for NSS-backed PDF signatures" OFF)
+option(PAPERBOX_BUILD_DOCS "Build the Doxygen API reference" OFF)
 option(ENABLE_BUILD_TREE_WORKER "Embed the development worker path in the host" OFF)
 option(PAPERBOX_DEBUG_BUILD "Enable native IPC debug logging and worker debugging behavior" OFF)
 set(paperbox_testing_default OFF)
@@ -82,4 +83,12 @@ endif()
 if(PAPERBOX_BUILD_TESTING)
     enable_testing()
     add_subdirectory(test)
+endif()
+if(PAPERBOX_BUILD_DOCS)
+    find_package(Doxygen REQUIRED)
+    add_custom_target(docs
+        COMMAND ${DOXYGEN_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Doxyfile
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Generating Paperbox API documentation"
+        VERBATIM)
 endif()

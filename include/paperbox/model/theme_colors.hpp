@@ -7,13 +7,20 @@
 #include <cstdint>
 #include <paperbox/model/types.hpp>
 
+/// Viewing-palette colors and channel helpers.
 namespace paperbox::model::theme_color {
 
+/// Default theme background.
 inline constexpr std::uint32_t DefaultBackground = 0xFFFFFF;
+/// Twilight theme background.
 inline constexpr std::uint32_t TwilightBackground = 0xD0CAB8;
+/// Twilight theme foreground.
 inline constexpr std::uint32_t TwilightForeground = 0x000000;
+/// Dusk theme background.
 inline constexpr std::uint32_t DuskBackground = 0x303134;
+/// Dark theme background.
 inline constexpr std::uint32_t DarkBackground = 0x202124;
+/// Dark theme foreground.
 inline constexpr std::uint32_t DarkForeground = 0xDADCE0;
 
 /// Returns the palette's default background as 0xRRGGBB.

@@ -14,6 +14,7 @@ namespace paperbox {
 
 /// Detached CMS payload or failure returned by a signing provider.
 struct CmsResult {
+    /// Outcome of the signing operation.
     ::paperbox::model::SigningResult result = ::paperbox::model::SigningResult::GenericError;
     /// Human-readable failure details or signing diagnostics.
     std::string details;
