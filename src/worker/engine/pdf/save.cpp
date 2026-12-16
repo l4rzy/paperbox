@@ -264,7 +264,8 @@ bool PdfDocument::writeNativePdf(sys::FileDescriptor outputFd, std::string* erro
         }
 
         fz_flush_output(m_context, output);
-        if (::fflush(outputFile) != 0 || ::fsync(::fileno(outputFile)) != 0)
+        // Flush stdio only; the host OutputFile::commit() fsyncs before rename.
+        if (::fflush(outputFile) != 0)
             fz_throw(m_context, FZ_ERROR_GENERIC, "failed to flush save output");
 
         fz_close_output(m_context, output);
@@ -365,7 +366,8 @@ bool PdfDocument::writeBakedPdf(sys::FileDescriptor outputFd, const std::vector<
         output = takeOutputFile(m_context, file);
         pdf_write_document(m_context, copy, output, &options);
         fz_flush_output(m_context, output);
-        if (::fflush(outputFile) != 0 || ::fsync(::fileno(outputFile)) != 0)
+        // Flush stdio only; the host OutputFile::commit() fsyncs before rename.
+        if (::fflush(outputFile) != 0)
             fz_throw(m_context, FZ_ERROR_GENERIC, "failed to flush PDF output");
         fz_close_output(m_context, output);
         fz_drop_output(m_context, output);

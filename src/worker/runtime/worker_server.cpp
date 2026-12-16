@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstring>
 #include <poll.h>
+#include <type_traits>
 #include <unistd.h>
 
 #include "internal/logging/logging.hpp"
@@ -37,6 +38,25 @@ namespace {
 constexpr int AcceptTimeoutMs = 1000;
 
 } // namespace
+
+bool requiresOperationBudget(const ::paperbox::internal::protocol::RequestPayload& payload) noexcept
+{
+    using namespace ::paperbox::internal::protocol;
+    return std::visit(
+        [](const auto& value) -> bool {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, ExportRequest>)
+                return !value.asynchronous;
+            // Background OCR and async export jobs own their own budgets.
+            constexpr bool trivial =
+                std::is_same_v<T, PingRequest> || std::is_same_v<T, ReleaseFrameSlotRequest> ||
+                std::is_same_v<T, OcrPageRequest> || std::is_same_v<T, OcrResultRequest> ||
+                std::is_same_v<T, CancelOcrJobsRequest> || std::is_same_v<T, OutputFormatsRequest> ||
+                std::is_same_v<T, SignReply>;
+            return !trivial;
+        },
+        payload);
+}
 
 // =============================================================================
 // Construction & Socket Listening
@@ -125,7 +145,6 @@ bool WorkerServer::writeResponse(const ResponseMessage& response, std::string* e
 
 bool WorkerServer::processFrame(std::string* error, std::optional<std::vector<std::byte>> deferred)
 {
-    const sys::OperationBudget budget;
     // Step 1: Decode incoming request frame.
     // Frames buffered by a nested operation (e.g. the sign round trip) were
     // already received in order, so dispatch them before reading anything new.
@@ -142,8 +161,15 @@ bool WorkerServer::processFrame(std::string* error, std::optional<std::vector<st
     const auto started = std::chrono::steady_clock::now();
 #endif
 
-    // Step 2: Route request to CommandService for document engine execution
-    const ResponseMessage response = m_commandService->dispatch(request);
+    // Step 2: Route request to CommandService for document engine execution.
+    // Only engine-touching operations pay for the hard CPU/elapsed timer.
+    const auto dispatch = [&]() -> ResponseMessage {
+        if (!requiresOperationBudget(request.payload))
+            return m_commandService->dispatch(request);
+        const sys::OperationBudget budget;
+        return m_commandService->dispatch(request);
+    };
+    const ResponseMessage response = dispatch();
 
     if (m_commandService->disconnectRequested()) {
         if (error)
@@ -208,7 +234,6 @@ bool WorkerServer::writeExportNotifications(std::string* error)
 
 bool WorkerServer::writePageLinks(std::string* error)
 {
-    const sys::OperationBudget budget;
     // CommandService advances one page at a time. It returns a notification only
     // after the current generation completes or encounters a terminal error.
     auto notification = m_commandService->processPageLinks();
@@ -344,7 +369,6 @@ int WorkerServer::run(std::string* error)
             // Sampling wakes must not prevent the normal idle-trim threshold
             // from being reached when it exceeds the two-second poll interval.
             idleDuration += std::chrono::ceil<std::chrono::milliseconds>(std::chrono::steady_clock::now() - pollStart);
-            const sys::OperationBudget budget;
             m_commandService->maybeIdleTrim(idleDuration);
         } else {
             idleDuration = std::chrono::milliseconds{0};

@@ -22,6 +22,10 @@ namespace paperbox::worker::runtime {
 using ::paperbox::internal::ipc::CtrlChannel;
 using ::paperbox::internal::ipc::FdChannel;
 
+/// True when dispatching payload can run document-engine work needing the hard timer budget.
+[[nodiscard]] bool requiresOperationBudget(
+    const ::paperbox::internal::protocol::RequestPayload& payload) noexcept;
+
 /**
  * Native control-plane server managing the isolated worker process lifecycle.
  *

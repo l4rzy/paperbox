@@ -94,6 +94,7 @@ class PdfDocument : public DocumentBase {
     [[nodiscard]] bool setLayer(std::int32_t id, bool selected, std::string* error = nullptr) override;
     /// Discards the temporary link resolution cache used during incremental page-link aggregation.
     void discardResolvedLinkCache() noexcept override;
+    [[nodiscard]] bool pageMayHaveLinks(int page) const noexcept override;
     [[nodiscard]] std::vector<Link> extractLinks(int page, std::string* error = nullptr,
                                                  ExtractionBudgets* budgets = nullptr) const override;
     [[nodiscard]] std::vector<OutlineNode> outline(std::string* error = nullptr) const override;

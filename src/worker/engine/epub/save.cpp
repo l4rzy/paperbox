@@ -442,7 +442,8 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
         pdf_update_open_pages(m_context, destination);
         pdf_write_document(m_context, destination, output, &options);
         fz_flush_output(m_context, output);
-        if (::fflush(outputFile) != 0 || ::fsync(::fileno(outputFile)) != 0)
+        // Flush stdio only; the host OutputFile::commit() fsyncs before rename.
+        if (::fflush(outputFile) != 0)
             fz_throw(m_context, FZ_ERROR_GENERIC, "failed to flush export output");
 
         fz_close_output(m_context, output);

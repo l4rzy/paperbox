@@ -251,8 +251,33 @@ ResolvedLink PdfDocument::resolveLink(const std::string& uri, std::string* error
     return result;
 }
 
+bool PdfDocument::pageMayHaveLinks(int page) const noexcept
+{
+    if (!m_document || m_locked || page < 0 || page >= m_pageCount || m_pageCache.contains(page))
+        return true;
+    auto* pdf = pdf_specifics(m_context, m_document);
+    if (!pdf)
+        return true;
+
+    // Links are created from page annotations; only an unannotated, uncached
+    // dictionary can be skipped without loading the live page handle.
+    bool unannotated = false;
+    fz_try(m_context)
+    {
+        unannotated = pageObjectHasNoAnnotations(m_context, pdf_lookup_page_obj(m_context, pdf, page));
+    }
+    fz_catch(m_context)
+    {
+        fz_ignore_error(m_context);
+        return true;
+    }
+    return !unannotated;
+}
+
 std::vector<Link> PdfDocument::extractLinks(int page, std::string* error, ExtractionBudgets* budgets) const
 {
+    if (!pageMayHaveLinks(page))
+        return {};
     fz_page* nativePage = loadPage(page, error);
     if (!nativePage)
         return {};

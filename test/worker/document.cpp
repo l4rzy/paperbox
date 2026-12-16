@@ -1077,6 +1077,74 @@ class TestDocument : public QObject {
         QCOMPARE(details.geometry.label, expected.label);
     }
 
+    void extractLinksSkipsUnannotatedPages_data()
+    {
+        QTest::addColumn<QByteArray>("annotations");
+        QTest::addColumn<bool>("loadsPage");
+        QTest::addColumn<int>("links");
+        QTest::newRow("no-annots-entry") << QByteArray() << false << 0;
+        QTest::newRow("empty-annots-array") << QByteArray("/Annots []") << false << 0;
+        QTest::newRow("malformed-annots") << QByteArray("/Annots 42") << true << 0;
+        QTest::newRow("note") << QByteArray("/Annots [4 0 R]") << true << 0;
+        QTest::newRow("link") << QByteArray("/Annots [5 0 R]") << true << 1;
+    }
+
+    void extractLinksSkipsUnannotatedPages()
+    {
+        QFETCH(QByteArray, annotations);
+        QFETCH(bool, loadsPage);
+        QFETCH(int, links);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("link-skip.pdf");
+        QVERIFY(writePdfObjects(
+            path,
+            {"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> " + annotations + " >>",
+             "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Note) >>",
+             "<< /Type /Annot /Subtype /Link /Rect [10 10 90 90] /A << /S /URI /URI (https://example.test/) >> >>"}));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "link-skip.pdf", &error), error.c_str());
+
+        auto* context = document.context();
+        auto* native = document.document();
+        struct PageLoads {
+            fz_document_load_page_fn* load;
+            int count = 0;
+        } pageLoads{native->load_page};
+        auto* previousUser = fz_user_context(context);
+        fz_set_user_context(context, &pageLoads);
+        const auto restore = qScopeGuard([&] {
+            native->load_page = pageLoads.load;
+            fz_set_user_context(context, previousUser);
+        });
+        native->load_page = [](fz_context* ctx, fz_document* doc, int chapter, int page) {
+            auto* loads = static_cast<PageLoads*>(fz_user_context(ctx));
+            ++loads->count;
+            return loads->load(ctx, doc, chapter, page);
+        };
+
+        const auto* exceptionTop = context->error.top;
+        const auto result = document.extractLinks(0, &error);
+        QCOMPARE(error, std::string());
+        QCOMPARE(result.size(), static_cast<std::size_t>(links));
+        QCOMPARE(pageLoads.count > 0, loadsPage);
+        QCOMPARE(document.isPageCached(0), loadsPage);
+        QCOMPARE(context->error.top, exceptionTop);
+
+        const int loadsBeforeInvalid = pageLoads.count;
+        error.clear();
+        QVERIFY(document.extractLinks(-1, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.extractLinks(1, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        QCOMPARE(pageLoads.count, loadsBeforeInvalid);
+    }
+
     void aggregateMetadataByteLimit_data()
     {
         QTest::addColumn<int>("kind");
@@ -1996,11 +2064,11 @@ class TestDocument : public QObject {
         std::int32_t object = 0;
         QVERIFY2(document.addAnnotation(0, annotation, &object, &error), error.c_str());
         if (failFlush) {
-            // Serialization succeeds, but /dev/null cannot be fsynced.
-            const int fd = ::open("/dev/null", O_RDWR);
+            // /dev/full fails the output writes/flush; edits must remain reusable.
+            const int fd = ::open("/dev/full", O_RDWR);
             QVERIFY(fd >= 0);
             QVERIFY(!saveDocument(document, fd, &error));
-            QCOMPARE(error, std::string("failed to flush save output"));
+            QVERIFY(!error.empty());
             QVERIFY(::fcntl(fd, F_GETFD) == -1 && errno == EBADF);
             error.clear();
         }

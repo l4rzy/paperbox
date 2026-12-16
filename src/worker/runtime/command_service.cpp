@@ -25,6 +25,7 @@
 #include "internal/logging/logging.hpp"
 #include "internal/protocol/compat.hpp"
 #include "internal/transport/frame_buffer.hpp"
+#include "sys/operation_budget.hpp"
 #include "sys/sys.hpp"
 #include <paperbox/model/export.hpp>
 
@@ -389,6 +390,7 @@ bool CommandService::maybeIdleTrim(std::chrono::milliseconds idleDuration) noexc
            std::string("idle memory trim attempt: idleTrim=") + std::to_string(idleTrim) +
                " renders=" + std::to_string(m_rendersSinceTrim) + " bytes=" + std::to_string(m_bytesSinceTrim) +
                " idle_ms=" + std::to_string(idleMs) + " since_trim_ms=" + std::to_string(sinceTrimMs));
+    const sys::OperationBudget budget;
     m_document->trimMemoryForIdle();
     m_rendersSinceTrim = 0;
     m_bytesSinceTrim = 0;
@@ -813,7 +815,11 @@ std::optional<PageLinksNotification> CommandService::processPageLinks()
     // Resolve one page per turn so large documents do not monopolize the control
     // loop. A notification is sent only once this generation is complete or fails.
     std::string error;
-    auto links = m_document->extractLinks(pending.nextPage, &error, &pending.budgets);
+    std::vector<Link> links;
+    if (m_document->pageMayHaveLinks(pending.nextPage)) {
+        const sys::OperationBudget budget;
+        links = m_document->extractLinks(pending.nextPage, &error, &pending.budgets);
+    }
     if (!error.empty()) {
         notification.resourceLimited = isResourceLimitError(error);
         notification.error = std::move(error);

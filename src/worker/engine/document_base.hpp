@@ -151,6 +151,10 @@ class DocumentBase {
     /// Resolves an internal or external destination link URI.
     [[nodiscard]] virtual ResolvedLink resolveLink(const std::string& uri, std::string* error = nullptr) const = 0;
 
+    /// Returns false only when page metadata proves the page has no extractable
+    /// links without loading the page. Engines default to a conservative true.
+    [[nodiscard]] virtual bool pageMayHaveLinks(int) const noexcept { return true; }
+
     /// Extracts all hyper-links present on a given page index.
     [[nodiscard]] virtual std::vector<Link> extractLinks(int page, std::string* error = nullptr,
                                                          ExtractionBudgets* budgets = nullptr) const = 0;

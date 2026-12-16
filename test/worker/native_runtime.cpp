@@ -48,6 +48,51 @@ class TestWorkerNativeRuntime : public QObject {
 
   private slots:
 
+    void operationBudgetScope()
+    {
+        using namespace ::paperbox::internal::protocol;
+        using ::paperbox::model::SetLayerRequest;
+        struct Case {
+            const char* name;
+            RequestPayload payload;
+            bool expected;
+        };
+        const Case cases[]{
+            {"ping", PingRequest{std::string{}}, false},
+            {"release-frame-slot", ReleaseFrameSlotRequest{1, 1}, false},
+            {"ocr-result", OcrResultRequest{1}, false},
+            {"cancel-ocr", CancelOcrJobsRequest{}, false},
+            {"output-formats", OutputFormatsRequest{}, false},
+            {"sign-reply", SignReply{}, false},
+            {"ocr-page", OcrPageRequest{}, false},
+            {"export-async", ExportRequest{{}, {}, {}, true}, false},
+            {"open", OpenRequest{}, true},
+            {"close", CloseRequest{}, true},
+            {"render", RenderRequest{}, true},
+            {"text-boxes", TextBoxesRequest{}, true},
+            {"metadata", MetadataRequest{}, true},
+            {"synopsis", SynopsisRequest{}, true},
+            {"fonts", FontsRequest{}, true},
+            {"embedded-files", EmbeddedFilesRequest{}, true},
+            {"annotation-add", AnnotationAddRequest{}, true},
+            {"annotation-modify", AnnotationModifyRequest{}, true},
+            {"annotation-remove", AnnotationRemoveRequest{}, true},
+            {"form-update", FormUpdateRequest{}, true},
+            {"form-reset", FormResetRequest{}, true},
+            {"form-button-click", FormButtonClickRequest{}, true},
+            {"layers", LayersRequest{}, true},
+            {"set-layer", SetLayerRequest{}, true},
+            {"resolve-link", ResolveLinkRequest{}, true},
+            {"settings", SettingsRequest{}, true},
+            {"export-sync", ExportRequest{}, true},
+            {"sign", SignRequest{}, true},
+        };
+        for (const auto& row : cases) {
+            if (::paperbox::worker::runtime::requiresOperationBudget(row.payload) != row.expected)
+                QFAIL(row.name);
+        }
+    }
+
     void oversizedResponse_data()
     {
         QTest::addColumn<int>("kind");
