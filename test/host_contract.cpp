@@ -24,10 +24,6 @@ static_assert(paperbox::limit::MaxTiledRenderDimension > 0);
 #error "Input and cancellation internals must stay private"
 #endif
 
-#if __has_include(<paperbox/paperbox.h>)
-#error "The draft C interface must stay outside the public headers"
-#endif
-
 #ifdef PAPERBOX_LOG
 #error "Logging macros must stay outside the public headers"
 #endif

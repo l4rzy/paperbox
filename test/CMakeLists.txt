@@ -104,6 +104,36 @@ if(PAPERBOX_BUILD_HOST)
         add_test(NAME ${name} COMMAND paperbox_ipc_runner $<TARGET_FILE:${name}>)
         set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77)
     endfunction()
+
+    add_executable(paperbox_capi_contract capi_contract.c)
+    set_target_properties(paperbox_capi_contract PROPERTIES
+        C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    target_link_libraries(paperbox_capi_contract PRIVATE Paperbox::paperbox)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(paperbox_capi_contract PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+    if(PAPERBOX_BUILD_WORKER)
+        target_compile_definitions(paperbox_capi_contract PRIVATE
+            TEST_WORKER_BIN="$<TARGET_FILE:paperbox-worker>"
+            TEST_PDF_PATH="${PROJECT_SOURCE_DIR}/test/pdf/layers.pdf")
+        add_dependencies(paperbox_capi_contract paperbox-worker)
+        paperbox_add_ipc_test(paperbox_capi_contract)
+        set_tests_properties(paperbox_capi_contract PROPERTIES LABELS "host;integration" TIMEOUT 60)
+    else()
+        add_test(NAME paperbox_capi_contract COMMAND paperbox_capi_contract)
+    endif()
+
+    find_program(PAPERBOX_CARGO_EXECUTABLE cargo)
+    if(PAPERBOX_CARGO_EXECUTABLE)
+        add_test(NAME paperbox_rust_contract
+            COMMAND "${PAPERBOX_CARGO_EXECUTABLE}" test --offline --locked
+                --manifest-path "${PROJECT_SOURCE_DIR}/rust/paperbox/Cargo.toml"
+                --target-dir "${PROJECT_BINARY_DIR}/rust")
+        set_tests_properties(paperbox_rust_contract PROPERTIES
+            ENVIRONMENT "PAPERBOX_LIB_DIR=$<TARGET_FILE_DIR:paperbox_host>"
+            TIMEOUT 120 LABELS "host")
+    endif()
+
     add_subdirectory(host)
     if(PAPERBOX_BUILD_NSS)
         add_executable(test_nss_signatures nss/signatures.cpp ${nss_cxx_sources})

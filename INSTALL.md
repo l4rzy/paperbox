@@ -12,6 +12,18 @@ make host
 Use `make host-debug` to include IPC diagnostics.
 Pass `CMAKE_ARGS="-DBUILD_SHARED_LIBS=ON"` to build shared libraries.
 
+The C11 interface is installed as `<paperbox/paperbox.h>` and links through the
+same `libpaperbox` library as the C++ client. The Rust crate in `rust/paperbox/`
+builds on that C ABI using only the standard library. Point
+`PAPERBOX_LIB_DIR` at the directory containing `libpaperbox.a` or
+`libpaperbox.so` (or use a local `build/src/host` tree), and set
+`PAPERBOX_LINK_KIND=static` or `shared` if needed:
+
+```sh
+PAPERBOX_LIB_DIR="$PWD/build/src/host" \
+  cargo test --offline --locked --manifest-path rust/paperbox/Cargo.toml
+```
+
 ## Worker and tests
 
 The bundled worker build also requires the Rust toolchain, GNU Make, Patch,
@@ -66,8 +78,8 @@ find_package(Paperbox CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE Paperbox::paperbox)
 ```
 
-Include `<paperbox/client.hpp>` for the public API. For NSS support, build with
-`PAPERBOX_BUILD_NSS=ON`, add `COMPONENTS nss` to `find_package`, and link
-`Paperbox::nss`. Applications can also embed Paperbox with
-`add_subdirectory(paperbox)`. Enable `PAPERBOX_BUILD_TESTING` to build
-Paperbox's tests in an embedded build.
+Include `<paperbox/client.hpp>` for the C++ API or `<paperbox/paperbox.h>` for
+the C11 ABI. For NSS support, build with `PAPERBOX_BUILD_NSS=ON`, add
+`COMPONENTS nss` to `find_package`, and link `Paperbox::nss`. Applications can
+also embed Paperbox with `add_subdirectory(paperbox)`. Enable
+`PAPERBOX_BUILD_TESTING` to build Paperbox's tests in an embedded build.

@@ -7,11 +7,17 @@ common code as well as the host/worker sources.
 
 The root build enables public header/contracts and native regression tests with
 `PAPERBOX_BUILD_TESTING=ON`. Host builds register the host cache/file/frame/signing,
-process/session, timeout, digest, encoding, boundary and codec/framing suites.
+process/session, timeout, digest, encoding, C ABI contract, Rust contract,
+boundary and codec/framing suites.
 Worker builds additionally register host client/transport integration, worker link
 boundary checks and offline Rust conversion tests. `benchmark_host` remains an
 explicit build target and is not a CTest timing gate. The libFuzzer campaigns in
 `fuzz/` retain their separate Clang/sanitizer build recipe.
+
+`paperbox_capi_contract` compiles as C11 and exercises the C ABI ownership,
+defaults, helpers, cache, client lifecycle, render jobs, and worker flow.
+`paperbox_rust_contract` runs the offline Rust unit and integration tests through
+the C ABI using `PAPERBOX_LIB_DIR` from the configured host build.
 
 Run `cmake --build build` and `ctest --test-dir build --output-on-failure`.
 IPC tests use a preflight runner: sandbox-denied Unix socket creation, sends or

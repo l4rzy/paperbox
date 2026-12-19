@@ -2,7 +2,9 @@
 
 Paperbox is a C++23 library for building document readers. It uses MuPDF to
 process documents in a separate, sandboxed worker on Linux, with a native
-client API for rendering and interacting with documents.
+client API for rendering and interacting with documents. A C11 ABI exposes the
+same host functionality, and the Rust crate in `rust/paperbox/` provides a safe
+Rust API layered on that C ABI.
 
 ## Features
 
@@ -89,6 +91,7 @@ ties it to the document returned by `open()`. For other formats, set
 ## Documentation
 
 - [C++ API reference and usage examples](API.md)
+- [C API header](include/paperbox/paperbox.h) and [Rust crate](rust/paperbox/Cargo.toml)
 - Generated Doxygen API reference: `make docs` (output in `build/doxygen/html`)
 - [Buildable C++ examples](example/README.md)
 - [Source layout and project history](src/README.md)

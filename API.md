@@ -1,9 +1,47 @@
-# Paperbox C++ API
+# Paperbox API
 
 Include `<paperbox/client.hpp>` to use `paperbox::WorkerClient`. Public
 document, page, and request types live in `paperbox::model`. The README has
 a complete open-and-render example. [Client header](include/paperbox/client.hpp)
 · [Model types](include/paperbox/model/types.hpp) · [README](README.md)
+
+## C and Rust bindings
+
+The C11 ABI is declared in [paperbox/paperbox.h](include/paperbox/paperbox.h)
+and is exported by the same `Paperbox::paperbox` target as the C++ API. It
+mirrors the client operations, model types, default constructors, validation
+helpers, and cache helpers. C consumers compile with `-std=c11` and include the
+installed `paperbox/` header directory.
+
+- Status-returning functions take an optional `paperbox_error*`; inspect the
+  returned `paperbox_status`, then call `paperbox_error_clear()` when done.
+  Borrowed inputs such as strings, byte spans, and structs need to remain valid
+  only for the duration of the call.
+- Outputs own their allocations. Release them with the matching `_clear()`
+  functions. `paperbox_rendered_page_clear()` releases the frame, while
+  `paperbox_frame_clone()` creates an independent frame that can outlive the
+  rendered page and originating client; destroy it with
+  `paperbox_frame_destroy()`.
+- Client calls are thread-safe. The wakeup callback runs on the I/O thread,
+  must not reenter the client, and keeps its `user_data` alive until cleared or
+  the client is destroyed. Replacing or clearing the wakeup waits for an active
+  invocation to finish.
+- The signing provider runs synchronously without client locks and must not
+  reenter the client. It retains ownership of its `details` and `cms` buffers
+  until `paperbox_client_sign_to_file()` returns.
+
+The crate in [rust/paperbox](rust/paperbox/Cargo.toml) uses only the Rust
+standard library and wraps the C ABI with RAII ownership, typed models, and
+`Result` errors. The main entry point is `paperbox::Client`; frames, render jobs,
+model types, and helpers are re-exported at the crate root, and the raw ABI is
+available as `paperbox::ffi`. `build.rs` links the host library from
+`PAPERBOX_LIB_DIR` (select `PAPERBOX_LINK_KIND=static` or `shared` when both
+exist), or discovers a local `build/src/host` directory automatically.
+
+```sh
+PAPERBOX_LIB_DIR="$PWD/build/src/host" \
+  cargo test --offline --locked --manifest-path rust/paperbox/Cargo.toml
+```
 
 ## Worker lifecycle
 

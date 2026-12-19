@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_library(paperbox_host_objects OBJECT
+    ../capi/clear.cpp
+    ../capi/client.cpp
+    ../capi/convert.cpp
+    ../capi/model.cpp
     caching/cache_file.cpp
     caching/cache_maintenance.cpp
     caching/epub_cache.cpp
