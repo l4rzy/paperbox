@@ -125,12 +125,16 @@ if(PAPERBOX_BUILD_HOST)
 
     find_program(PAPERBOX_CARGO_EXECUTABLE cargo)
     if(PAPERBOX_CARGO_EXECUTABLE)
+        set(rust_test_environment "PAPERBOX_LIB_DIR=$<TARGET_FILE_DIR:paperbox_host>")
+        if(PAPERBOX_ENABLE_ASAN)
+            list(APPEND rust_test_environment "PAPERBOX_ASAN=1")
+        endif()
         add_test(NAME paperbox_rust_contract
             COMMAND "${PAPERBOX_CARGO_EXECUTABLE}" test --offline --locked
                 --manifest-path "${PROJECT_SOURCE_DIR}/rust/paperbox/Cargo.toml"
                 --target-dir "${PROJECT_BINARY_DIR}/rust")
         set_tests_properties(paperbox_rust_contract PROPERTIES
-            ENVIRONMENT "PAPERBOX_LIB_DIR=$<TARGET_FILE_DIR:paperbox_host>"
+            ENVIRONMENT "${rust_test_environment}"
             TIMEOUT 120 LABELS "host")
     endif()
 

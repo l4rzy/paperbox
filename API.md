@@ -36,7 +36,8 @@ standard library and wraps the C ABI with RAII ownership, typed models, and
 model types, and helpers are re-exported at the crate root, and the raw ABI is
 available as `paperbox::ffi`. `build.rs` links the host library from
 `PAPERBOX_LIB_DIR` (select `PAPERBOX_LINK_KIND=static` or `shared` when both
-exist), or discovers a local `build/src/host` directory automatically.
+exist, and set `PAPERBOX_ASAN=1` for sanitizer builds), or discovers a local
+`build/src/host` or `build/host/src/host` directory automatically.
 
 ```sh
 PAPERBOX_LIB_DIR="$PWD/build/src/host" \

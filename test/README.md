@@ -17,7 +17,8 @@ explicit build target and is not a CTest timing gate. The libFuzzer campaigns in
 `paperbox_capi_contract` compiles as C11 and exercises the C ABI ownership,
 defaults, helpers, cache, client lifecycle, render jobs, and worker flow.
 `paperbox_rust_contract` runs the offline Rust unit and integration tests through
-the C ABI using `PAPERBOX_LIB_DIR` from the configured host build.
+the C ABI using `PAPERBOX_LIB_DIR` from the configured host build. ASan builds
+also set `PAPERBOX_ASAN=1` so the Rust test binaries link the sanitizer runtime.
 
 Run `cmake --build build` and `ctest --test-dir build --output-on-failure`.
 IPC tests use a preflight runner: sandbox-denied Unix socket creation, sends or

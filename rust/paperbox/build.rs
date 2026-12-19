@@ -18,6 +18,10 @@ fn has_shared(library_dir: &Path, target_os: &str) -> bool {
     }
 }
 
+fn env_flag(name: &str) -> bool {
+    env::var(name).is_ok_and(|value| !value.is_empty() && value != "0")
+}
+
 fn find_library_dir(manifest_dir: &Path, target_os: &str) -> PathBuf {
     if let Some(directory) = env::var_os("PAPERBOX_LIB_DIR") {
         return PathBuf::from(directory);
@@ -37,6 +41,7 @@ fn find_library_dir(manifest_dir: &Path, target_os: &str) -> PathBuf {
 fn main() {
     println!("cargo:rerun-if-env-changed=PAPERBOX_LIB_DIR");
     println!("cargo:rerun-if-env-changed=PAPERBOX_LINK_KIND");
+    println!("cargo:rerun-if-env-changed=PAPERBOX_ASAN");
 
     let manifest_dir =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set"));
@@ -50,6 +55,7 @@ fn main() {
 
     let static_library = has_static(&library_dir);
     let shared_library = has_shared(&library_dir, &target_os);
+    let asan = env_flag("PAPERBOX_ASAN");
     let link_kind = env::var("PAPERBOX_LINK_KIND")
         .unwrap_or_default()
         .to_ascii_lowercase();
@@ -87,6 +93,13 @@ fn main() {
         );
     }
     println!("cargo:rustc-link-search=native={}", library_dir.display());
+    if asan {
+        if matches!(target_os.as_str(), "macos" | "ios") {
+            println!("cargo:rustc-link-arg=-fsanitize=address");
+        } else if target_os != "windows" {
+            println!("cargo:rustc-link-lib=dylib=asan");
+        }
+    }
     if use_shared {
         println!("cargo:rustc-link-lib=dylib=paperbox");
         if matches!(
