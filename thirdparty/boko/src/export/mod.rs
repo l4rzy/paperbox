@@ -34,6 +34,7 @@ use crate::model::Book;
 mod azw3;
 mod css_gen;
 mod epub;
+mod html;
 mod html_synth;
 mod kfx;
 mod normalize;
@@ -42,6 +43,7 @@ mod text;
 pub use azw3::{Azw3Config, Azw3Exporter};
 pub use css_gen::{CssArtifact, generate_css, generate_css_all};
 pub use epub::{EpubConfig, EpubExporter};
+pub use html::HtmlExporter;
 pub use html_synth::{
     MathForm, SynthesisResult, escape_xml, escape_xml_into, synthesize_html,
     synthesize_html_with_class_list, synthesize_xhtml_document,

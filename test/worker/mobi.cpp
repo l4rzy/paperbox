@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTest>
 
 #include <algorithm>
@@ -456,6 +457,25 @@ class TestMobi : public QObject {
         QVERIFY(document.outline(&error).empty());
         QVERIFY(document.pageCount() > 0);
         QVERIFY2(error.empty(), error.c_str());
+    }
+
+    void exportsKindleHtml()
+    {
+        QFile source(QStringLiteral(TEST_MOBI_DIR "/sample.azw3"));
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        worker::engine::KindleDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "sample.azw3", &error), error.c_str());
+
+        QTemporaryFile output;
+        QVERIFY(output.open());
+        QVERIFY2(exportConverted(document, ::dup(output.handle()), "html", &error), error.c_str());
+        QVERIFY(output.seek(0));
+        const QByteArray html = output.readAll();
+        QVERIFY2(html.startsWith("<!DOCTYPE html>"), html.constData());
+        QVERIFY2(html.contains("<title>Test EPUB</title>"), html.constData());
+        QVERIFY2(html.contains("Hello EPUB World"), html.constData());
+        QVERIFY2(!html.contains("kindle:flow"), html.constData());
     }
 
     void rejectsUnsupportedMobi_data()

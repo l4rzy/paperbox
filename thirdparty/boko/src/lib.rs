@@ -18,6 +18,7 @@
 //! | EPUB     | ✓    | ✓     |
 //! | MOBI     | ✓    | -     |
 //! | Markdown | -    | ✓     |
+//! | HTML     | -    | ✓     |
 //!
 //! ## Quick Start
 //!
@@ -80,8 +81,8 @@ pub use dom::compile_html;
 
 // Primary exports from other modules
 pub use export::{
-    Azw3Config, Azw3Exporter, EpubConfig, EpubExporter, Exporter, KfxExporter, MarkdownConfig,
-    MarkdownExporter,
+    Azw3Config, Azw3Exporter, EpubConfig, EpubExporter, Exporter, HtmlExporter, KfxExporter,
+    MarkdownConfig, MarkdownExporter,
 };
 pub use import::{ChapterId, Importer, SpineEntry};
 pub use io::{ByteSource, FileSource};

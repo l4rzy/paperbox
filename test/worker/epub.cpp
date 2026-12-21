@@ -184,6 +184,33 @@ class TestEpub : public QObject {
         QCOMPARE(exported.pageCount(), total);
     }
 
+    void exportsHtml()
+    {
+        QFile source(QStringLiteral(TEST_EPUB_DIR "/layout/top.epub"));
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::EpubDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "top.epub", &error), error.c_str());
+
+        QTemporaryFile output;
+        QVERIFY(output.open());
+        QVERIFY2(exportConverted(document, ::dup(output.handle()), "html", &error), error.c_str());
+        QVERIFY(output.seek(0));
+        const QByteArray html = output.readAll();
+        QVERIFY2(html.startsWith("<!DOCTYPE html>"), html.constData());
+        QVERIFY2(html.contains("<html lang=\"en\">"), html.constData());
+        QVERIFY2(html.contains("<title>Layout top</title>"), html.constData());
+        QVERIFY2(html.contains("<style>"), html.constData());
+        QVERIFY2(html.contains("<nav class=\"toc\""), html.constData());
+        QVERIFY2(html.contains("id=\"chapter-0\""), html.constData());
+        QVERIFY2(html.contains("id=\"c0-start\""), html.constData());
+        QVERIFY2(html.contains("id=\"c1-start\""), html.constData());
+        QVERIFY2(html.contains("href=\"#c1-start\""), html.constData());
+        QVERIFY2(html.contains("src=\"data:image/png;base64,"), html.constData());
+        QVERIFY2(!html.contains("chapter_0.xhtml"), html.constData());
+        QVERIFY2(!html.contains("diagram.png"), html.constData());
+    }
+
     void testAttributeSelectors_data()
     {
         QTest::addColumn<QString>("selector");

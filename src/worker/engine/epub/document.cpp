@@ -23,6 +23,7 @@
 
 extern "C" int paperbox_epub_convert(int input, int output);
 extern "C" int paperbox_epub_markdown(int input, int output);
+extern "C" int paperbox_epub_html(int input, int output);
 
 namespace paperbox::worker::engine {
 
@@ -188,11 +189,19 @@ bool EpubDocument::writeConvertedBook(sys::FileDescriptor output, std::string_vi
 {
     if (!m_input)
         return fail(error, "EPUB document is not open");
-    if (format != "azw3" && format != "md")
+    if (format != "azw3" && format != "md" && format != "html")
         return fail(error, "unsupported book conversion format");
-    const auto convert = format == "md" ? paperbox_epub_markdown : paperbox_epub_convert;
+    int (*convert)(int, int) = paperbox_epub_convert;
+    const char* target = "AZW3";
+    if (format == "md") {
+        convert = paperbox_epub_markdown;
+        target = "Markdown";
+    } else if (format == "html") {
+        convert = paperbox_epub_html;
+        target = "HTML";
+    }
     if (convert(::fileno(m_input), output.get()) != 0)
-        return fail(error, format == "md" ? "could not convert EPUB to Markdown" : "could not convert EPUB to AZW3");
+        return fail(error, std::string("could not convert EPUB to ") + target);
     return true;
 }
 

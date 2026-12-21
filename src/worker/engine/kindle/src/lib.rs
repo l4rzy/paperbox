@@ -59,6 +59,11 @@ pub extern "C" fn paperbox_epub_markdown(input: i32, output: i32) -> i32 {
     convert(input, output, Format::Epub, Format::Markdown)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn paperbox_epub_html(input: i32, output: i32) -> i32 {
+    convert(input, output, Format::Epub, Format::Html)
+}
+
 fn convert(input: i32, output: i32, from: Format, to: Format) -> i32 {
     if input < 0 || output < 0 {
         return -1;
@@ -146,6 +151,63 @@ mod tests {
         ] {
             check_export(bytes);
         }
+    }
+
+    #[test]
+    fn html_export_is_self_contained() {
+        let epub = include_bytes!("../../../../../test/epub/layout/top.epub");
+        let book = Book::from_bytes(epub, Format::Epub).unwrap();
+        let mut output = Cursor::new(Vec::new());
+        book.export(Format::Html, &mut output).unwrap();
+        let html = String::from_utf8(output.into_inner()).unwrap();
+        assert!(html.starts_with("<!DOCTYPE html>"));
+        assert!(html.contains(r#"<html lang="en">"#));
+        assert!(html.contains("<title>Layout top</title>"));
+        assert!(html.contains("<style>"));
+        assert!(html.contains(r#"<nav class="toc""#));
+        assert!(html.contains(r#"<section class="chapter" id="chapter-0">"#));
+        assert!(html.contains(r#"id="c0-start""#));
+        assert!(html.contains(r#"id="c1-start""#));
+        assert!(html.contains(r##"href="#c1-start""##));
+        assert!(html.contains(r##"href="#c0-start""##));
+        assert!(html.contains(r#"src="data:image/png;base64,"#));
+        assert!(!html.contains("chapter_0.xhtml"));
+        assert!(!html.contains("diagram.png"));
+    }
+
+    #[test]
+    fn html_is_export_only() {
+        assert_eq!(Format::from_path("book.html"), Some(Format::Html));
+        assert!(Book::from_bytes(b"", Format::Html).is_err());
+    }
+
+    #[test]
+    fn html_export_rewrites_nested_toc_and_links() {
+        let epub = include_bytes!("../../../../../test/epub/linked.epub");
+        let book = Book::from_bytes(epub, Format::Epub).unwrap();
+        let mut output = Cursor::new(Vec::new());
+        book.export(Format::Html, &mut output).unwrap();
+        let html = String::from_utf8(output.into_inner()).unwrap();
+        assert!(html.contains("<li><a href=\"#chapter-0\">Chapter One</a>\n<ol>"));
+        assert!(html.contains(r##"href="#chapter-1">Section 1.1</a>"##));
+        assert!(html.contains(r##"href="#chapter-2">Chapter Two</a>"##));
+        assert!(html.contains(r##"href="#c2-target">forward to the target anchor</a>"##));
+        assert!(html.contains(r##"href="https://example.org/external""##));
+        assert!(html.contains(r##"href="#chapter-0">backward to Chapter One</a>"##));
+        assert!(html.contains(r##"id="c2-target""##));
+        assert!(!html.contains("chapter1.html"));
+        assert!(!html.contains("chapter3.html"));
+    }
+
+    #[test]
+    fn html_export_supports_kindle_input() {
+        let azw3 = include_bytes!("../../../../../test/mobi/sample.azw3");
+        let book = Book::from_bytes(azw3, Format::Azw3).unwrap();
+        let mut output = Cursor::new(Vec::new());
+        book.export(Format::Html, &mut output).unwrap();
+        let html = String::from_utf8(output.into_inner()).unwrap();
+        assert!(html.starts_with("<!DOCTYPE html>"));
+        assert!(html.contains("Hello"));
     }
 
     fn check_export(bytes: &[u8]) {

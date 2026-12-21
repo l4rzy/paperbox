@@ -24,6 +24,8 @@ pub enum Format {
     Kfx,
     /// Markdown (export only)
     Markdown,
+    /// HTML5 document (export only)
+    Html,
 }
 
 /// A resource (image, font, CSS, etc.) with its data and media type.
@@ -275,6 +277,7 @@ impl Format {
                 "mobi" | "azw" => Some(Format::Mobi),
                 "kfx" => Some(Format::Kfx),
                 "md" | "txt" => Some(Format::Markdown),
+                "html" | "htm" => Some(Format::Html),
                 _ => None,
             })
     }
@@ -319,6 +322,8 @@ mod tests {
         assert_eq!(Format::from_path("book.azw"), Some(Format::Mobi));
         assert_eq!(Format::from_path("book.kfx"), Some(Format::Kfx));
         assert_eq!(Format::from_path("notes.md"), Some(Format::Markdown));
+        assert_eq!(Format::from_path("book.html"), Some(Format::Html));
+        assert_eq!(Format::from_path("book.HTM"), Some(Format::Html));
         assert_eq!(Format::from_path("book.AZW"), Some(Format::Mobi));
         assert_eq!(Format::from_path("book.unknown"), None);
         assert_eq!(Format::from_path("no_extension"), None);

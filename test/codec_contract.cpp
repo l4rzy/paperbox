@@ -116,9 +116,11 @@ int main()
     ResponseMessage reply;
     CHECK(Codec::decode(*bytes, &reply, &error));
     const auto& formats = std::get<OutputFormatsResponse>(reply.payload).formats;
-    CHECK(formats.size() == 3 && formats[1].id == "epub" && formats[2].id == "md");
+    CHECK(formats.size() == 4 && formats[1].id == "epub" && formats[2].id == "md" && formats[3].id == "html");
     CHECK(formats[0].profiles[2].id == ExportProfileId::SourceWithReferences);
     CHECK(formats[1].profiles[0].id == ExportProfileId::Converted);
+    CHECK(formats[3].profiles[0].id == ExportProfileId::Converted);
+    CHECK(formats[3].profiles[0].content == ExportContent::OriginalSource);
     CHECK(formats[0].profiles[2].asynchronous && !formats[0].profiles[2].synchronous);
     CHECK(formats[0].profiles[2].content == ExportContent::OriginalSource);
     for (const bool supported : {false, true}) {

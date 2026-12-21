@@ -18,7 +18,7 @@ Rust API layered on that C ABI.
 - Configure rendering quality, viewing palettes, and ebook layout. Edit PDF
   annotations and form values, activate form buttons, and toggle PDF layers.
 - Discover available export profiles, save PDF edits, flatten annotations,
-  export pages to PDF, and convert supported ebooks to EPUB, AZW3, or Markdown.
+  export pages to PDF, and convert supported ebooks to EPUB, AZW3, HTML, or Markdown.
   Background PDF export reports progress through the event queue.
 - Sign PDFs with a caller-supplied CMS provider, or use the optional NSS library
   to select certificates, sign, and verify signatures.

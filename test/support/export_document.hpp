@@ -25,3 +25,11 @@ inline bool flattenDocument(paperbox::worker::engine::DocumentBase& document, in
 {
     return document.exportFd(fd, {"pdf", paperbox::model::ExportProfileId::Flattened, pages, 0}, false, error);
 }
+
+inline bool exportConverted(paperbox::worker::engine::DocumentBase& document, int fd, const char* format,
+                            std::string* error = nullptr,
+                            const paperbox::worker::engine::DocumentBase::ExportProgressCallback& progress = {})
+{
+    return document.exportFd(fd, {format, paperbox::model::ExportProfileId::Converted, {}, 0}, false, error,
+                             progress);
+}

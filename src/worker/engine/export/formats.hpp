@@ -70,6 +70,11 @@ inline std::vector<OutputFormatInfo> outputFormatsFor(DocumentType type)
                            "text/markdown",
                            {"md", "markdown"},
                            {{.id = ExportProfileId::Converted, .content = C::OriginalSource}}});
+    if (type == DocumentType::Epub || type == DocumentType::Kindle)
+        formats.push_back({"html",
+                           "text/html",
+                           {"html", "htm"},
+                           {{.id = ExportProfileId::Converted, .content = C::OriginalSource}}});
     return formats;
 }
 

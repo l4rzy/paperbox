@@ -9,7 +9,9 @@ use std::io::{self, Seek, Write};
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 
-use crate::export::{Azw3Exporter, EpubExporter, Exporter, KfxExporter, MarkdownExporter};
+use crate::export::{
+    Azw3Exporter, EpubExporter, Exporter, HtmlExporter, KfxExporter, MarkdownExporter,
+};
 use crate::import::{
     Azw3Importer, ChapterId, EpubImporter, Importer, KfxImporter, MobiImporter, SpineEntry,
 };
@@ -70,9 +72,9 @@ impl Book {
             Format::Azw3 => Box::new(Azw3Importer::open(path.as_ref())?),
             Format::Mobi => Box::new(MobiImporter::open(path.as_ref())?),
             Format::Kfx => Box::new(KfxImporter::open(path.as_ref())?),
-            Format::Markdown => {
+            Format::Markdown | Format::Html => {
                 return Err(crate::Error::UnsupportedFormat {
-                    detail: "Markdown format is export-only".into(),
+                    detail: format!("{format:?} format is export-only"),
                 });
             }
         };
@@ -112,9 +114,9 @@ impl Book {
             Format::Azw3 => Box::new(Azw3Importer::from_source(source)?),
             Format::Mobi => Box::new(MobiImporter::from_source(source)?),
             Format::Kfx => Box::new(KfxImporter::from_source(source)?),
-            Format::Markdown => {
+            Format::Markdown | Format::Html => {
                 return Err(crate::Error::UnsupportedFormat {
-                    detail: "Markdown format is export-only".into(),
+                    detail: format!("{format:?} format is export-only"),
                 });
             }
         };
@@ -419,6 +421,7 @@ impl Book {
     /// | MOBI     | ✗       |
     /// | Text     | ✓       |
     /// | Markdown | ✓       |
+    /// | HTML     | ✓       |
     ///
     /// # Example
     ///
@@ -436,6 +439,7 @@ impl Book {
             Format::Epub => EpubExporter::new().export(self, writer),
             Format::Azw3 => Azw3Exporter::new().export(self, writer),
             Format::Markdown => MarkdownExporter::new().export(self, writer),
+            Format::Html => HtmlExporter::new().export(self, writer),
             Format::Kfx => KfxExporter::new().export(self, writer),
             Format::Mobi => Err(crate::Error::UnsupportedFormat {
                 detail: format!("{:?} export is not supported", format),
