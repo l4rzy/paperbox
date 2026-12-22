@@ -101,15 +101,6 @@ model::ResolvedLink fromC(const paperbox_resolved_link& value)
              .valid = value.valid };
 }
 
-model::Link fromC(const paperbox_link& value)
-{
-    return { .left = value.left,
-             .top = value.top,
-             .right = value.right,
-             .bottom = value.bottom,
-             .target = fromC(value.target) };
-}
-
 } // namespace
 
 void toC(const model::Timestamp& value, paperbox_timestamp& out)
