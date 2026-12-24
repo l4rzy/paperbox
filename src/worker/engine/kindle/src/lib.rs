@@ -64,6 +64,38 @@ pub extern "C" fn paperbox_epub_html(input: i32, output: i32) -> i32 {
     convert(input, output, Format::Epub, Format::Html)
 }
 
+fn detect_input_format(bytes: &[u8], fallback: Format) -> Format {
+    if bytes.starts_with(b"CONT") {
+        return Format::Kfx;
+    }
+    if bytes.starts_with(b"PK\x03\x04")
+        || bytes.starts_with(b"PK\x05\x06")
+        || bytes.starts_with(b"PK\x07\x08")
+    {
+        return Format::Epub;
+    }
+    if bytes.len() >= 86 && &bytes[60..68] == b"BOOKMOBI" {
+        let first_record =
+            u32::from_be_bytes([bytes[78], bytes[79], bytes[80], bytes[81]]) as usize;
+        if let Some(version_end) = first_record.checked_add(40)
+            && version_end <= bytes.len()
+        {
+            let version = u32::from_be_bytes([
+                bytes[first_record + 36],
+                bytes[first_record + 37],
+                bytes[first_record + 38],
+                bytes[first_record + 39],
+            ]);
+            return if version > 7 {
+                Format::Azw3
+            } else {
+                Format::Mobi
+            };
+        }
+    }
+    fallback
+}
+
 fn convert(input: i32, output: i32, from: Format, to: Format) -> i32 {
     if input < 0 || output < 0 {
         return -1;
@@ -79,11 +111,7 @@ fn convert(input: i32, output: i32, from: Format, to: Format) -> i32 {
         }
         let mut bytes = vec![0; size as usize];
         input.read_exact_at(&mut bytes, 0)?;
-        let format = if from == Format::Azw3 && bytes.starts_with(b"CONT") {
-            Format::Kfx
-        } else {
-            from
-        };
+        let format = detect_input_format(&bytes, from);
         let book = Book::from_bytes(&bytes, format)?;
         let mut output = LimitedFile(File::from(output));
         book.export(to, &mut output)?;
@@ -208,6 +236,132 @@ mod tests {
         let html = String::from_utf8(output.into_inner()).unwrap();
         assert!(html.starts_with("<!DOCTYPE html>"));
         assert!(html.contains("Hello"));
+    }
+
+    #[test]
+    fn html_export_supports_all_input_formats() {
+        let fixtures: &[(&str, &[u8], Format)] = &[
+            (
+                "sample.epub",
+                include_bytes!("../../../../../test/epub/sample.epub"),
+                Format::Epub,
+            ),
+            (
+                "sample.azw3",
+                include_bytes!("../../../../../test/mobi/sample.azw3"),
+                Format::Azw3,
+            ),
+            (
+                "sample.kfx",
+                include_bytes!("../../../../../test/mobi/sample.kfx"),
+                Format::Kfx,
+            ),
+            (
+                "legacy-uncompressed.mobi",
+                include_bytes!("../../../../../test/mobi/legacy-uncompressed.mobi"),
+                Format::Mobi,
+            ),
+        ];
+        for (name, bytes, format) in fixtures {
+            let book = Book::from_bytes(bytes, *format).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let mut output = Cursor::new(Vec::new());
+            book.export(Format::Html, &mut output)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let html = String::from_utf8(output.into_inner()).unwrap();
+            assert!(html.starts_with("<!DOCTYPE html>"), "{name}");
+            assert!(html.ends_with("</html>\n"), "{name}");
+        }
+    }
+
+    #[test]
+    fn detects_input_formats_from_content() {
+        let epub = include_bytes!("../../../../../test/epub/sample.epub");
+        let azw3 = include_bytes!("../../../../../test/mobi/sample.azw3");
+        let kfx = include_bytes!("../../../../../test/mobi/sample.kfx");
+        let mobi = include_bytes!("../../../../../test/mobi/legacy-uncompressed.mobi");
+        assert_eq!(detect_input_format(epub, Format::Mobi), Format::Epub);
+        assert_eq!(detect_input_format(azw3, Format::Epub), Format::Azw3);
+        assert_eq!(detect_input_format(kfx, Format::Epub), Format::Kfx);
+        assert_eq!(detect_input_format(mobi, Format::Epub), Format::Mobi);
+        assert_eq!(detect_input_format(b"", Format::Html), Format::Html);
+    }
+
+    fn make_epub() -> Vec<u8> {
+        use zip::ZipWriter;
+        use zip::write::SimpleFileOptions;
+
+        fn add<W: Write + Seek>(writer: &mut ZipWriter<W>, name: &str, data: &[u8]) {
+            writer
+                .start_file(name, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(data).unwrap();
+        }
+
+        fn chapter(body: &str) -> String {
+            format!(
+                r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>{body}</body></html>"#
+            )
+        }
+
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        add(&mut writer, "mimetype", b"application/epub+zip");
+        add(
+            &mut writer,
+            "META-INF/container.xml",
+            br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+        );
+        add(
+            &mut writer,
+            "package.opf",
+            br#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="id">urn:test:html</dc:identifier><dc:title>A &amp; B</dc:title><dc:language>ar</dc:language>
+<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata>
+<manifest>
+<item id="one" href="text/one.xhtml" media-type="application/xhtml+xml"/>
+<item id="two" href="text/two.xhtml" media-type="application/xhtml+xml"/>
+<item id="img" href="images/pic.png" media-type="image/png"/>
+</manifest>
+<spine page-progression-direction="rtl"><itemref idref="one"/><itemref idref="two"/></spine>
+</package>"#,
+        );
+        add(
+            &mut writer,
+            "text/one.xhtml",
+            chapter(
+                r##"<h1 id="start">First</h1><p>Tom &amp; Jerry &lt;3</p><p><img src="/images/pic.png" alt="A &quot;pic&quot;"/></p><p><a href="two.xhtml#start">Next</a></p><p><a href="#">Top</a></p>"##,
+            )
+            .as_bytes(),
+        );
+        add(
+            &mut writer,
+            "text/two.xhtml",
+            chapter(r#"<h1 id="start">Second</h1><p><a href="one.xhtml#start">Back</a></p>"#)
+                .as_bytes(),
+        );
+        add(&mut writer, "images/pic.png", b"\x89PNG\r\n\x1a\nfixture");
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn html_export_escapes_metadata_and_embeds_root_relative_images() {
+        let bytes = make_epub();
+        let book = Book::from_bytes(&bytes, Format::Epub).unwrap();
+        let mut output = Cursor::new(Vec::new());
+        book.export(Format::Html, &mut output).unwrap();
+        let html = String::from_utf8(output.into_inner()).unwrap();
+        assert!(html.contains(r#"<html lang="ar" dir="rtl">"#), "{html}");
+        assert!(html.contains("<title>A &amp; B</title>"), "{html}");
+        assert!(html.contains("Tom &amp; Jerry &lt;3"), "{html}");
+        assert!(html.contains(r#"id="c0-start""#), "{html}");
+        assert!(html.contains(r#"id="c1-start""#), "{html}");
+        assert!(html.contains(r##"href="#c1-start""##), "{html}");
+        assert!(html.contains(r##"href="#c0-start""##), "{html}");
+        assert!(html.contains(r##"href="#chapter-0""##), "{html}");
+        assert!(html.contains(r#"src="data:image/png;base64,"#), "{html}");
+        assert!(!html.contains("/images/pic.png"), "{html}");
     }
 
     fn check_export(bytes: &[u8]) {

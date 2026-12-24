@@ -11,9 +11,10 @@ use std::io::{Seek, Write};
 use base64::Engine as _;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
+use quick_xml::name::LocalName;
 
 use crate::model::{Book, TocEntry};
-use crate::util::detect_media_format;
+use crate::util::{detect_media_format, percent_decode_href};
 
 use super::normalize::{ChapterContent, NormalizedContent, normalize_book, xml_unescape};
 use super::{Exporter, escape_xml_into};
@@ -54,29 +55,58 @@ impl Exporter for HtmlExporter {
     fn export<W: Write + Seek>(&self, book: &Book, writer: &mut W) -> crate::Result<()> {
         let normalized = normalize_book(book)?;
         let toc = normalized.rewrite_toc(book.toc());
+        let chapter_outputs = build_chapter_outputs(&normalized);
         let mut images = HashMap::new();
-        let html = render_document(book, &normalized, &toc, &mut images)?;
+        let html = render_document(book, &normalized, &chapter_outputs, &toc, &mut images)?;
         writer.write_all(html.as_bytes())?;
         Ok(())
     }
 }
 
+fn build_chapter_outputs(content: &NormalizedContent) -> HashMap<String, usize> {
+    content
+        .chapters
+        .iter()
+        .enumerate()
+        .filter_map(|(index, chapter)| {
+            content
+                .source_to_output
+                .get(&chapter.source_path)
+                .map(|output| (output.clone(), index))
+        })
+        .collect()
+}
+
 struct ChapterContext<'a> {
     book: &'a Book,
     chapter_index: usize,
-    chapter_count: usize,
+    chapter_outputs: &'a HashMap<String, usize>,
     images: &'a mut HashMap<String, Option<String>>,
 }
 
 impl ChapterContext<'_> {
+    fn load_asset(&self, source: &str) -> Option<Vec<u8>> {
+        let decoded = percent_decode_href(source);
+        let mut candidates =
+            std::iter::once(source).chain((decoded.as_ref() != source).then_some(decoded.as_ref()));
+        candidates.find_map(|candidate| {
+            self.book.load_asset(candidate).ok().or_else(|| {
+                let trimmed = candidate.trim_start_matches('/');
+                (trimmed != candidate)
+                    .then(|| self.book.load_asset(trimmed).ok())
+                    .flatten()
+            })
+        })
+    }
+
     fn embed_image(&mut self, source: &str) -> Option<String> {
-        if source.is_empty() || source.contains("://") || source.starts_with("data:") {
+        if source.is_empty() || source.starts_with("data:") || is_external_reference(source) {
             return None;
         }
         if let Some(cached) = self.images.get(source) {
             return cached.clone();
         }
-        let embedded = self.book.load_asset(source).ok().map(|data| {
+        let embedded = self.load_asset(source).map(|data| {
             let media = detect_media_format(source, &data);
             format!(
                 "data:{};base64,{}",
@@ -92,6 +122,7 @@ impl ChapterContext<'_> {
 fn render_document(
     book: &Book,
     content: &NormalizedContent,
+    chapter_outputs: &HashMap<String, usize>,
     toc: &[TocEntry],
     images: &mut HashMap<String, Option<String>>,
 ) -> crate::Result<String> {
@@ -132,7 +163,7 @@ fn render_document(
     html.push_str("</style>\n</head>\n<body>\n");
 
     if !toc.is_empty() {
-        render_toc(&mut html, toc, content.chapters.len());
+        render_toc(&mut html, toc, chapter_outputs);
     }
 
     for (index, chapter) in content.chapters.iter().enumerate() {
@@ -142,7 +173,7 @@ fn render_document(
         let mut context = ChapterContext {
             book,
             chapter_index: index,
-            chapter_count: content.chapters.len(),
+            chapter_outputs,
             images,
         };
         render_chapter_body(&mut html, chapter, &mut context)?;
@@ -153,17 +184,21 @@ fn render_document(
     Ok(html)
 }
 
-fn render_toc(html: &mut String, entries: &[TocEntry], chapter_count: usize) {
+fn render_toc(html: &mut String, entries: &[TocEntry], chapter_outputs: &HashMap<String, usize>) {
     html.push_str("<nav class=\"toc\" aria-label=\"Table of contents\">\n");
-    render_toc_list(html, entries, chapter_count);
+    render_toc_list(html, entries, chapter_outputs);
     html.push_str("</nav>\n");
 }
 
-fn render_toc_list(html: &mut String, entries: &[TocEntry], chapter_count: usize) {
+fn render_toc_list(
+    html: &mut String,
+    entries: &[TocEntry],
+    chapter_outputs: &HashMap<String, usize>,
+) {
     html.push_str("<ol>\n");
     for entry in entries {
         html.push_str("<li>");
-        let href = localize_href(&entry.href, None, chapter_count);
+        let href = localize_href(&entry.href, None, chapter_outputs);
         if href.is_empty() || href == "#" {
             escape_xml_into(html, &entry.title);
         } else {
@@ -175,7 +210,7 @@ fn render_toc_list(html: &mut String, entries: &[TocEntry], chapter_count: usize
         }
         if !entry.children.is_empty() {
             html.push('\n');
-            render_toc_list(html, &entry.children, chapter_count);
+            render_toc_list(html, &entry.children, chapter_outputs);
         }
         html.push_str("</li>\n");
     }
@@ -187,41 +222,107 @@ fn render_chapter_body(
     chapter: &ChapterContent,
     context: &mut ChapterContext<'_>,
 ) -> crate::Result<()> {
-    let body = body_fragment(&chapter.document);
-    let mut reader = Reader::from_str(body);
+    #[derive(Clone, Copy)]
+    enum BodyState {
+        Before,
+        Inside(usize),
+        After,
+    }
+
+    let mut state = BodyState::Before;
+    let mut saw_body = false;
+    let mut reader = Reader::from_str(&chapter.document);
     loop {
-        match reader.read_event().map_err(invalid_xml)? {
-            Event::Start(element) => append_start_tag(html, &element, false, context)?,
-            Event::Empty(element) => append_start_tag(html, &element, true, context)?,
-            Event::End(element) => {
-                html.push_str("</");
-                html.push_str(element.name().as_ref());
-                html.push('>');
+        let event = reader.read_event().map_err(invalid_xml)?;
+        match state {
+            BodyState::Before => match event {
+                Event::Start(element) if is_body(element.local_name()) => {
+                    saw_body = true;
+                    state = BodyState::Inside(1);
+                }
+                Event::Empty(element) if is_body(element.local_name()) => {
+                    saw_body = true;
+                    state = BodyState::After;
+                }
+                Event::Eof => break,
+                _ => {}
+            },
+            BodyState::Inside(depth) => match event {
+                Event::Start(element) if is_body(element.local_name()) => {
+                    state = BodyState::Inside(depth + 1);
+                }
+                Event::End(element) if is_body(element.local_name()) => {
+                    state = if depth == 1 {
+                        BodyState::After
+                    } else {
+                        BodyState::Inside(depth - 1)
+                    };
+                }
+                Event::Eof => break,
+                event => render_event(html, event, context)?,
+            },
+            BodyState::After => {
+                if matches!(event, Event::Eof) {
+                    break;
+                }
             }
-            Event::Text(text) => html.push_str(text.as_ref()),
-            Event::GeneralRef(reference) => {
-                html.push('&');
-                html.push_str(reference.as_ref());
-                html.push(';');
-            }
-            Event::CData(data) => {
-                html.push_str("<![CDATA[");
-                html.push_str(data.as_ref());
-                html.push_str("]]>");
-            }
-            Event::Comment(comment) => {
-                html.push_str("<!--");
-                html.push_str(comment.as_ref());
-                html.push_str("-->");
-            }
-            Event::PI(instruction) => {
-                html.push_str("<?");
-                html.push_str(instruction.as_ref());
-                html.push_str("?>");
-            }
-            Event::Decl(_) | Event::DocType(_) => {}
-            Event::Eof => break,
         }
+    }
+    if saw_body {
+        return Ok(());
+    }
+
+    // A fragment without a <body> wrapper is rendered as-is.
+    let mut reader = Reader::from_str(&chapter.document);
+    loop {
+        let event = reader.read_event().map_err(invalid_xml)?;
+        if matches!(event, Event::Eof) {
+            break;
+        }
+        render_event(html, event, context)?;
+    }
+    Ok(())
+}
+
+fn is_body(name: LocalName<'_>) -> bool {
+    name.as_ref().eq_ignore_ascii_case("body")
+}
+
+fn render_event(
+    html: &mut String,
+    event: Event<'_>,
+    context: &mut ChapterContext<'_>,
+) -> crate::Result<()> {
+    match event {
+        Event::Start(element) => append_start_tag(html, &element, false, context)?,
+        Event::Empty(element) => append_start_tag(html, &element, true, context)?,
+        Event::End(element) => {
+            html.push_str("</");
+            html.push_str(element.name().as_ref());
+            html.push('>');
+        }
+        Event::Text(text) => html.push_str(text.as_ref()),
+        Event::GeneralRef(reference) => {
+            html.push('&');
+            html.push_str(reference.as_ref());
+            html.push(';');
+        }
+        Event::CData(data) => {
+            html.push_str("<![CDATA[");
+            html.push_str(data.as_ref());
+            html.push_str("]]>");
+        }
+        Event::Comment(comment) => {
+            html.push_str("<!--");
+            html.push_str(comment.as_ref());
+            html.push_str("-->");
+        }
+        Event::PI(instruction) => {
+            html.push_str("<?");
+            html.push_str(instruction.as_ref());
+            html.push_str("?>");
+        }
+        Event::Decl(_) | Event::DocType(_) | Event::Eof => {}
     }
     Ok(())
 }
@@ -244,7 +345,11 @@ fn append_start_tag(
             }
             "href" => {
                 let decoded = xml_unescape(&attribute.value);
-                localize_href(&decoded, Some(context.chapter_index), context.chapter_count)
+                localize_href(
+                    &decoded,
+                    Some(context.chapter_index),
+                    context.chapter_outputs,
+                )
             }
             "src" => {
                 let decoded = xml_unescape(&attribute.value);
@@ -275,24 +380,11 @@ fn append_start_tag(
     Ok(())
 }
 
-fn body_fragment(document: &str) -> &str {
-    let Some(open) = document.find("<body") else {
-        return document;
-    };
-    let Some(open_end) = document[open..].find('>') else {
-        return document;
-    };
-    let start = open + open_end + 1;
-    let Some(close) = document.rfind("</body>") else {
-        return &document[start..];
-    };
-    if close < start {
-        return &document[start..];
-    }
-    &document[start..close]
-}
-
-fn localize_href(href: &str, current_chapter: Option<usize>, chapter_count: usize) -> String {
+fn localize_href(
+    href: &str,
+    current_chapter: Option<usize>,
+    chapter_outputs: &HashMap<String, usize>,
+) -> String {
     if href.is_empty() {
         return String::new();
     }
@@ -308,13 +400,12 @@ fn localize_href(href: &str, current_chapter: Option<usize>, chapter_count: usiz
             None => href.to_string(),
         };
     }
-    if is_external_link(href) {
+    if is_external_reference(href) {
         return href.to_string();
     }
-    if let Some((index, fragment)) = parse_chapter_target(href)
-        && index < chapter_count
-    {
-        return chapter_fragment(index, fragment.unwrap_or(""));
+    let (file, fragment) = href.split_once('#').unwrap_or((href, ""));
+    if let Some(&index) = chapter_outputs.get(file) {
+        return chapter_fragment(index, fragment);
     }
     href.to_string()
 }
@@ -327,23 +418,16 @@ fn chapter_fragment(index: usize, fragment: &str) -> String {
     }
 }
 
-fn parse_chapter_target(href: &str) -> Option<(usize, Option<&str>)> {
-    let (file, fragment) = href.split_once('#').unwrap_or((href, ""));
-    let number = file.strip_prefix("chapter_")?.strip_suffix(".xhtml")?;
-    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
+fn is_external_reference(reference: &str) -> bool {
+    if reference.starts_with("//") {
+        return true;
     }
-    Some((
-        number.parse().ok()?,
-        (!fragment.is_empty()).then_some(fragment),
-    ))
-}
-
-fn is_external_link(href: &str) -> bool {
-    href.contains("://")
-        || href.starts_with("mailto:")
-        || href.starts_with("tel:")
-        || href.starts_with("data:")
+    let Some((scheme, _)) = reference.split_once(':') else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    chars.next().is_some_and(|ch| ch.is_ascii_alphabetic())
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
 }
 
 fn append_style_css(html: &mut String, css: &str) {

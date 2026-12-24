@@ -67,22 +67,29 @@ std::filesystem::path pathFromC(paperbox_string value)
     return std::filesystem::path(fromCString(value));
 }
 
-std::vector<int> fromCIntList(const paperbox_i32_list& value)
+const std::int32_t* requireI32ListItems(const paperbox_i32_list& value)
 {
     if (value.length != 0 && !value.items)
         throw InvalidInput("integer list pointer is null");
+    return value.items;
+}
+
+std::vector<int> fromCIntList(const paperbox_i32_list& value)
+{
+    const auto* items = requireI32ListItems(value);
     std::vector<int> result;
     result.reserve(value.length);
     for (std::size_t index = 0; index < value.length; ++index)
-        result.push_back(static_cast<int>(value.items[index]));
+        result.push_back(static_cast<int>(items[index]));
     return result;
 }
 
 std::vector<std::int32_t> fromCI32Values(const paperbox_i32_list& value)
 {
-    if (value.length != 0 && !value.items)
-        throw InvalidInput("integer list pointer is null");
-    return { value.items, value.items + value.length };
+    const auto* items = requireI32ListItems(value);
+    if (value.length == 0)
+        return { };
+    return { items, items + value.length };
 }
 
 model::Viewport fromC(const paperbox_viewport& value)
@@ -117,22 +124,15 @@ void toC(const std::vector<std::string>& source, paperbox_string_list& out)
 
 void toC(const std::vector<int>& source, paperbox_i32_list& out)
 {
-    if (source.empty())
-        return;
-    out.items = allocArray<std::int32_t>(source.size());
-    out.length = source.size();
-    for (std::size_t index = 0; index < source.size(); ++index)
-        out.items[index] = static_cast<std::int32_t>(source[index]);
+    convertList<paperbox_i32_list, std::int32_t>(
+        out, source, [](int value, std::int32_t& item) { item = static_cast<std::int32_t>(value); });
 }
 
 void toC(const std::vector<std::int64_t>& source, paperbox_i64_list& out)
 {
-    if (source.empty())
-        return;
-    out.items = allocArray<std::int64_t>(source.size());
-    out.length = source.size();
-    for (std::size_t index = 0; index < source.size(); ++index)
-        out.items[index] = source[index];
+    convertList<paperbox_i64_list, std::int64_t>(out, source, [](std::int64_t value, std::int64_t& item) {
+        item = value;
+    });
 }
 
 void toC(const model::Point& value, paperbox_point& out)
@@ -876,11 +876,9 @@ model::OutputFormatInfo fromC(const paperbox_output_format_info& value)
     model::OutputFormatInfo result;
     result.id = fromCString(value.id);
     result.mimeType = fromCString(value.mime_type);
-    if (value.extensions.length != 0 && !value.extensions.items)
-        throw InvalidInput("extension list pointer is null");
-    result.extensions.reserve(value.extensions.length);
-    for (std::size_t index = 0; index < value.extensions.length; ++index)
-        result.extensions.push_back(fromCString(value.extensions.items[index]));
+    result.extensions = convertInputList<paperbox_string, std::string>(
+        value.extensions.items, value.extensions.length,
+        [](const paperbox_string& extension) { return fromCString(extension); });
     result.profiles = convertInputList<paperbox_export_profile, model::ExportProfile>(
         value.profiles.items, value.profiles.length, [](const paperbox_export_profile& profile) {
             return fromC(profile);
@@ -1047,11 +1045,9 @@ LaunchOptions fromC(const paperbox_launch_options& value)
 {
     LaunchOptions result;
     result.binary = pathFromC(value.binary);
-    if (value.tess_data_directories.length != 0 && !value.tess_data_directories.items)
-        throw InvalidInput("tessdata directory list pointer is null");
-    result.tessDataDirectories.reserve(value.tess_data_directories.length);
-    for (std::size_t index = 0; index < value.tess_data_directories.length; ++index)
-        result.tessDataDirectories.push_back(pathFromC(value.tess_data_directories.items[index]));
+    result.tessDataDirectories = convertInputList<paperbox_string, std::filesystem::path>(
+        value.tess_data_directories.items, value.tess_data_directories.length,
+        [](const paperbox_string& directory) { return pathFromC(directory); });
     result.cacheRoot = pathFromC(value.cache_root);
     result.bubblewrap = pathFromC(value.bubblewrap);
     return result;

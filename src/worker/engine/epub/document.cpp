@@ -37,6 +37,18 @@ struct PageDimensions {
     float heightPoints;
 };
 
+struct ConvertedBookFormat {
+    std::string_view format;
+    const char* name;
+    int (*convert)(int, int);
+};
+
+constexpr std::array convertedBookFormats{
+    ConvertedBookFormat{"azw3", "AZW3", paperbox_epub_convert},
+    ConvertedBookFormat{"md", "Markdown", paperbox_epub_markdown},
+    ConvertedBookFormat{"html", "HTML", paperbox_epub_html},
+};
+
 /// Computes paper dimensions in points (72 DPI) for standard EPUB paper presets.
 constexpr PageDimensions pageDimensions(EpubPageSize pageSize) noexcept
 {
@@ -189,19 +201,12 @@ bool EpubDocument::writeConvertedBook(sys::FileDescriptor output, std::string_vi
 {
     if (!m_input)
         return fail(error, "EPUB document is not open");
-    if (format != "azw3" && format != "md" && format != "html")
+    const auto target = std::find_if(convertedBookFormats.begin(), convertedBookFormats.end(),
+                                     [format](const auto& entry) { return entry.format == format; });
+    if (target == convertedBookFormats.end())
         return fail(error, "unsupported book conversion format");
-    int (*convert)(int, int) = paperbox_epub_convert;
-    const char* target = "AZW3";
-    if (format == "md") {
-        convert = paperbox_epub_markdown;
-        target = "Markdown";
-    } else if (format == "html") {
-        convert = paperbox_epub_html;
-        target = "HTML";
-    }
-    if (convert(::fileno(m_input), output.get()) != 0)
-        return fail(error, std::string("could not convert EPUB to ") + target);
+    if (target->convert(::fileno(m_input), output.get()) != 0)
+        return fail(error, std::string("could not convert EPUB to ") + target->name);
     return true;
 }
 
