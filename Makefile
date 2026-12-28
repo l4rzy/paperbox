@@ -2,12 +2,16 @@
 BUILD_DIR ?= build
 CMAKE ?= cmake
 CTEST ?= ctest
+CLANG_FORMAT ?= clang-format
 CMAKE_ARGS ?= -G Ninja
 CTEST_ARGS ?=
+FORMAT_DIRS := include src test example
+FORMAT_FILES := $(shell find $(FORMAT_DIRS) -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' \
+	-o -name '*.cxx' -o -name '*.h' -o -name '*.hh' -o -name '*.hpp' -o -name '*.hxx' \))
 PRESETS := host host-debug full release asan coverage
 
 .DEFAULT_GOAL := all
-.PHONY: all configure example docs test clean $(PRESETS)
+.PHONY: all configure example docs test format clean $(PRESETS)
 
 all: configure
 	+$(CMAKE) --build "$(BUILD_DIR)"
@@ -27,6 +31,9 @@ docs:
 
 test: all
 	$(CTEST) --test-dir "$(BUILD_DIR)" --output-on-failure $(CTEST_ARGS)
+
+format:
+	$(CLANG_FORMAT) -i --style=file $(FORMAT_FILES)
 
 $(PRESETS):
 	$(CMAKE) --preset "$@" $(CMAKE_ARGS)
