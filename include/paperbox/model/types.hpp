@@ -416,7 +416,7 @@ struct PageGeometry {
 };
 
 /// Supported EPUB layout paper sizes.
-enum class EpubPageSize : std::uint8_t { B5, A5, SixByNine, Letter };
+enum class EpubPageSize : std::uint8_t { B5, A5, SixByNine, Letter, A3 };
 
 /// Supported EPUB layout font families.
 enum class EpubFontFamily : std::uint8_t { Default, Serif, SansSerif, Monospace };

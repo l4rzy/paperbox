@@ -204,7 +204,7 @@ bool isValidDocumentSettings(const DocumentSettings& settings, std::string_view*
         return failWith("EPUB font size is invalid", reason);
     if (static_cast<std::uint8_t>(settings.epub.lineSpacing) > static_cast<std::uint8_t>(EpubLineSpacing::Sparse))
         return failWith("EPUB line spacing is invalid", reason);
-    if (static_cast<std::uint8_t>(settings.epub.pageSize) > static_cast<std::uint8_t>(EpubPageSize::Letter))
+    if (static_cast<std::uint8_t>(settings.epub.pageSize) > static_cast<std::uint8_t>(EpubPageSize::A3))
         return failWith("EPUB page size is invalid", reason);
     if (static_cast<std::uint8_t>(settings.epub.fontFamily) > static_cast<std::uint8_t>(EpubFontFamily::Monospace))
         return failWith("EPUB font family is invalid", reason);

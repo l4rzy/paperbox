@@ -275,7 +275,8 @@ class TestNativeWorkerTypes : public QObject {
         using namespace paperbox;
         for (const auto pageSize :
              {::paperbox::model::EpubPageSize::B5, ::paperbox::model::EpubPageSize::A5,
-              ::paperbox::model::EpubPageSize::SixByNine, ::paperbox::model::EpubPageSize::Letter}) {
+              ::paperbox::model::EpubPageSize::SixByNine, ::paperbox::model::EpubPageSize::Letter,
+              ::paperbox::model::EpubPageSize::A3}) {
             ::paperbox::model::DocumentSettings settings;
             settings.graphicsAntialiasing = 4;
             settings.textAntialiasing = 6;

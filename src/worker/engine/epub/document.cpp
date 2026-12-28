@@ -59,6 +59,8 @@ constexpr PageDimensions pageDimensions(EpubPageSize pageSize) noexcept
         return {152.0f * constant::MillimetersToPoints, 229.0f * constant::MillimetersToPoints};
     case EpubPageSize::Letter:
         return {216.0f * constant::MillimetersToPoints, 279.0f * constant::MillimetersToPoints};
+    case EpubPageSize::A3:
+        return {297.0f * constant::MillimetersToPoints, 420.0f * constant::MillimetersToPoints};
     case EpubPageSize::B5:
     default:
         return {176.0f * constant::MillimetersToPoints, 250.0f * constant::MillimetersToPoints};
@@ -456,7 +458,7 @@ void EpubDocument::setSettings(const DocumentSettings& settings) noexcept
     m_settings.epub.fontSize = std::clamp(m_settings.epub.fontSize, std::int32_t(10), std::int32_t(20));
     if (static_cast<std::uint8_t>(m_settings.epub.lineSpacing) > static_cast<std::uint8_t>(EpubLineSpacing::Sparse))
         m_settings.epub.lineSpacing = EpubLineSpacing::Normal;
-    if (static_cast<std::uint8_t>(m_settings.epub.pageSize) > static_cast<std::uint8_t>(EpubPageSize::Letter))
+    if (static_cast<std::uint8_t>(m_settings.epub.pageSize) > static_cast<std::uint8_t>(EpubPageSize::A3))
         m_settings.epub.pageSize = EpubPageSize::B5;
     if (static_cast<std::uint8_t>(m_settings.epub.fontFamily) > static_cast<std::uint8_t>(EpubFontFamily::Monospace))
         m_settings.epub.fontFamily = EpubFontFamily::Default;

@@ -33,7 +33,7 @@ namespace paperbox::worker::engine {
  * 1. Base64 custom CSS decoding with UTF-8 verification.
  * 2. Automatic margin calculation and image reflow safeguards (height: auto, max-width: 100%).
  * 3. User CSS and font-family injection via `fz_style_document`.
- * 4. Paginated document layout via `fz_layout_document` at target page dimensions (A5, B5, Letter, 6x9).
+ * 4. Paginated document layout via `fz_layout_document` at target page dimensions (A3, A5, B5, Letter, 6x9).
  */
 class EpubDocument : public DocumentBase {
   public:

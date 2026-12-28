@@ -398,6 +398,7 @@ pub enum EpubPageSize {
     A5 = 1,
     SixByNine = 2,
     Letter = 3,
+    A3 = 4,
 }
 
 impl EpubPageSize {

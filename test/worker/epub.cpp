@@ -2218,7 +2218,8 @@ class TestEpub : public QObject {
         const std::array cases{PageSizeCase{::paperbox::model::EpubPageSize::B5, 176, 250},
                                PageSizeCase{::paperbox::model::EpubPageSize::A5, 148, 210},
                                PageSizeCase{::paperbox::model::EpubPageSize::SixByNine, 152, 229},
-                               PageSizeCase{::paperbox::model::EpubPageSize::Letter, 216, 279}};
+                               PageSizeCase{::paperbox::model::EpubPageSize::Letter, 216, 279},
+                               PageSizeCase{::paperbox::model::EpubPageSize::A3, 297, 420}};
 
         QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
         QVERIFY(file.open(QIODevice::ReadOnly));

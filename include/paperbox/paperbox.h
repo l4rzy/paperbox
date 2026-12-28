@@ -239,6 +239,7 @@ typedef enum paperbox_epub_page_size {
     PAPERBOX_EPUB_PAGE_SIZE_A5 = 1,
     PAPERBOX_EPUB_PAGE_SIZE_SIX_BY_NINE = 2,
     PAPERBOX_EPUB_PAGE_SIZE_LETTER = 3,
+    PAPERBOX_EPUB_PAGE_SIZE_A3 = 4,
 } paperbox_epub_page_size;
 
 typedef enum paperbox_epub_font_family {

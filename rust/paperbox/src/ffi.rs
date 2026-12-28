@@ -131,6 +131,7 @@ pub const PAPERBOX_EPUB_PAGE_SIZE_B5: paperbox_epub_page_size = 0;
 pub const PAPERBOX_EPUB_PAGE_SIZE_A5: paperbox_epub_page_size = 1;
 pub const PAPERBOX_EPUB_PAGE_SIZE_SIX_BY_NINE: paperbox_epub_page_size = 2;
 pub const PAPERBOX_EPUB_PAGE_SIZE_LETTER: paperbox_epub_page_size = 3;
+pub const PAPERBOX_EPUB_PAGE_SIZE_A3: paperbox_epub_page_size = 4;
 
 pub type paperbox_epub_font_family = c_int;
 pub const PAPERBOX_EPUB_FONT_FAMILY_DEFAULT: paperbox_epub_font_family = 0;
