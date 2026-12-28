@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "internal/model/validation_helpers.hpp"
 #include "internal/model/limits.hpp"
+#include "internal/model/validation_helpers.hpp"
 
 #include <algorithm>
 #include <array>
@@ -22,8 +22,11 @@ bool failWith(std::string_view value, std::string_view* reason) noexcept
     return false;
 }
 
-bool isValidText(std::string_view value, std::string_view tooLargeMessage, std::string_view invalidUtf8Message,
-                 std::string_view embeddedNulMessage, std::string_view* reason) noexcept
+bool isValidText(std::string_view value,
+                 std::string_view tooLargeMessage,
+                 std::string_view invalidUtf8Message,
+                 std::string_view embeddedNulMessage,
+                 std::string_view* reason) noexcept
 {
     if (value.size() > ::paperbox::limit::MaxTextBytes)
         return failWith(tooLargeMessage, reason);
@@ -34,14 +37,18 @@ bool isValidText(std::string_view value, std::string_view tooLargeMessage, std::
     return true;
 }
 
-bool isValidHandle(std::string_view handle, std::string_view field, std::string_view* reason,
+bool isValidHandle(std::string_view handle,
+                   std::string_view field,
+                   std::string_view* reason,
                    std::string_view encodingMessage) noexcept
 {
     if (handle.empty() || handle.size() > ::paperbox::limit::MaxHandleBytes)
         return failWith(field, reason);
-    return isValidText(handle, "handle exceeds limit",
+    return isValidText(handle,
+                       "handle exceeds limit",
                        encodingMessage.empty() ? "handle contains invalid UTF-8" : encodingMessage,
-                       encodingMessage.empty() ? "handle contains embedded NUL" : encodingMessage, reason);
+                       encodingMessage.empty() ? "handle contains embedded NUL" : encodingMessage,
+                       reason);
 }
 
 } // namespace detail
@@ -52,19 +59,21 @@ using detail::isValidText;
 
 namespace {
 
-bool isValidPngImage(std::span<const std::uint8_t> png, std::size_t maxBytes, std::uint32_t maxDimension,
+bool isValidPngImage(std::span<const std::uint8_t> png,
+                     std::size_t maxBytes,
+                     std::uint32_t maxDimension,
                      std::string_view* reason)
 {
     if (png.empty())
         return true;
     if (png.size() > maxBytes)
         return failWith("PNG image exceeds byte limit", reason);
-    constexpr std::array<std::uint8_t, 16> header{137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+    constexpr std::array<std::uint8_t, 16> header { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R' };
     if (png.size() < 33 || !std::equal(header.begin(), header.end(), png.begin()))
         return failWith("image is not a PNG with an IHDR header", reason);
     const auto readUint32 = [&](std::size_t offset) {
-        return (std::uint32_t(png[offset]) << 24) | (std::uint32_t(png[offset + 1]) << 16) |
-               (std::uint32_t(png[offset + 2]) << 8) | std::uint32_t(png[offset + 3]);
+        return (std::uint32_t(png[offset]) << 24) | (std::uint32_t(png[offset + 1]) << 16)
+            | (std::uint32_t(png[offset + 2]) << 8) | std::uint32_t(png[offset + 3]);
     };
     const auto width = readUint32(16);
     const auto height = readUint32(20);
@@ -175,8 +184,8 @@ bool isValidNormalizedRect(const NormalizedRect& rect) noexcept
 {
     // Require normalized coordinates at the model boundary so renderers can
     // use them without repeating finite, range, and ordering checks.
-    return rect.left >= 0.0 && rect.top >= 0.0 && rect.right <= 1.0 && rect.bottom <= 1.0 && rect.left <= rect.right &&
-           rect.top <= rect.bottom;
+    return rect.left >= 0.0 && rect.top >= 0.0 && rect.right <= 1.0 && rect.bottom <= 1.0 && rect.left <= rect.right
+        && rect.top <= rect.bottom;
 }
 
 // =============================================================================
@@ -185,22 +194,21 @@ bool isValidNormalizedRect(const NormalizedRect& rect) noexcept
 
 bool isValidDocumentSettings(const DocumentSettings& settings, std::string_view* reason) noexcept
 {
-    if (settings.graphicsAntialiasing < 0 ||
-        settings.graphicsAntialiasing > ::paperbox::limit::MaxDocumentAntialiasing || settings.textAntialiasing < 0 ||
-        settings.textAntialiasing > ::paperbox::limit::MaxDocumentAntialiasing)
+    if (settings.graphicsAntialiasing < 0 || settings.graphicsAntialiasing > ::paperbox::limit::MaxDocumentAntialiasing
+        || settings.textAntialiasing < 0 || settings.textAntialiasing > ::paperbox::limit::MaxDocumentAntialiasing)
         return failWith("antialiasing level is invalid", reason);
     if (static_cast<std::uint8_t>(settings.documentTheme) > static_cast<std::uint8_t>(DocumentTheme::Dark))
         return failWith("document theme is invalid", reason);
     if (settings.imageQuality < 0 || settings.imageQuality > ::paperbox::limit::MaxDocumentImageQuality)
         return failWith("image quality is invalid", reason);
-    if (settings.memoryCacheBytes < ::paperbox::limit::MinDocumentMemoryCacheBytes ||
-        settings.memoryCacheBytes > ::paperbox::limit::MaxDocumentMemoryCacheBytes)
+    if (settings.memoryCacheBytes < ::paperbox::limit::MinDocumentMemoryCacheBytes
+        || settings.memoryCacheBytes > ::paperbox::limit::MaxDocumentMemoryCacheBytes)
         return failWith("memory cache size is invalid", reason);
-    if (settings.idleTrimAggressiveness < IdleTrimLevel::Off ||
-        settings.idleTrimAggressiveness > IdleTrimLevel::Aggressive)
+    if (settings.idleTrimAggressiveness < IdleTrimLevel::Off
+        || settings.idleTrimAggressiveness > IdleTrimLevel::Aggressive)
         return failWith("idle trim level is invalid", reason);
-    if (settings.epub.fontSize < ::paperbox::limit::MinEpubFontSize ||
-        settings.epub.fontSize > ::paperbox::limit::MaxEpubFontSize)
+    if (settings.epub.fontSize < ::paperbox::limit::MinEpubFontSize
+        || settings.epub.fontSize > ::paperbox::limit::MaxEpubFontSize)
         return failWith("EPUB font size is invalid", reason);
     if (static_cast<std::uint8_t>(settings.epub.lineSpacing) > static_cast<std::uint8_t>(EpubLineSpacing::Sparse))
         return failWith("EPUB line spacing is invalid", reason);
@@ -208,8 +216,8 @@ bool isValidDocumentSettings(const DocumentSettings& settings, std::string_view*
         return failWith("EPUB page size is invalid", reason);
     if (static_cast<std::uint8_t>(settings.epub.fontFamily) > static_cast<std::uint8_t>(EpubFontFamily::Monospace))
         return failWith("EPUB font family is invalid", reason);
-    return isValidEpubCustomCssBase64(settings.epub.customCssBase64) ||
-           failWith("EPUB custom CSS encoding is invalid", reason);
+    return isValidEpubCustomCssBase64(settings.epub.customCssBase64)
+        || failWith("EPUB custom CSS encoding is invalid", reason);
 }
 
 // =============================================================================
@@ -228,8 +236,8 @@ bool isValidRenderTile(int imageWidth, int imageHeight, int tileX, int tileY, in
 {
     // Check the origin before subtracting so the extent comparisons remain
     // meaningful and cannot accept a tile that crosses an image edge.
-    return tileX >= 0 && tileY >= 0 && tileWidth > 0 && tileHeight > 0 && tileX <= imageWidth && tileY <= imageHeight &&
-           tileWidth <= imageWidth - tileX && tileHeight <= imageHeight - tileY;
+    return tileX >= 0 && tileY >= 0 && tileWidth > 0 && tileHeight > 0 && tileX <= imageWidth && tileY <= imageHeight
+        && tileWidth <= imageWidth - tileX && tileHeight <= imageHeight - tileY;
 }
 
 bool isValidDpi(double dpiX, double dpiY) noexcept
@@ -248,8 +256,8 @@ bool isValidOcrDpi(float dpi) noexcept
 
 bool isValidRenderLinks(const RenderLinks& metadata) noexcept
 {
-    return metadata.generation && metadata.error.size() <= ::paperbox::limit::MaxLinkStringBytes &&
-           isValidLinks(metadata.links);
+    return metadata.generation && metadata.error.size() <= ::paperbox::limit::MaxLinkStringBytes
+        && isValidLinks(metadata.links);
 }
 
 bool isValidLinks(std::span<const Link> links) noexcept
@@ -258,10 +266,10 @@ bool isValidLinks(std::span<const Link> links) noexcept
         return false;
     std::size_t bytes = 0;
     for (const auto& link : links) {
-        if (!std::isfinite(link.left) || !std::isfinite(link.top) || !std::isfinite(link.right) ||
-            !std::isfinite(link.bottom) || link.right < link.left || link.bottom < link.top ||
-            link.target.uri.size() > ::paperbox::limit::MaxLinkStringBytes ||
-            link.target.uri.find('\0') != std::string::npos)
+        if (!std::isfinite(link.left) || !std::isfinite(link.top) || !std::isfinite(link.right)
+            || !std::isfinite(link.bottom) || link.right < link.left || link.bottom < link.top
+            || link.target.uri.size() > ::paperbox::limit::MaxLinkStringBytes
+            || link.target.uri.find('\0') != std::string::npos)
             return false;
         const auto charge = sizeof(Link) + link.target.uri.size();
         if (charge > ::paperbox::limit::MaxAggregateMetadataBytes - bytes)
@@ -281,8 +289,8 @@ bool isValidAnnotationExtensionValue(const Value& value, std::size_t depth, std:
 {
     // Extensions are recursive user data. Bound both nesting and aggregate
     // values before descending so malformed input cannot cause unbounded work.
-    if (depth > ::paperbox::limit::MaxAnnotationExtensionDepth ||
-        ++entries > ::paperbox::limit::MaxAnnotationExtensionEntries)
+    if (depth > ::paperbox::limit::MaxAnnotationExtensionDepth
+        || ++entries > ::paperbox::limit::MaxAnnotationExtensionEntries)
         return false;
     if (const auto* number = std::get_if<double>(&value.data)) {
         // JSON-like numeric values must not carry NaN or infinity into callers.
@@ -329,14 +337,16 @@ bool isValidAnnotation(const Annotation& annotation, std::string_view* reason)
     if (annotation.extras.stampImage) {
         if (annotation.subtype != AnnotationType::Stamp)
             return fail("bitmap payload is only valid for stamp annotations");
-        if (!isValidPngImage(*annotation.extras.stampImage, ::paperbox::limit::MaxStampImageBytes,
-                             ::paperbox::limit::MaxStampImageDimension, reason))
+        if (!isValidPngImage(*annotation.extras.stampImage,
+                             ::paperbox::limit::MaxStampImageBytes,
+                             ::paperbox::limit::MaxStampImageDimension,
+                             reason))
             return false;
     }
     if (!isValidUtf8(annotation.contents) || !isValidUtf8(annotation.author) || !isValidUtf8(annotation.uuid))
         return fail("annotation contains invalid UTF-8 string");
-    if (!hasNoEmbeddedNul(annotation.contents) || !hasNoEmbeddedNul(annotation.author) ||
-        !hasNoEmbeddedNul(annotation.uuid) || !hasNoEmbeddedNul(annotation.handle))
+    if (!hasNoEmbeddedNul(annotation.contents) || !hasNoEmbeddedNul(annotation.author)
+        || !hasNoEmbeddedNul(annotation.uuid) || !hasNoEmbeddedNul(annotation.handle))
         return fail("annotation string contains embedded NUL");
     if (annotation.extras.points.size() > ::paperbox::limit::MaxAnnotationPoints)
         return fail("annotation points count exceeds limit");
@@ -385,9 +395,9 @@ bool isValidFormField(const FormField& field, std::string_view* reason)
     if (!isValidNormalizedRect(field.rectangle))
         return fail("form field rectangle is invalid");
 
-    const std::string_view stringsToCheck[] = {field.partialName, field.uiName, field.fullyQualifiedName,
-                                               field.groupName,   field.text,   field.onState,
-                                               field.formatHint};
+    const std::string_view stringsToCheck[] = { field.partialName, field.uiName, field.fullyQualifiedName,
+                                                field.groupName,   field.text,   field.onState,
+                                                field.formatHint };
     for (const auto& s : stringsToCheck) {
         // All user-visible field strings share the same encoding and C-string
         // safety requirements before they reach Qt or the worker.
@@ -397,9 +407,9 @@ bool isValidFormField(const FormField& field, std::string_view* reason)
             return fail("form field contains string with embedded NUL byte");
     }
 
-    if (field.partialName.size() > ::paperbox::limit::MaxFormNameBytes ||
-        field.fullyQualifiedName.size() > ::paperbox::limit::MaxFormNameBytes ||
-        field.groupName.size() > ::paperbox::limit::MaxFormNameBytes)
+    if (field.partialName.size() > ::paperbox::limit::MaxFormNameBytes
+        || field.fullyQualifiedName.size() > ::paperbox::limit::MaxFormNameBytes
+        || field.groupName.size() > ::paperbox::limit::MaxFormNameBytes)
         return fail("form field name exceeds limit");
 
     if (field.uiName.size() > ::paperbox::limit::MaxFormFieldStringBytes)
@@ -418,8 +428,8 @@ bool isValidFormField(const FormField& field, std::string_view* reason)
         return fail("form field export values count does not match choices count");
 
     for (const auto& choice : field.choices) {
-        if (!isValidUtf8(choice) || !hasNoEmbeddedNul(choice) ||
-            choice.size() > ::paperbox::limit::MaxFormFieldStringBytes)
+        if (!isValidUtf8(choice) || !hasNoEmbeddedNul(choice)
+            || choice.size() > ::paperbox::limit::MaxFormFieldStringBytes)
             return fail("form field choice string is invalid");
     }
     for (const auto& exp : field.exportValues) {
@@ -460,8 +470,8 @@ bool isValidFormValue(const FormValue& value, std::string_view* reason)
         [&](const auto& v) -> bool {
             using T = std::decay_t<decltype(v)>;
             if constexpr (std::is_same_v<T, FormTextValue>) {
-                if (!isValidUtf8(v.text) || !hasNoEmbeddedNul(v.text) ||
-                    v.text.size() > ::paperbox::limit::MaxFormFieldStringBytes)
+                if (!isValidUtf8(v.text) || !hasNoEmbeddedNul(v.text)
+                    || v.text.size() > ::paperbox::limit::MaxFormFieldStringBytes)
                     return fail("invalid form text value");
             } else if constexpr (std::is_same_v<T, FormChoiceSelection>) {
                 if (v.selectedIndices.size() > ::paperbox::limit::MaxFormSelectedIndices)
@@ -470,8 +480,8 @@ bool isValidFormValue(const FormValue& value, std::string_view* reason)
                     if (idx < 0)
                         return fail("negative choice index");
             } else if constexpr (std::is_same_v<T, FormChoiceCustomText>) {
-                if (!isValidUtf8(v.text) || !hasNoEmbeddedNul(v.text) ||
-                    v.text.size() > ::paperbox::limit::MaxFormFieldStringBytes)
+                if (!isValidUtf8(v.text) || !hasNoEmbeddedNul(v.text)
+                    || v.text.size() > ::paperbox::limit::MaxFormFieldStringBytes)
                     return fail("invalid form choice custom text");
             }
             return true;
@@ -483,22 +493,22 @@ bool isValidFormUpdateRequest(const FormUpdateRequest& request, std::string_view
 {
     // Validate the target handle before inspecting the replacement value so an
     // update cannot address an invalid or unbounded form field identifier.
-    return isValidHandle(request.handle, "invalid form update handle length", reason,
-                         "invalid form update handle encoding") &&
-           isValidFormValue(request.value, reason);
+    return isValidHandle(
+               request.handle, "invalid form update handle length", reason, "invalid form update handle encoding")
+        && isValidFormValue(request.value, reason);
 }
 
 bool isValidFormResetRequest(const FormResetRequest& request, std::string_view* reason)
 {
     // Reset requests carry no value, so only their target handle needs checking.
-    return isValidHandle(request.handle, "invalid form reset handle length", reason,
-                         "invalid form reset handle encoding");
+    return isValidHandle(
+        request.handle, "invalid form reset handle length", reason, "invalid form reset handle encoding");
 }
 
 bool isValidFormButtonClickRequest(const FormButtonClickRequest& request, std::string_view* reason)
 {
-    return isValidHandle(request.handle, "invalid form button handle length", reason,
-                         "invalid form button handle encoding");
+    return isValidHandle(
+        request.handle, "invalid form button handle length", reason, "invalid form button handle encoding");
 }
 
 // =============================================================================
@@ -513,11 +523,11 @@ bool isValidLayersResponse(const LayersResponse& response) noexcept
     std::int32_t previousDepth = -1;
     for (std::size_t i = 0; i < response.entries.size(); ++i) {
         const auto& entry = response.entries[i];
-        if (entry.id != static_cast<std::int32_t>(i) || entry.depth < 0 ||
-            entry.depth > ::paperbox::limit::MaxLayerDepth || entry.depth > previousDepth + 1 ||
-            entry.name.size() > ::paperbox::limit::MaxLayerNameBytes || !hasNoEmbeddedNul(entry.name) ||
-            (entry.type != LayerType::Label && entry.type != LayerType::CheckBox &&
-             entry.type != LayerType::RadioButton))
+        if (entry.id != static_cast<std::int32_t>(i) || entry.depth < 0
+            || entry.depth > ::paperbox::limit::MaxLayerDepth || entry.depth > previousDepth + 1
+            || entry.name.size() > ::paperbox::limit::MaxLayerNameBytes || !hasNoEmbeddedNul(entry.name)
+            || (entry.type != LayerType::Label && entry.type != LayerType::CheckBox
+                && entry.type != LayerType::RadioButton))
             return false;
         textBytes += entry.name.size();
         if (textBytes > ::paperbox::limit::MaxLayerTextBytes)
@@ -533,8 +543,8 @@ bool isValidLayersResponse(const LayersResponse& response) noexcept
 
 bool isValidSignatureEmblemImage(std::span<const std::uint8_t> png, std::string_view* reason)
 {
-    return isValidPngImage(png, ::paperbox::limit::MaxSignatureEmblemBytes,
-                           ::paperbox::limit::MaxSignatureEmblemDimension, reason);
+    return isValidPngImage(
+        png, ::paperbox::limit::MaxSignatureEmblemBytes, ::paperbox::limit::MaxSignatureEmblemDimension, reason);
 }
 
 bool isValidSignOptions(const SignOptions& options, std::string_view* reason)
@@ -545,26 +555,40 @@ bool isValidSignOptions(const SignOptions& options, std::string_view* reason)
         return failWith("signing rectangle is invalid", reason);
     if (!isValidSignatureEmblemImage(options.appearance.emblemImage, reason))
         return false;
-    if (!options.appearance.emblemImage.empty() &&
-        (options.appearance.elements & static_cast<std::uint8_t>(SignatureElement::Logo)) != 0)
+    if (!options.appearance.emblemImage.empty()
+        && (options.appearance.elements & static_cast<std::uint8_t>(SignatureElement::Logo)) != 0)
         return failWith("signature appearance contains both native and custom emblems", reason);
     if ((options.appearance.elements & ~SignatureElementDefault) != 0)
         return failWith("signing appearance contains unknown elements", reason);
-    if (!isValidText(options.certificateNickname, "certificate nickname exceeds limit",
-                     "certificate nickname contains invalid UTF-8", "certificate nickname contains embedded NUL",
+    if (!isValidText(options.certificateNickname,
+                     "certificate nickname exceeds limit",
+                     "certificate nickname contains invalid UTF-8",
+                     "certificate nickname contains embedded NUL",
                      reason))
         return false;
-    if (!isValidText(options.certificateSubjectCommonName, "certificate subject exceeds limit",
-                     "certificate subject contains invalid UTF-8", "certificate subject contains embedded NUL", reason))
+    if (!isValidText(options.certificateSubjectCommonName,
+                     "certificate subject exceeds limit",
+                     "certificate subject contains invalid UTF-8",
+                     "certificate subject contains embedded NUL",
+                     reason))
         return false;
-    if (!isValidText(options.appearance.reason, "signature reason exceeds limit",
-                     "signature reason contains invalid UTF-8", "signature reason contains embedded NUL", reason))
+    if (!isValidText(options.appearance.reason,
+                     "signature reason exceeds limit",
+                     "signature reason contains invalid UTF-8",
+                     "signature reason contains embedded NUL",
+                     reason))
         return false;
-    if (!isValidText(options.appearance.location, "signature location exceeds limit",
-                     "signature location contains invalid UTF-8", "signature location contains embedded NUL", reason))
+    if (!isValidText(options.appearance.location,
+                     "signature location exceeds limit",
+                     "signature location contains invalid UTF-8",
+                     "signature location contains embedded NUL",
+                     reason))
         return false;
-    return isValidText(options.appearance.signingDisplayDate, "signature date exceeds limit",
-                       "signature date contains invalid UTF-8", "signature date contains embedded NUL", reason);
+    return isValidText(options.appearance.signingDisplayDate,
+                       "signature date exceeds limit",
+                       "signature date contains invalid UTF-8",
+                       "signature date contains embedded NUL",
+                       reason);
 }
 
 } // namespace paperbox::model

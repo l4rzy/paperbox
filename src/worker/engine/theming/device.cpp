@@ -40,16 +40,21 @@ void mapColor(float* rgb, const std::array<int, 3>& background)
         ::paperbox::model::theme_color::splitRgb(::paperbox::model::theme_color::DarkForeground);
     for (int i = 0; i < 3; ++i)
         rgb[i] = std::isfinite(rgb[i]) ? std::clamp(rgb[i], 0.0f, 1.0f) : 0.0f;
-    const float low = std::min({rgb[0], rgb[1], rgb[2]});
-    const float high = std::max({rgb[0], rgb[1], rgb[2]});
+    const float low = std::min({ rgb[0], rgb[1], rgb[2] });
+    const float high = std::max({ rgb[0], rgb[1], rgb[2] });
     // Match Dark's fixed saturation blend without changing neutral colors or edge coverage.
     for (std::size_t i = 0; i < 3; ++i)
-        rgb[i] = (static_cast<float>(foreground[i]) + static_cast<float>(background[i] - foreground[i]) *
-                                                          (low + (high - rgb[i]) * theme::SaturationBlend)) /
-                 255.0f;
+        rgb[i] =
+            (static_cast<float>(foreground[i])
+             + static_cast<float>(background[i] - foreground[i]) * (low + (high - rgb[i]) * theme::SaturationBlend))
+            / 255.0f;
 }
 
-void mapVectorColor(fz_context* context, fz_device* device, fz_colorspace*& colorspace, const float*& color, float* rgb,
+void mapVectorColor(fz_context* context,
+                    fz_device* device,
+                    fz_colorspace*& colorspace,
+                    const float*& color,
+                    float* rgb,
                     fz_color_params params)
 {
     auto* state = reinterpret_cast<ThemeDevice*>(device);
@@ -110,8 +115,8 @@ bool isMostlyDarkImage(fz_context* context, const ThemeDevice* state, fz_image* 
             for (int x = 0; x < theme::ThumbnailSize; ++x, pixel += 4) {
                 const unsigned alpha = pixel[3];
                 visibleWeight += alpha;
-                if (theme::RedWeight * pixel[0] + theme::GreenWeight * pixel[1] + theme::BlueWeight * pixel[2] <
-                    theme::ImageDarknessCutoff * alpha)
+                if (theme::RedWeight * pixel[0] + theme::GreenWeight * pixel[1] + theme::BlueWeight * pixel[2]
+                    < theme::ImageDarknessCutoff * alpha)
                     darkWeight += alpha;
             }
         }
@@ -127,8 +132,8 @@ bool isMostlyDarkImage(fz_context* context, const ThemeDevice* state, fz_image* 
 }
 
 // Rasterize only the visible image at viewing resolution, leaving source/cache pixels intact.
-void fillImage(fz_context* context, fz_device* device, fz_image* source, fz_matrix ctm, float alpha,
-               fz_color_params params)
+void fillImage(
+    fz_context* context, fz_device* device, fz_image* source, fz_matrix ctm, float alpha, fz_color_params params)
 {
     auto* state = reinterpret_cast<ThemeDevice*>(device);
     checkCancellation(context, state);
@@ -141,8 +146,8 @@ void fillImage(fz_context* context, fz_device* device, fz_image* source, fz_matr
     if (fz_is_empty_irect(bounds) || alpha == 0)
         return;
     validateBounds(context, bounds);
-    const bool invertImage = state->theme == ::paperbox::model::DocumentTheme::Dark && state->recolorVectors &&
-                             !isMostlyDarkImage(context, state, source, params);
+    const bool invertImage = state->theme == ::paperbox::model::DocumentTheme::Dark && state->recolorVectors
+        && !isMostlyDarkImage(context, state, source, params);
     fz_pixmap* volatile pixmap = nullptr;
     fz_device* volatile raster = nullptr;
     fz_image* volatile image = nullptr;
@@ -168,9 +173,13 @@ void fillImage(fz_context* context, fz_device* device, fz_image* source, fz_matr
                 dimImageRow(pixel, width);
             }
         image = fz_new_image_from_pixmap(context, pixmap, nullptr);
-        const fz_matrix position{float(width), 0, 0, float(height), float(bounds.x0), float(bounds.y0)};
-        fz_fill_image(context, device->passthrough, image, fz_concat(position, fz_invert_matrix(state->transform)),
-                      alpha, params);
+        const fz_matrix position { float(width), 0, 0, float(height), float(bounds.x0), float(bounds.y0) };
+        fz_fill_image(context,
+                      device->passthrough,
+                      image,
+                      fz_concat(position, fz_invert_matrix(state->transform)),
+                      alpha,
+                      params);
     }
     fz_always(context)
     {
@@ -181,8 +190,8 @@ void fillImage(fz_context* context, fz_device* device, fz_image* source, fz_matr
     fz_catch(context) fz_rethrow(context);
 }
 
-void fillShade(fz_context* context, fz_device* device, fz_shade* shade, fz_matrix ctm, float alpha,
-               fz_color_params params)
+void fillShade(
+    fz_context* context, fz_device* device, fz_shade* shade, fz_matrix ctm, float alpha, fz_color_params params)
 {
     auto* state = reinterpret_cast<ThemeDevice*>(device);
     checkCancellation(context, state);
@@ -218,16 +227,20 @@ void fillShade(fz_context* context, fz_device* device, fz_shade* shade, fz_matri
             for (int x = 0; x < width; ++x, pixel += 4) {
                 if (!pixel[3])
                     continue;
-                float rgb[3]{float(pixel[0]) / pixel[3], float(pixel[1]) / pixel[3], float(pixel[2]) / pixel[3]};
+                float rgb[3] { float(pixel[0]) / pixel[3], float(pixel[1]) / pixel[3], float(pixel[2]) / pixel[3] };
                 mapColor(rgb, state->background);
                 for (int i = 0; i < 3; ++i)
                     pixel[i] = static_cast<unsigned char>(std::clamp(rgb[i] * pixel[3] + 0.5f, 0.0f, float(pixel[3])));
             }
         }
         image = fz_new_image_from_pixmap(context, pixmap, nullptr);
-        const fz_matrix position{float(width), 0, 0, float(height), float(bounds.x0), float(bounds.y0)};
-        fz_fill_image(context, device->passthrough, image, fz_concat(position, fz_invert_matrix(state->transform)),
-                      alpha, params);
+        const fz_matrix position { float(width), 0, 0, float(height), float(bounds.x0), float(bounds.y0) };
+        fz_fill_image(context,
+                      device->passthrough,
+                      image,
+                      fz_concat(position, fz_invert_matrix(state->transform)),
+                      alpha,
+                      params);
     }
     fz_always(context)
     {
@@ -240,8 +253,13 @@ void fillShade(fz_context* context, fz_device* device, fz_shade* shade, fz_matri
 
 } // namespace
 
-fz_device* newThemeDevice(fz_context* context, fz_device* target, fz_matrix transform, fz_irect bounds,
-                          const fz_cookie* cookie, ::paperbox::model::DocumentTheme theme, bool recolorVectors)
+fz_device* newThemeDevice(fz_context* context,
+                          fz_device* target,
+                          fz_matrix transform,
+                          fz_irect bounds,
+                          const fz_cookie* cookie,
+                          ::paperbox::model::DocumentTheme theme,
+                          bool recolorVectors)
 {
     if (theme != ::paperbox::model::DocumentTheme::Dusk && theme != ::paperbox::model::DocumentTheme::Dark)
         fz_throw(context, FZ_ERROR_ARGUMENT, "theme device requires Dusk or Dark");
@@ -254,27 +272,52 @@ fz_device* newThemeDevice(fz_context* context, fz_device* target, fz_matrix tran
     state->recolorVectors = recolorVectors;
     state->bounds[0] = bounds;
     auto* device = &state->super;
-    device->fill_path = [](fz_context* ctx, fz_device* dev, const fz_path* path, int evenOdd, fz_matrix ctm,
-                           fz_colorspace* cs, const float* color, float alpha, fz_color_params params) {
+    device->fill_path = [](fz_context* ctx,
+                           fz_device* dev,
+                           const fz_path* path,
+                           int evenOdd,
+                           fz_matrix ctm,
+                           fz_colorspace* cs,
+                           const float* color,
+                           float alpha,
+                           fz_color_params params) {
         float rgb[3];
         mapVectorColor(ctx, dev, cs, color, rgb, params);
         fz_fill_path(ctx, dev->passthrough, path, evenOdd, ctm, cs, color, alpha, params);
     };
-    device->stroke_path = [](fz_context* ctx, fz_device* dev, const fz_path* path, const fz_stroke_state* stroke,
-                             fz_matrix ctm, fz_colorspace* cs, const float* color, float alpha,
+    device->stroke_path = [](fz_context* ctx,
+                             fz_device* dev,
+                             const fz_path* path,
+                             const fz_stroke_state* stroke,
+                             fz_matrix ctm,
+                             fz_colorspace* cs,
+                             const float* color,
+                             float alpha,
                              fz_color_params params) {
         float rgb[3];
         mapVectorColor(ctx, dev, cs, color, rgb, params);
         fz_stroke_path(ctx, dev->passthrough, path, stroke, ctm, cs, color, alpha, params);
     };
-    device->fill_text = [](fz_context* ctx, fz_device* dev, const fz_text* text, fz_matrix ctm, fz_colorspace* cs,
-                           const float* color, float alpha, fz_color_params params) {
+    device->fill_text = [](fz_context* ctx,
+                           fz_device* dev,
+                           const fz_text* text,
+                           fz_matrix ctm,
+                           fz_colorspace* cs,
+                           const float* color,
+                           float alpha,
+                           fz_color_params params) {
         float rgb[3];
         mapVectorColor(ctx, dev, cs, color, rgb, params);
         fz_fill_text(ctx, dev->passthrough, text, ctm, cs, color, alpha, params);
     };
-    device->stroke_text = [](fz_context* ctx, fz_device* dev, const fz_text* text, const fz_stroke_state* stroke,
-                             fz_matrix ctm, fz_colorspace* cs, const float* color, float alpha,
+    device->stroke_text = [](fz_context* ctx,
+                             fz_device* dev,
+                             const fz_text* text,
+                             const fz_stroke_state* stroke,
+                             fz_matrix ctm,
+                             fz_colorspace* cs,
+                             const float* color,
+                             float alpha,
                              fz_color_params params) {
         float rgb[3];
         mapVectorColor(ctx, dev, cs, color, rgb, params);
@@ -291,14 +334,25 @@ fz_device* newThemeDevice(fz_context* context, fz_device* target, fz_matrix tran
     };
     // Stencil images carry coverage, not colors (including bitmap font glyphs).
     // Theme their paint color like a vector mark while preserving the mask.
-    device->fill_image_mask = [](fz_context* ctx, fz_device* dev, fz_image* image, fz_matrix ctm, fz_colorspace* cs,
-                                 const float* color, float alpha, fz_color_params params) {
+    device->fill_image_mask = [](fz_context* ctx,
+                                 fz_device* dev,
+                                 fz_image* image,
+                                 fz_matrix ctm,
+                                 fz_colorspace* cs,
+                                 const float* color,
+                                 float alpha,
+                                 fz_color_params params) {
         float rgb[3];
         mapVectorColor(ctx, dev, cs, color, rgb, params);
         fz_fill_image_mask(ctx, dev->passthrough, image, ctm, cs, color, alpha, params);
     };
-    device->begin_mask = [](fz_context* ctx, fz_device* dev, fz_rect area, int luminosity, fz_colorspace* cs,
-                            const float* background, fz_color_params params) {
+    device->begin_mask = [](fz_context* ctx,
+                            fz_device* dev,
+                            fz_rect area,
+                            int luminosity,
+                            fz_colorspace* cs,
+                            const float* background,
+                            fz_color_params params) {
         ++reinterpret_cast<ThemeDevice*>(dev)->maskDepth;
         fz_begin_mask(ctx, dev->passthrough, area, luminosity, cs, background, params);
     };
@@ -306,8 +360,15 @@ fz_device* newThemeDevice(fz_context* context, fz_device* target, fz_matrix tran
         fz_end_mask_tr(ctx, dev->passthrough, function);
         --reinterpret_cast<ThemeDevice*>(dev)->maskDepth;
     };
-    device->begin_tile = [](fz_context* ctx, fz_device* dev, fz_rect area, fz_rect view, float xstep, float ystep,
-                            fz_matrix ctm, int, int docId) {
+    device->begin_tile = [](fz_context* ctx,
+                            fz_device* dev,
+                            fz_rect area,
+                            fz_rect view,
+                            float xstep,
+                            float ystep,
+                            fz_matrix ctm,
+                            int,
+                            int docId) {
         auto* tile = reinterpret_cast<ThemeDevice*>(dev);
         if (tile->tileDepth == ::paperbox::internal::protocol::limit::MaxDepth)
             fz_throw(ctx, FZ_ERROR_LIMIT, "Theme pattern nesting exceeds limit");

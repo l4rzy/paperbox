@@ -45,13 +45,16 @@ struct Directory {
     }
 };
 
-TextBox item(std::string text = "Café 世界 😀") { return {std::move(text), .1, .2, .8, .9}; }
+TextBox item(std::string text = "Café 世界 😀")
+{
+    return { std::move(text), .1, .2, .8, .9 };
+}
 
 bool matches(const std::optional<std::vector<TextBox>>& loaded, const std::vector<TextBox>& expected)
 {
     const auto equal = [](const TextBox& a, const TextBox& b) {
-        return a.text == b.text && a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom &&
-               a.endOfLine == b.endOfLine;
+        return a.text == b.text && a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom
+            && a.endOfLine == b.endOfLine;
     };
     return loaded && std::ranges::equal(*loaded, expected, equal);
 }
@@ -65,24 +68,24 @@ bool keyNormalization()
         int expectedDpi;
     };
 
-    const Case cases[]{
-        {"ABCDEF", "ENG.traineddata", 300, "abcdef", "eng", 300},
-        {"../Doc\\Hash..", "eng_150dpi.traineddata", 0, "doc_hash", "eng", 150},
-        {"a", "ENG_150dpi.TRAINEDDATA", 225, "a", "eng", 225},
-        {"a", "script/Latin", 0, "a", "script_latin", 0},
-        {"a", "eng+fra", 300, "a", "eng_fra", 300},
-        {"a", "中文", 0, "a", "中文", 0},
-        {"a", "eng__300dpi", 0, "a", "eng", 300},
-        {"a", "eng_.traineddata", 0, "a", "eng", 0},
-        {"a", "eng.traineddata.traineddata", 0, "a", "eng", 0},
-        {"a", "eng_150dpi_300dpi", 0, "a", "eng", 300},
-        {"a", "eng.traineddata_150dpi", 225, "a", "eng", 225},
-        {"a", "eng_150dpi_0dpi", 0, "a", "eng", 0},
+    const Case cases[] {
+        { "ABCDEF", "ENG.traineddata", 300, "abcdef", "eng", 300 },
+        { "../Doc\\Hash..", "eng_150dpi.traineddata", 0, "doc_hash", "eng", 150 },
+        { "a", "ENG_150dpi.TRAINEDDATA", 225, "a", "eng", 225 },
+        { "a", "script/Latin", 0, "a", "script_latin", 0 },
+        { "a", "eng+fra", 300, "a", "eng_fra", 300 },
+        { "a", "中文", 0, "a", "中文", 0 },
+        { "a", "eng__300dpi", 0, "a", "eng", 300 },
+        { "a", "eng_.traineddata", 0, "a", "eng", 0 },
+        { "a", "eng.traineddata.traineddata", 0, "a", "eng", 0 },
+        { "a", "eng_150dpi_300dpi", 0, "a", "eng", 300 },
+        { "a", "eng.traineddata_150dpi", 225, "a", "eng", 225 },
+        { "a", "eng_150dpi_0dpi", 0, "a", "eng", 0 },
     };
     for (const auto& row : cases) {
         auto key = ocr::Cache::normalizeKey(row.hash, row.lang, row.dpi);
-        CHECK(key && key->documentHash == row.expectedHash && key->language == row.expectedLang &&
-              key->dpi == row.expectedDpi);
+        CHECK(key && key->documentHash == row.expectedHash && key->language == row.expectedLang
+              && key->dpi == row.expectedDpi);
         CHECK(ocr::Cache::normalizeKey(key->documentHash, key->language, key->dpi) == key);
     }
     CHECK(!ocr::Cache::normalizeKey("", "eng"));
@@ -92,15 +95,17 @@ bool keyNormalization()
     CHECK(!ocr::Cache::normalizeKey(std::string(1, char(0xff)), "eng"));
     Directory directory;
     CHECK(!directory.path.empty());
-    for (const auto& key : {ocr::CacheKey{"../escape", "eng", 0}, ocr::CacheKey{"a", "../../escape", 0},
-                            ocr::CacheKey{"a", "eng", -1}, ocr::CacheKey{"a", "eng_300dpi", 0}})
+    for (const auto& key : { ocr::CacheKey { "../escape", "eng", 0 },
+                             ocr::CacheKey { "a", "../../escape", 0 },
+                             ocr::CacheKey { "a", "eng", -1 },
+                             ocr::CacheKey { "a", "eng_300dpi", 0 } })
         CHECK(ocr::Cache::getCacheFilePath(directory.path, key, 0).empty());
-    const ocr::CacheKey key{"abcdef", "eng", 300};
+    const ocr::CacheKey key { "abcdef", "eng", 300 };
     CHECK(ocr::Cache::getCacheFilePath(directory.path, key, 7) == directory.path / "ocr/abcdef/p7_eng_300dpiv2.bin");
-    CHECK(ocr::Cache::getCacheFilePath({}, key, 0).empty());
+    CHECK(ocr::Cache::getCacheFilePath({ }, key, 0).empty());
     CHECK(ocr::Cache::getCacheFilePath(directory.path, key, -1).empty());
-    CHECK(!ocr::Cache::load({}, key, 0));
-    CHECK(!ocr::Cache::save({}, key, 0, {}));
+    CHECK(!ocr::Cache::load({ }, key, 0));
+    CHECK(!ocr::Cache::save({ }, key, 0, { }));
     return true;
 }
 
@@ -108,26 +113,26 @@ bool roundTripAndFallback()
 {
     Directory directory;
     CHECK(!directory.path.empty());
-    const ocr::CacheKey low{"hash", "eng", 150}, balanced{"hash", "eng", 225}, high{"hash", "eng", 300};
+    const ocr::CacheKey low { "hash", "eng", 150 }, balanced { "hash", "eng", 225 }, high { "hash", "eng", 300 };
     const auto path = ocr::Cache::getCacheFilePath(directory.path, low, 0);
     CHECK(!ocr::Cache::load(directory.path, low, 0));
-    CHECK(ocr::Cache::save(directory.path, low, 0, {}));
+    CHECK(ocr::Cache::save(directory.path, low, 0, { }));
     CHECK(fs::file_size(path) == 8);
-    CHECK(matches(ocr::Cache::load(directory.path, low, 0), {}));
-    CHECK(!ocr::Cache::load(directory.path, ocr::CacheKey{"hash", "eng", 100}, 0));
-    const std::vector<TextBox> expected{item(), item(std::string("A\0B", 3))};
+    CHECK(matches(ocr::Cache::load(directory.path, low, 0), { }));
+    CHECK(!ocr::Cache::load(directory.path, ocr::CacheKey { "hash", "eng", 100 }, 0));
+    const std::vector<TextBox> expected { item(), item(std::string("A\0B", 3)) };
     CHECK(ocr::Cache::save(directory.path, high, 0, expected));
-    CHECK(matches(ocr::Cache::load(directory.path, low, 0), {})); // exact empty hit wins
+    CHECK(matches(ocr::Cache::load(directory.path, low, 0), { })); // exact empty hit wins
     fs::remove(path);
-    CHECK(ocr::Cache::save(directory.path, balanced, 0, std::vector<TextBox>{item("balanced")}));
+    CHECK(ocr::Cache::save(directory.path, balanced, 0, std::vector<TextBox> { item("balanced") }));
     CHECK(matches(ocr::Cache::load(directory.path, low, 0), expected)); // 300 before 225
     fs::remove(ocr::Cache::getCacheFilePath(directory.path, high, 0));
     const auto fallback = ocr::Cache::load(directory.path, low, 0);
     CHECK(fallback && fallback->size() == 1 && fallback->front().text == "balanced");
     CHECK(!ocr::Cache::load(directory.path, high, 0));
-    CHECK(!ocr::Cache::load(directory.path, ocr::CacheKey{"hash", "fra", 150}, 0));
+    CHECK(!ocr::Cache::load(directory.path, ocr::CacheKey { "hash", "fra", 150 }, 0));
     CHECK(!ocr::Cache::load(directory.path, low, 1));
-    CHECK(!ocr::Cache::load(directory.path, ocr::CacheKey{"hash", "eng", 0}, 0));
+    CHECK(!ocr::Cache::load(directory.path, ocr::CacheKey { "hash", "eng", 0 }, 0));
     CHECK(ocr::Cache::save(directory.path, low, 2, expected));
     auto legacy = ocr::Cache::getCacheFilePath(directory.path, low, 2);
     auto old = legacy.string();
@@ -137,7 +142,7 @@ bool roundTripAndFallback()
     return true;
 }
 
-caching::Bytes encoded(std::uint32_t count, const caching::Bytes &raw, std::uint32_t magic = ocr::constant::CACHE_MAGIC)
+caching::Bytes encoded(std::uint32_t count, const caching::Bytes& raw, std::uint32_t magic = ocr::constant::CACHE_MAGIC)
 {
     Writer file(ocr::constant::MAX_CACHE_COMPRESSED_BYTES + 8);
     file.integer(magic);
@@ -147,7 +152,7 @@ caching::Bytes encoded(std::uint32_t count, const caching::Bytes &raw, std::uint
         caching::Bytes compressed(static_cast<std::size_t>(::compressBound(static_cast<uLong>(raw.size()))));
         uLongf size = static_cast<uLongf>(compressed.size());
         if (::compress2(compressed.data(), &size, raw.data(), static_cast<uLong>(raw.size()), 1) != Z_OK)
-            return {};
+            return { };
         file.raw(std::span(compressed).first(static_cast<std::size_t>(size)));
     }
     return file.take();
@@ -165,22 +170,23 @@ bool publicCacheCompatibility()
     raw.integer(static_cast<std::uint32_t>(text.size() * sizeof(char16_t)));
     for (auto unit : text)
         raw.integer(unit);
-    for (double coord : {.1, .2, .8, .9})
+    for (double coord : { .1, .2, .8, .9 })
         raw.real(coord);
 
     struct Case {
         int page;
-        const char *file;
+        const char* file;
         std::uint32_t count;
         caching::Bytes payload;
         std::optional<std::size_t> expectedSize;
     };
-    const Case cases[]{
-        {0, "p0_eng_300dpiv1.bin", 1, raw.data(), 1},
-        {1, "p1_eng_150dpiv1.bin", 0, {}, 0},
-        {2, "p2_eng_150dpiv1.bin", 2, raw.data(), std::nullopt},
+
+    const Case cases[] {
+        { 0, "p0_eng_300dpiv1.bin", 1, raw.data(), 1 },
+        { 1, "p1_eng_150dpiv1.bin", 0, { }, 0 },
+        { 2, "p2_eng_150dpiv1.bin", 2, raw.data(), std::nullopt },
     };
-    for (const auto &row : cases) {
+    for (const auto& row : cases) {
         CHECK(caching::writeAtomically(legacyDir / row.file, encoded(row.count, row.payload, QtOcrMagic)));
         const auto hit = paperbox::loadCachedOcr(root, "HASH", row.page, "ENG.traineddata", 150);
         CHECK(hit.has_value() == row.expectedSize.has_value());
@@ -193,15 +199,15 @@ bool publicCacheCompatibility()
             }
         }
     }
-    CHECK(paperbox::storeCachedOcr(root, "HASH", 0, "eng", 150, {}));
+    CHECK(paperbox::storeCachedOcr(root, "HASH", 0, "eng", 150, { }));
     const auto hit = paperbox::loadCachedOcr(root, "HASH", 0, "eng", 150);
     CHECK(hit && hit->empty()); // A native hit beats a higher-resolution legacy hit.
     auto box = item("text");
     box.endOfLine = true;
     CHECK(paperbox::storeCachedOcr(root, "HASH", 0, "eng", 150, std::span(&box, 1)));
-    CHECK(matches(paperbox::loadCachedOcr(root, "HASH", 0, "eng", 150), {item("text")}));
-    CHECK(!paperbox::loadCachedOcr({}, "HASH", 0, "eng", 150));
-    CHECK(!paperbox::storeCachedOcr({}, "HASH", 0, "eng", 150, {}));
+    CHECK(matches(paperbox::loadCachedOcr(root, "HASH", 0, "eng", 150), { item("text") }));
+    CHECK(!paperbox::loadCachedOcr({ }, "HASH", 0, "eng", 150));
+    CHECK(!paperbox::storeCachedOcr({ }, "HASH", 0, "eng", 150, { }));
     return true;
 }
 
@@ -209,9 +215,9 @@ bool corruptEntriesAndBounds()
 {
     Directory directory;
     CHECK(!directory.path.empty());
-    const ocr::CacheKey key{"hash", "eng", 0};
+    const ocr::CacheKey key { "hash", "eng", 0 };
     const auto path = ocr::Cache::getCacheFilePath(directory.path, key, 0);
-    CHECK(ocr::Cache::save(directory.path, key, 0, std::vector<TextBox>{item()}));
+    CHECK(ocr::Cache::save(directory.path, key, 0, std::vector<TextBox> { item() }));
     const auto valid = caching::readBounded(path, 1024 * 1024);
     CHECK(valid && valid->size() > 12);
     for (int fault = 0; fault < 10; ++fault) {
@@ -263,18 +269,18 @@ bool corruptEntriesAndBounds()
         CHECK(caching::writeAtomically(path, encoded(1, raw.data())));
         CHECK(!ocr::Cache::load(directory.path, key, 0) && !fs::exists(path));
     }
-    const auto previous = std::vector<TextBox>{item("keep")};
+    const auto previous = std::vector<TextBox> { item("keep") };
     CHECK(ocr::Cache::save(directory.path, key, 0, previous));
     auto invalid = item();
     invalid.left = std::numeric_limits<double>::infinity();
-    CHECK(!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox>{invalid}));
+    CHECK(!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox> { invalid }));
     CHECK(matches(ocr::Cache::load(directory.path, key, 0), previous));
     std::vector<TextBox> tooMany(ocr::constant::MAX_ITEMS_PER_PAGE + 1);
     CHECK(!ocr::Cache::save(directory.path, key, 0, tooMany));
     CHECK(matches(ocr::Cache::load(directory.path, key, 0), previous));
     auto oversized = item();
     oversized.text.resize(ocr::constant::MAX_CACHE_RAW_BYTES, 'x');
-    CHECK(!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox>{std::move(oversized)}));
+    CHECK(!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox> { std::move(oversized) }));
     CHECK(matches(ocr::Cache::load(directory.path, key, 0), previous));
     auto random = item();
     random.text.resize(10 * 1024 * 1024);
@@ -285,11 +291,11 @@ bool corruptEntriesAndBounds()
         state ^= state << 17;
         value = static_cast<char>(state & 0x7f);
     }
-    CHECK(!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox>{std::move(random)}));
+    CHECK(!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox> { std::move(random) }));
     CHECK(matches(ocr::Cache::load(directory.path, key, 0), previous));
     fs::remove(path);
     const auto outside = directory.path / "outside";
-    CHECK(caching::writeAtomically(outside, {}));
+    CHECK(caching::writeAtomically(outside, { }));
     fs::create_symlink(outside, path);
     CHECK(!ocr::Cache::load(directory.path, key, 0) && !fs::exists(path));
     CHECK(fs::exists(outside));
@@ -300,14 +306,14 @@ bool concurrentPublication()
 {
     Directory directory;
     CHECK(!directory.path.empty());
-    const ocr::CacheKey key{"hash", "eng", 300};
+    const ocr::CacheKey key { "hash", "eng", 300 };
     std::atomic<bool> valid = true;
     {
         std::vector<std::jthread> threads;
         for (int i = 0; i < 4; ++i)
             threads.emplace_back([&, i] {
                 for (int attempt = 0; attempt < 8; ++attempt) {
-                    if (!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox>{item(std::to_string(i))}))
+                    if (!ocr::Cache::save(directory.path, key, 0, std::vector<TextBox> { item(std::to_string(i)) }))
                         valid = false;
                     const auto loaded = ocr::Cache::load(directory.path, key, 0);
                     if (!loaded || loaded->size() != 1 || loaded->front().text.size() != 1)
@@ -323,8 +329,8 @@ bool concurrentPublication()
 
 int main()
 {
-    return keyNormalization() && roundTripAndFallback() && publicCacheCompatibility() && corruptEntriesAndBounds() &&
-                   concurrentPublication()
-               ? 0
-               : 1;
+    return keyNormalization() && roundTripAndFallback() && publicCacheCompatibility() && corruptEntriesAndBounds()
+            && concurrentPublication()
+        ? 0
+        : 1;
 }

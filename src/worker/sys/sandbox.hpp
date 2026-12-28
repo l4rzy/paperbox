@@ -28,7 +28,8 @@ using Status = ::paperbox::model::SandboxStatus;
  * @param namespacesProvidedByLauncher Reuse namespaces from an authenticated Bubblewrap launch.
  * @return Detailed status structure indicating which security layers were successfully engaged.
  */
-sandbox::Status activate(const std::vector<std::string>& readOnlyDirectories, const std::vector<int>& preservedFds = {},
+sandbox::Status activate(const std::vector<std::string>& readOnlyDirectories,
+                         const std::vector<int>& preservedFds = { },
                          bool namespacesProvidedByLauncher = false);
 
 } // namespace paperbox::worker::sandbox

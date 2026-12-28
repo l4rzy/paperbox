@@ -19,10 +19,10 @@ std::optional<Bytes> readBounded(const std::filesystem::path& path, std::uint64_
         return std::nullopt;
     // Cache paths are untrusted: never block opening a FIFO or follow a symlink.
     ::paperbox::FileDescriptor file(::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC));
-    struct stat info{};
-    if (!file || ::fstat(file.get(), &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0 ||
-        static_cast<std::uint64_t>(info.st_size) > maxBytes ||
-        static_cast<std::uint64_t>(info.st_size) > std::numeric_limits<std::size_t>::max())
+    struct stat info { };
+    if (!file || ::fstat(file.get(), &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0
+        || static_cast<std::uint64_t>(info.st_size) > maxBytes
+        || static_cast<std::uint64_t>(info.st_size) > std::numeric_limits<std::size_t>::max())
         return std::nullopt;
     Bytes bytes(static_cast<std::size_t>(info.st_size));
     std::size_t offset = 0;

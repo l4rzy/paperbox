@@ -79,10 +79,15 @@ bool isValidSignOptions(const SignOptions& options, std::string_view* reason);
 namespace detail {
 
 bool failWith(std::string_view value, std::string_view* reason) noexcept;
-bool isValidText(std::string_view value, std::string_view tooLargeMessage, std::string_view invalidUtf8Message,
-                 std::string_view embeddedNulMessage, std::string_view* reason) noexcept;
-bool isValidHandle(std::string_view handle, std::string_view field, std::string_view* reason,
-                   std::string_view encodingMessage = {}) noexcept;
+bool isValidText(std::string_view value,
+                 std::string_view tooLargeMessage,
+                 std::string_view invalidUtf8Message,
+                 std::string_view embeddedNulMessage,
+                 std::string_view* reason) noexcept;
+bool isValidHandle(std::string_view handle,
+                   std::string_view field,
+                   std::string_view* reason,
+                   std::string_view encodingMessage = { }) noexcept;
 
 } // namespace detail
 

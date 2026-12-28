@@ -39,13 +39,13 @@ bool copiesReleaseOnFinalDestruction()
     CHECK(frame && ::fcntl(descriptor, F_GETFD) == -1 && errno == EBADF);
     CHECK(frame.width() == 2 && frame.height() == 2 && frame.stride() == 12);
     CHECK(frame.pixels().size() == 24);
-    CHECK(frame.pixels().front() == std::byte{0x42});
+    CHECK(frame.pixels().front() == std::byte { 0x42 });
     const auto* originalPixels = frame.pixels().data();
     auto copy = frame;
     CHECK(copy.pixels().data() == frame.pixels().data());
-    frame = {};
+    frame = { };
     CHECK(store.takeReleases().empty() && wakes == 0);
-    std::jthread destroy([retained = std::move(copy)]() mutable { retained = {}; });
+    std::jthread destroy([retained = std::move(copy)]() mutable { retained = { }; });
     destroy.join();
     const auto releases = store.takeReleases();
     CHECK(wakes == 1 && releases.size() == 1);
@@ -55,20 +55,20 @@ bool copiesReleaseOnFinalDestruction()
     fixture.frame.transferId = 0;
     fixture.frame.leaseId = 2;
     fixture.header.requestId = 43;
-    CHECK(::pwrite(fixture.fd, &fixture.header, sizeof(fixture.header), 0) ==
-          static_cast<ssize_t>(sizeof(fixture.header)));
+    CHECK(::pwrite(fixture.fd, &fixture.header, sizeof(fixture.header), 0)
+          == static_cast<ssize_t>(sizeof(fixture.header)));
     auto reused = store.acquire(fixture.frame, 43, -1);
-    CHECK(reused && reused.pixels().front() == std::byte{0x42});
+    CHECK(reused && reused.pixels().front() == std::byte { 0x42 });
     CHECK(reused.pixels().data() == originalPixels);
-    reused = {};
+    reused = { };
     CHECK(store.takeReleases().front().leaseId == 2 && wakes == 2);
     return true;
 }
 
 bool mappingsOutliveSessions()
 {
-    for (const bool pooled : {false, true}) {
-        for (const bool restart : {false, true}) {
+    for (const bool pooled : { false, true }) {
+        for (const bool restart : { false, true }) {
             test::FrameFixture fixture;
             if (!pooled)
                 fixture.frame.slotId = fixture.frame.leaseId = 0;
@@ -79,22 +79,22 @@ bool mappingsOutliveSessions()
             auto oldFrame = store->acquire(fixture.frame, 42, fixture.duplicate());
             CHECK(oldFrame);
             store->clearMappings();
-            CHECK(oldFrame.pixels().front() == std::byte{0x42});
+            CHECK(oldFrame.pixels().front() == std::byte { 0x42 });
             store->close();
-            CHECK(oldFrame.pixels().back() == std::byte{0x42});
+            CHECK(oldFrame.pixels().back() == std::byte { 0x42 });
             ::paperbox::RenderedFrame newFrame;
             if (restart) {
                 store->start(2, [&] { ++newWakes; });
                 newFrame = store->acquire(fixture.frame, 42, fixture.duplicate());
                 CHECK(newFrame);
-                oldFrame = {};
+                oldFrame = { };
                 CHECK(oldWakes == 0 && newWakes == 0 && store->takeReleases().empty());
             }
             store.reset();
-            CHECK((restart ? newFrame : oldFrame).pixels().front() == std::byte{0x42});
+            CHECK((restart ? newFrame : oldFrame).pixels().front() == std::byte { 0x42 });
             std::jthread destroy([first = std::move(oldFrame), second = std::move(newFrame)]() mutable {
-                first = {};
-                second = {};
+                first = { };
+                second = { };
             });
             destroy.join();
             CHECK(oldWakes == 0 && newWakes == 0);
@@ -123,10 +123,22 @@ bool invalidFramesAreRejected()
         NonRegular,
         MissingDescriptor
     };
-    for (const auto fault :
-         {Fault::Magic, Fault::Version, Fault::Request, Fault::HeaderWidth, Fault::Format, Fault::Stride, Fault::Width,
-          Fault::Height, Fault::TruncatedPixels, Fault::ShortHeader, Fault::Oversize, Fault::Unsealed,
-          Fault::MissingLease, Fault::MissingTransfer, Fault::NonRegular, Fault::MissingDescriptor}) {
+    for (const auto fault : { Fault::Magic,
+                              Fault::Version,
+                              Fault::Request,
+                              Fault::HeaderWidth,
+                              Fault::Format,
+                              Fault::Stride,
+                              Fault::Width,
+                              Fault::Height,
+                              Fault::TruncatedPixels,
+                              Fault::ShortHeader,
+                              Fault::Oversize,
+                              Fault::Unsealed,
+                              Fault::MissingLease,
+                              Fault::MissingTransfer,
+                              Fault::NonRegular,
+                              Fault::MissingDescriptor }) {
         test::FrameFixture fixture;
         std::size_t size = sizeof(::paperbox::internal::ipc::FrameBufferHeader) + 24;
         int seals = F_SEAL_SHRINK | F_SEAL_GROW;
@@ -179,7 +191,7 @@ bool invalidFramesAreRejected()
         }
         CHECK(fixture.create(size, seals));
         ::paperbox::host::FrameStore store;
-        store.start(4, {});
+        store.start(4, { });
         std::string error;
         int descriptor = fixture.duplicate();
         if (fault == Fault::NonRegular || fault == Fault::MissingDescriptor) {
@@ -207,7 +219,7 @@ bool slotLimitsPreserveTransientFrames()
     test::FrameFixture fixture;
     CHECK(fixture.create());
     ::paperbox::host::FrameStore store;
-    store.start(1, {});
+    store.start(1, { });
     std::vector<::paperbox::RenderedFrame> retained;
     for (std::uint64_t slot = 1; slot <= ::paperbox::internal::protocol::limit::MaxFrameSlotCount; ++slot) {
         fixture.frame.slotId = slot;
@@ -223,7 +235,7 @@ bool slotLimitsPreserveTransientFrames()
     CHECK(transient);
     const auto address = reinterpret_cast<std::uintptr_t>(transient.pixels().data());
     const auto page = address - address % static_cast<std::uintptr_t>(::sysconf(_SC_PAGESIZE));
-    transient = {};
+    transient = { };
     unsigned char residency = 0;
     CHECK(::mincore(reinterpret_cast<void*>(page), 1, &residency) == -1 && errno == ENOMEM);
     CHECK(store.takeReleases().empty());
@@ -249,7 +261,7 @@ bool closeSynchronizesWithReleases()
         std::latch ready(1);
         std::jthread destroy([retained = std::move(frame), &ready]() mutable {
             ready.wait();
-            retained = {};
+            retained = { };
         });
         ready.count_down();
         store.close();
@@ -264,8 +276,8 @@ bool closeSynchronizesWithReleases()
 
 int main()
 {
-    return copiesReleaseOnFinalDestruction() && mappingsOutliveSessions() && invalidFramesAreRejected() &&
-                   slotLimitsPreserveTransientFrames() && closeSynchronizesWithReleases()
-               ? 0
-               : 1;
+    return copiesReleaseOnFinalDestruction() && mappingsOutliveSessions() && invalidFramesAreRejected()
+            && slotLimitsPreserveTransientFrames() && closeSynchronizesWithReleases()
+        ? 0
+        : 1;
 }

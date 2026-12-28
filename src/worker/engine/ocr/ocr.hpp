@@ -18,7 +18,8 @@ namespace paperbox::worker::engine {
 /// Unicode. pageBounds must have positive width and height.
 [[nodiscard]] std::optional<::paperbox::model::TextBox> makeOcrTextBox(const fz_stext_char& character,
                                                                        const fz_stext_page& nativeText,
-                                                                       fz_matrix ocrToPage, fz_rect pageBounds);
+                                                                       fz_matrix ocrToPage,
+                                                                       fz_rect pageBounds);
 
 /// Extracts clean Tesseract language identifier from traineddata filename or path.
 /// Strips `.traineddata` file extension and trailing DPI suffixes like `_300dpi`.
@@ -44,9 +45,13 @@ std::optional<std::string> findTessdataDirectory(const std::string& language,
  * @param tessDataDirectory Selected model directory; empty uses the compiled default.
  * @return OcrResult with status and normalized character boxes to add to native text.
  */
-::paperbox::model::OcrResult runOcr(int inputFd, const std::string& password, int pageNumber,
-                                    const std::string& language, float dpi, CancellationCookie* cookie = nullptr,
-                                    const std::string& tessDataDirectory = {});
+::paperbox::model::OcrResult runOcr(int inputFd,
+                                    const std::string& password,
+                                    int pageNumber,
+                                    const std::string& language,
+                                    float dpi,
+                                    CancellationCookie* cookie = nullptr,
+                                    const std::string& tessDataDirectory = { });
 
 } // namespace paperbox::worker::engine
 

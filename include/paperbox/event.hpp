@@ -27,10 +27,10 @@ struct WorkerDiedEvent {
 };
 
 /// A replacement worker connected. Reopen the document before marking the session ready.
-struct WorkerRestartedEvent {};
+struct WorkerRestartedEvent { };
 
 /// The client reached a terminal failure and requires an explicit start.
-struct WorkerUnavailableEvent {};
+struct WorkerUnavailableEvent { };
 
 /// An asynchronous OCR job finished. Use its ID to retrieve the status and text.
 struct OcrDoneEvent {
@@ -79,8 +79,12 @@ struct ExportProgressEvent {
 namespace paperbox {
 
 /// Value delivered by WorkerClient::takeEvents().
-using Event = std::variant<signal::OperationFailedEvent, signal::WorkerDiedEvent, signal::WorkerRestartedEvent,
-                           signal::WorkerUnavailableEvent, signal::OcrDoneEvent, signal::PageLinksReadyEvent,
+using Event = std::variant<signal::OperationFailedEvent,
+                           signal::WorkerDiedEvent,
+                           signal::WorkerRestartedEvent,
+                           signal::WorkerUnavailableEvent,
+                           signal::OcrDoneEvent,
+                           signal::PageLinksReadyEvent,
                            signal::ExportProgressEvent>;
 
 } // namespace paperbox

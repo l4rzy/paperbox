@@ -17,7 +17,7 @@ namespace paperbox::worker::sys {
 /// the worker: interrupted document engines cannot safely be reused. Construct
 /// outside MuPDF fz_try regions so longjmp cannot bypass timer cleanup.
 class OperationBudget {
-  public:
+public:
     explicit OperationBudget(
         std::chrono::milliseconds cpu = std::chrono::seconds(engine::constant::OperationCpuSeconds),
         std::chrono::milliseconds elapsed = std::chrono::seconds(engine::constant::OperationElapsedSeconds));
@@ -25,10 +25,10 @@ class OperationBudget {
     OperationBudget(const OperationBudget&) = delete;
     OperationBudget& operator=(const OperationBudget&) = delete;
 
-  private:
+private:
 #ifdef __linux__
-    timer_t m_cpu{};
-    timer_t m_elapsed{};
+    timer_t m_cpu { };
+    timer_t m_elapsed { };
 #endif // __linux__
 };
 

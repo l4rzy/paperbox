@@ -31,8 +31,8 @@ bool readHeader(int fd, std::span<unsigned char> bytes, off_t offset)
 
 std::uint32_t readBigEndian32(const unsigned char* bytes) noexcept
 {
-    return (std::uint32_t(bytes[0]) << 24) | (std::uint32_t(bytes[1]) << 16) | (std::uint32_t(bytes[2]) << 8) |
-           std::uint32_t(bytes[3]);
+    return (std::uint32_t(bytes[0]) << 24) | (std::uint32_t(bytes[1]) << 16) | (std::uint32_t(bytes[2]) << 8)
+        | std::uint32_t(bytes[3]);
 }
 
 } // namespace
@@ -43,17 +43,17 @@ bool MobiDocument::openFd(int fd, std::string, std::string* error)
     sys::FileDescriptor input(fd);
     // Inspect only bounded headers before handing the source to MuPDF. Its
     // legacy reader skips the encryption field, so reject DRM explicitly.
-    std::array<unsigned char, 94> database{};
+    std::array<unsigned char, 94> database { };
     if (!readHeader(fd, database, 0) || std::memcmp(database.data() + 60, "BOOKMOBI", 8) != 0)
         return fail(error, "invalid legacy MOBI header");
     const unsigned recordCount = (unsigned(database[76]) << 8) | database[77];
     const auto firstRecord = readBigEndian32(database.data() + 78);
     const auto secondRecord = readBigEndian32(database.data() + 86);
-    if (recordCount < 2 || firstRecord < 78U + recordCount * 8U || secondRecord < firstRecord ||
-        secondRecord - firstRecord < 40)
+    if (recordCount < 2 || firstRecord < 78U + recordCount * 8U || secondRecord < firstRecord
+        || secondRecord - firstRecord < 40)
         return fail(error, "invalid MOBI record table");
 
-    std::array<unsigned char, 40> header{};
+    std::array<unsigned char, 40> header { };
     if (!readHeader(fd, header, static_cast<off_t>(firstRecord)) || std::memcmp(header.data() + 16, "MOBI", 4) != 0)
         return fail(error, "invalid legacy MOBI record header");
     const unsigned compression = (unsigned(header[0]) << 8) | header[1];

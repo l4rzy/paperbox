@@ -46,8 +46,15 @@ struct PathBoundsDevice {
     fz_rect bounds;
 };
 
-void collectPathBounds(fz_context* context, fz_device* device, const fz_path* path, int, fz_matrix transform,
-                       fz_colorspace*, const float*, float, fz_color_params)
+void collectPathBounds(fz_context* context,
+                       fz_device* device,
+                       const fz_path* path,
+                       int,
+                       fz_matrix transform,
+                       fz_colorspace*,
+                       const float*,
+                       float,
+                       fz_color_params)
 {
     auto* collector = reinterpret_cast<PathBoundsDevice*>(device);
     collector->bounds = fz_union_rect(collector->bounds, fz_bound_path(context, path, nullptr, transform));
@@ -70,11 +77,12 @@ waitForExportNotifications(::paperbox::worker::engine::ExportJobs& jobs, std::si
     const int fd = jobs.eventFd();
     std::vector<::paperbox::signal::ExportProgressEvent> result;
     for (int tick = 0; tick < 300 && result.size() < count && fd >= 0; ++tick) {
-        pollfd pollSet{fd, POLLIN, 0};
+        pollfd pollSet { fd, POLLIN, 0 };
         ::poll(&pollSet, 1, 100);
         auto drained = jobs.drainNotifications();
-        std::copy_if(drained.begin(), drained.end(), std::back_inserter(result),
-                     [](const auto& update) { return update.done(); });
+        std::copy_if(drained.begin(), drained.end(), std::back_inserter(result), [](const auto& update) {
+            return update.done();
+        });
     }
     return result;
 }
@@ -85,11 +93,12 @@ waitForExportNotifications(::paperbox::worker::runtime::CommandService& service,
     const int fd = service.exportCompletionFd();
     std::vector<::paperbox::signal::ExportProgressEvent> result;
     for (int tick = 0; tick < 300 && result.size() < count && fd >= 0; ++tick) {
-        pollfd pollSet{fd, POLLIN, 0};
+        pollfd pollSet { fd, POLLIN, 0 };
         ::poll(&pollSet, 1, 100);
         auto drained = service.drainExportNotifications();
-        std::copy_if(drained.begin(), drained.end(), std::back_inserter(result),
-                     [](const auto& update) { return update.done(); });
+        std::copy_if(drained.begin(), drained.end(), std::back_inserter(result), [](const auto& update) {
+            return update.done();
+        });
     }
     return result;
 }
@@ -98,7 +107,7 @@ waitForExportNotifications(::paperbox::worker::runtime::CommandService& service,
 
 class TestEpub : public QObject {
     Q_OBJECT
-  private slots:
+private slots:
 
     void testExportProgressSampling_data()
     {
@@ -118,7 +127,7 @@ class TestEpub : public QObject {
         QFETCH(int, completed);
         QFETCH(bool, reported);
         using Progress = ::paperbox::worker::engine::ExportProgress;
-        const auto start = Progress::Clock::time_point{};
+        const auto start = Progress::Clock::time_point { };
         Progress progress(42, start);
         progress.update(1, 10);
         progress.update(completed, 10); // Coalesces earlier page counts.
@@ -162,7 +171,10 @@ class TestEpub : public QObject {
         QTemporaryFile output;
         QVERIFY(output.open());
         std::vector<std::pair<int, int>> progress;
-        QVERIFY2(exportWithReferences(document, ::dup(output.handle()), {}, &error,
+        QVERIFY2(exportWithReferences(document,
+                                      ::dup(output.handle()),
+                                      { },
+                                      &error,
                                       [&](int completed, int total) {
                                           progress.emplace_back(completed, total);
                                           if (callbackFailure == 1)
@@ -224,10 +236,14 @@ class TestEpub : public QObject {
         add("invalid-substring-bracket", "[data-value*='text'", "data-value='text'", false);
         add("invalid-operator", "[data-value**='text']", "data-value='text'", false);
         add("invalid-attribute-name", "[^='text']", "data-value='text'", false);
-        add("long-suffix", "[data-value$='text']",
-            QStringLiteral("data-value='%1text'").arg(QString(900, QLatin1Char('a'))), true);
-        add("longer-dash-needle", QStringLiteral("[data-value|='%1']").arg(QString(1000, QLatin1Char('a'))),
-            "data-value='a'", false);
+        add("long-suffix",
+            "[data-value$='text']",
+            QStringLiteral("data-value='%1text'").arg(QString(900, QLatin1Char('a'))),
+            true);
+        add("longer-dash-needle",
+            QStringLiteral("[data-value|='%1']").arg(QString(1000, QLatin1Char('a'))),
+            "data-value='a'",
+            false);
         add("exists", "[data-value]", "data-value='text'", true);
         add("exists-empty", "[data-value]", "data-value=''", true);
         add("exists-missing", "[data-value]", "", false);
@@ -236,14 +252,16 @@ class TestEpub : public QObject {
         add("exact-missing", "[data-value='']", "", false);
         add("exact-case", "[data-value='text']", "data-value='Text'", false);
         add("exact-partial", "[data-value='text']", "data-value='textual'", false);
-        for (const auto& op : {QStringLiteral("^"), QStringLiteral("$"), QStringLiteral("*")}) {
+        for (const auto& op : { QStringLiteral("^"), QStringLiteral("$"), QStringLiteral("*") }) {
             const auto selector = QStringLiteral("[data-value%1='text']").arg(op);
             add(qPrintable(op + "-exact"), selector, "data-value='text'", true);
             add(qPrintable(op + "-missing"), selector, "", false);
             add(qPrintable(op + "-empty-attribute"), selector, "data-value=''", false);
             add(qPrintable(op + "-short"), selector, "data-value='tex'", false);
             add(qPrintable(op + "-case"), selector, "data-value='TEXT'", false);
-            add(qPrintable(op + "-empty-needle"), QStringLiteral("[data-value%1='']").arg(op), "data-value='text'",
+            add(qPrintable(op + "-empty-needle"),
+                QStringLiteral("[data-value%1='']").arg(op),
+                "data-value='text'",
                 false);
             add(qPrintable(op + "-both-empty"), QStringLiteral("[data-value%1='']").arg(op), "data-value=''", false);
         }
@@ -323,7 +341,10 @@ class TestEpub : public QObject {
             document = fz_open_document(context, path.constData());
             fz_layout_document(context, document, 400, 600, 12);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const auto inspection = paperbox::test::inspectDocumentText(context, document);
@@ -339,9 +360,9 @@ class TestEpub : public QObject {
         QTest::addColumn<QString>("tag");
         QTest::addColumn<QString>("width");
         QTest::addColumn<QString>("alignment");
-        for (const auto& tag : {QStringLiteral("span"), QStringLiteral("sup"), QStringLiteral("a")}) {
-            for (const auto& width : {QStringLiteral("auto"), QStringLiteral("2em"), QStringLiteral("10%")}) {
-                for (const auto& alignment : {QStringLiteral("left"), QStringLiteral("right")}) {
+        for (const auto& tag : { QStringLiteral("span"), QStringLiteral("sup"), QStringLiteral("a") }) {
+            for (const auto& width : { QStringLiteral("auto"), QStringLiteral("2em"), QStringLiteral("10%") }) {
+                for (const auto& alignment : { QStringLiteral("left"), QStringLiteral("right") }) {
                     const auto name = (tag + '-' + width + '-' + alignment).toLatin1();
                     QTest::newRow(name.constData()) << tag << width << alignment;
                 }
@@ -364,7 +385,8 @@ class TestEpub : public QObject {
         const auto marker = [&tag](const char* number) {
             const auto text = QString::fromLatin1(number);
             return QStringLiteral("<%1 class='label' %2>%3</%1>")
-                .arg(tag, tag == QStringLiteral("a") ? QStringLiteral("href='#target'") : QString(),
+                .arg(tag,
+                     tag == QStringLiteral("a") ? QStringLiteral("href='#target'") : QString(),
                      tag == QStringLiteral("a") ? text : QStringLiteral("<a href='#target'>%1</a>").arg(text));
         };
         const auto content =
@@ -391,17 +413,20 @@ class TestEpub : public QObject {
             document = fz_open_document(context, path.constData());
             fz_layout_document(context, document, 260, 180, 12);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        const std::array labels{"1", "Alpha", "2", "Beta"};
+        const std::array labels { "1", "Alpha", "2", "Beta" };
         std::array<fz_rect, 4> bounds;
         for (std::size_t index = 0; index < labels.size(); ++index) {
             fz_quad quad;
             QCOMPARE(fz_search_page_number(context, document, 0, labels[index], nullptr, &quad, 1), 1);
             bounds[index] = fz_rect_from_quad(quad);
         }
-        for (std::size_t index : {0u, 2u}) {
+        for (std::size_t index : { 0u, 2u }) {
             QVERIFY(bounds[index].x1 < bounds[index + 1].x0);
             // A superscript may rise, but the marker still belongs to the text's line.
             QVERIFY(std::abs(bounds[index].y0 - bounds[index + 1].y0) < 5.0f);
@@ -427,7 +452,7 @@ class TestEpub : public QObject {
         QTest::addColumn<bool>("multiline");
         QTest::addColumn<int>("height");
         QTest::addColumn<bool>("pageBreak");
-        for (const bool pageBreak : {false, true}) {
+        for (const bool pageBreak : { false, true }) {
             const auto add = [pageBreak](const char* name, const char* content, bool multiline, int height = 0) {
                 const auto tag = QByteArray(name) + (pageBreak ? "-next-page" : "-same-page");
                 QTest::newRow(tag.constData()) << QString::fromLatin1(content) << multiline << height << pageBreak;
@@ -481,11 +506,14 @@ class TestEpub : public QObject {
             document = fz_open_document(context, path.constData());
             fz_layout_document(context, document, 220, 200, 12);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const int pageNumber = pageBreak ? 1 : 0;
-        const std::array needles{"Before", "Label", "After", "End"};
+        const std::array needles { "Before", "Label", "After", "End" };
         std::array<fz_rect, 4> bounds;
         for (std::size_t index = 0; index < needles.size(); ++index) {
             fz_quad quad;
@@ -523,8 +551,8 @@ class TestEpub : public QObject {
     {
         QTest::addColumn<QString>("width");
         QTest::addColumn<bool>("multiline");
-        for (const auto& width : {QStringLiteral("auto"), QStringLiteral("3em"), QStringLiteral("30%")}) {
-            for (const bool multiline : {false, true}) {
+        for (const auto& width : { QStringLiteral("auto"), QStringLiteral("3em"), QStringLiteral("30%") }) {
+            for (const bool multiline : { false, true }) {
                 const auto name = width.toLatin1() + (multiline ? "-multiline" : "-single-line");
                 QTest::newRow(name.constData()) << width << multiline;
             }
@@ -588,16 +616,19 @@ class TestEpub : public QObject {
         });
         fz_try(context)
         {
-            buffer =
-                fz_new_buffer_from_copied_data(context, reinterpret_cast<const unsigned char*>(content.constData()),
-                                               static_cast<std::size_t>(content.size()));
+            buffer = fz_new_buffer_from_copied_data(context,
+                                                    reinterpret_cast<const unsigned char*>(content.constData()),
+                                                    static_cast<std::size_t>(content.size()));
             story = fz_new_story(context, buffer, nullptr, 12, nullptr);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         QVERIFY2(error.isEmpty(), qPrintable(error));
         // Reusing the story at different widths must not accumulate offsets.
-        for (const float pageWidth : {220.0f, 160.0f, 220.0f}) {
-            positions = {};
+        for (const float pageWidth : { 220.0f, 160.0f, 220.0f }) {
+            positions = { };
             int labelHits = 0;
             int placements = 0;
             int more = 1;
@@ -607,7 +638,7 @@ class TestEpub : public QObject {
             fz_try(context)
             {
                 fz_reset_story(context, story);
-                const fz_rect bounds{0, 0, pageWidth, 40};
+                const fz_rect bounds { 0, 0, pageWidth, 40 };
                 while (more && placements < 8) {
                     fz_rect filled;
                     more = fz_place_story(context, story, bounds, &filled);
@@ -628,7 +659,10 @@ class TestEpub : public QObject {
                     ++placements;
                 }
             }
-            fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+            fz_catch(context)
+            {
+                error = QString::fromUtf8(fz_caught_message(context));
+            }
             QVERIFY2(error.isEmpty(), qPrintable(error));
             QCOMPARE(more, 0);
             QCOMPARE(labelHits, 1);
@@ -669,8 +703,8 @@ class TestEpub : public QObject {
         QTest::addColumn<QString>("bodyWidth");
         QTest::addColumn<bool>("collapsed");
         QTest::addColumn<int>("tableWidth");
-        for (const int tableWidth : {240, 360}) {
-            for (const bool collapsed : {false, true}) {
+        for (const int tableWidth : { 240, 360 }) {
+            for (const bool collapsed : { false, true }) {
                 const auto add = [collapsed, tableWidth](const char* name, const char* header, const char* body) {
                     const auto tag =
                         QByteArray(name) + (collapsed ? "-collapsed-" : "-separate-") + QByteArray::number(tableWidth);
@@ -729,11 +763,14 @@ class TestEpub : public QObject {
             document = fz_open_document(context, path.constData());
             fz_layout_document(context, document, 420, 600, 12);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         std::array<fz_rect, 3> bounds;
-        const std::array headers{"Activity", "Description", "CSIRT"};
+        const std::array headers { "Activity", "Description", "CSIRT" };
         for (std::size_t index = 0; index < headers.size(); ++index) {
             fz_quad quad;
             QCOMPARE(fz_search_page_number(context, document, 0, headers[index], nullptr, &quad, 1), 1);
@@ -759,12 +796,12 @@ class TestEpub : public QObject {
         QTest::addColumn<bool>("collapsed");
         QTest::addColumn<bool>("pageBreak");
         QTest::addColumn<QString>("alignment");
-        for (const bool collapsed : {false, true}) {
-            for (const bool pageBreak : {false, true}) {
+        for (const bool collapsed : { false, true }) {
+            for (const bool pageBreak : { false, true }) {
                 for (const auto& alignment :
-                     {QStringLiteral("top"), QStringLiteral("middle"), QStringLiteral("bottom")}) {
-                    const auto tag = alignment.toLatin1() + (collapsed ? "-collapsed" : "-separate") +
-                                     (pageBreak ? "-next-page" : "-same-page");
+                     { QStringLiteral("top"), QStringLiteral("middle"), QStringLiteral("bottom") }) {
+                    const auto tag = alignment.toLatin1() + (collapsed ? "-collapsed" : "-separate")
+                        + (pageBreak ? "-next-page" : "-same-page");
                     QTest::newRow(tag.constData()) << collapsed << pageBreak << alignment;
                 }
             }
@@ -805,7 +842,7 @@ class TestEpub : public QObject {
         fz_var(pixmap);
         QString error;
         std::array<fz_quad, 2> quads;
-        std::array<int, 2> hits{};
+        std::array<int, 2> hits { };
         const int page = pageBreak ? 1 : 0;
         const auto path = QFile::encodeName(html.fileName());
         fz_try(context)
@@ -816,7 +853,10 @@ class TestEpub : public QObject {
             hits[1] = fz_search_page_number(context, document, page, "Detail", nullptr, &quads[1], 1);
             pixmap = fz_new_pixmap_from_page_number(context, document, page, fz_identity, fz_device_rgb(context), 0);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] {
             fz_drop_pixmap(context, pixmap);
             fz_drop_document(context, document);
@@ -920,14 +960,17 @@ class TestEpub : public QObject {
             fz_layout_document(context, document, 300, 200, 12);
             pixmap = fz_new_pixmap_from_page_number(context, document, 0, fz_identity, fz_device_rgb(context), 0);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] {
             fz_drop_pixmap(context, pixmap);
             fz_drop_document(context, document);
         });
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        const auto* pixel = fz_pixmap_samples(context, pixmap) + 25 * fz_pixmap_stride(context, pixmap) +
-                            180 * fz_pixmap_components(context, pixmap);
+        const auto* pixel = fz_pixmap_samples(context, pixmap) + 25 * fz_pixmap_stride(context, pixmap)
+            + 180 * fz_pixmap_components(context, pixmap);
         QCOMPARE((int(pixel[0]) << 16) | (int(pixel[1]) << 8) | int(pixel[2]), expectedRgb);
         const auto inspection = paperbox::test::inspectDocumentText(context, document);
         QVERIFY2(inspection.error.isEmpty(), qPrintable(inspection.error));
@@ -942,9 +985,9 @@ class TestEpub : public QObject {
         QTest::addColumn<bool>("pageEnd");
         QTest::addColumn<bool>("clear");
         QTest::addColumn<bool>("useImageAttributes");
-        for (const auto& side : {QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("none")}) {
-            for (const auto& display : {QStringLiteral("inline"), QStringLiteral("block")}) {
-                for (const bool pageEnd : {false, true}) {
+        for (const auto& side : { QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("none") }) {
+            for (const auto& display : { QStringLiteral("inline"), QStringLiteral("block") }) {
+                for (const bool pageEnd : { false, true }) {
                     QTest::newRow(qPrintable(side + '-' + display + (pageEnd ? "-page-end" : "")))
                         << side << display << pageEnd << false << false;
                 }
@@ -999,13 +1042,25 @@ class TestEpub : public QObject {
         fz_var(document);
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         bool failed = false;
-        fz_try(context) { document = fz_open_document(context, QFile::encodeName(html.fileName()).constData()); }
-        fz_catch(context) { failed = true; }
+        fz_try(context)
+        {
+            document = fz_open_document(context, QFile::encodeName(html.fileName()).constData());
+        }
+        fz_catch(context)
+        {
+            failed = true;
+        }
         QVERIFY2(!failed, fz_caught_message(context));
         // Repeated layout must discard the previous float list and recompute wrapping.
-        for (const float width : {240.0f, 180.0f, 240.0f}) {
-            fz_try(context) { fz_layout_document(context, document, width, 240, 12); }
-            fz_catch(context) { failed = true; }
+        for (const float width : { 240.0f, 180.0f, 240.0f }) {
+            fz_try(context)
+            {
+                fz_layout_document(context, document, width, 240, 12);
+            }
+            fz_catch(context)
+            {
+                failed = true;
+            }
             QVERIFY2(!failed, fz_caught_message(context));
             const auto inspection = ::paperbox::test::inspectDocumentText(context, document);
             QVERIFY2(inspection.error.isEmpty(), qPrintable(inspection.error));
@@ -1076,8 +1131,8 @@ class TestEpub : public QObject {
             << image + image + "<p style='padding-top:40pt'>Beside</p><p style='clear:both'>After</p>"
             << QString("img + img { height:20pt; }") << false << 2;
         QTest::newRow("float-source-order-after-rewind")
-            << image + "<div style='height:40pt'></div>" + image + "<div style='margin-top:-40pt'>" + image +
-                   "</div><p style='clear:both'>After</p>"
+            << image + "<div style='height:40pt'></div>" + image + "<div style='margin-top:-40pt'>" + image
+                + "</div><p style='clear:both'>After</p>"
             << QString("img { height:20pt; } body > img:first-child { height:100pt; }") << false << 3;
 
         QTest::newRow("float-page-order")
@@ -1120,16 +1175,25 @@ class TestEpub : public QObject {
         fz_var(document);
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         bool failed = false;
-        fz_try(context) { document = fz_open_document(context, QFile::encodeName(html.fileName()).constData()); }
-        fz_catch(context) { failed = true; }
+        fz_try(context)
+        {
+            document = fz_open_document(context, QFile::encodeName(html.fileName()).constData());
+        }
+        fz_catch(context)
+        {
+            failed = true;
+        }
         QVERIFY2(!failed, fz_caught_message(context));
-        for (const float width : {240.0f, 180.0f, 240.0f}) {
+        for (const float width : { 240.0f, 180.0f, 240.0f }) {
             fz_try(context)
             {
                 fz_layout_document(context, document, width, 240, 12);
                 (void)fz_count_pages(context, document);
             }
-            fz_catch(context) { failed = true; }
+            fz_catch(context)
+            {
+                failed = true;
+            }
             QCOMPARE(failed, invalid);
             if (invalid) {
                 QVERIFY(QString::fromUtf8(fz_caught_message(context)).contains("non-finite floating image"));
@@ -1151,8 +1215,8 @@ class TestEpub : public QObject {
                 QVERIFY(after.origin.y > inspection.lines.value(QStringLiteral("[image]")).origin.y);
             }
 
-            if (QByteArray(QTest::currentDataTag()) == "same-side-floats" ||
-                QByteArray(QTest::currentDataTag()) == "opposing-floats") {
+            if (QByteArray(QTest::currentDataTag()) == "same-side-floats"
+                || QByteArray(QTest::currentDataTag()) == "opposing-floats") {
                 QVERIFY(inspection.images[0].x1 <= inspection.images[1].x0);
                 QVERIFY(std::abs(inspection.images[0].y0 - inspection.images[1].y0) < 0.01f);
                 QVERIFY(after.origin.y >= inspection.images[1].y1);
@@ -1190,7 +1254,7 @@ class TestEpub : public QObject {
         QTest::addColumn<QString>("display");
         QTest::addColumn<QString>("dimensions");
         QTest::addColumn<bool>("small");
-        for (const auto& display : {QStringLiteral("inline"), QStringLiteral("block")}) {
+        for (const auto& display : { QStringLiteral("inline"), QStringLiteral("block") }) {
             QTest::newRow(qPrintable(display + "-wide"))
                 << display << QStringLiteral("width='902' height='484'") << false;
             QTest::newRow(qPrintable(display + "-intrinsic")) << display << QString() << false;
@@ -1269,10 +1333,19 @@ class TestEpub : public QObject {
                 fz_run_page(doc.context(), page, &device->super, fz_identity, nullptr);
                 fz_close_device(doc.context(), &device->super);
             }
-            fz_always(doc.context()) { fz_drop_page(doc.context(), page); }
-            fz_catch(doc.context()) { fz_rethrow(doc.context()); }
+            fz_always(doc.context())
+            {
+                fz_drop_page(doc.context(), page);
+            }
+            fz_catch(doc.context())
+            {
+                fz_rethrow(doc.context());
+            }
         }
-        fz_catch(doc.context()) { QFAIL(fz_caught_message(doc.context())); }
+        fz_catch(doc.context())
+        {
+            QFAIL(fz_caught_message(doc.context()));
+        }
         QVERIFY2(device->bounds.x1 <= geometry.widthPoints + 0.01,
                  qPrintable(QStringLiteral("Block right edge: %1pt").arg(device->bounds.x1)));
     }
@@ -1313,36 +1386,36 @@ class TestEpub : public QObject {
         QTest::addColumn<QString>("media");
         QTest::addColumn<bool>("linked");
         QTest::addColumn<bool>("applies");
-        const std::array cases{
-            std::pair{"", true},
-            std::pair{"media=''", true},
-            std::pair{"media='screen'", true},
-            std::pair{"media='   '", true},
-            std::pair{"media=', print, '", false},
-            std::pair{"media='all'", true},
-            std::pair{"media='print'", false},
-            std::pair{"media='speech'", false},
-            std::pair{"media='print, speech'", false},
-            std::pair{"media='print, screen'", true},
-            std::pair{"media='print, all'", true},
-            std::pair{"media='  ScReEn  '", true},
-            std::pair{"media='  PRINT  '", false},
-            std::pair{"media='only screen'", true},
-            std::pair{"media='only print'", false},
-            std::pair{"media='not screen'", false},
-            std::pair{"media='not print'", true},
-            std::pair{"media='NOT ALL'", false},
-            std::pair{"media='not unknown'", true},
-            std::pair{"media='only not screen'", false},
-            std::pair{"media='not'", false},
+        const std::array cases {
+            std::pair { "", true },
+            std::pair { "media=''", true },
+            std::pair { "media='screen'", true },
+            std::pair { "media='   '", true },
+            std::pair { "media=', print, '", false },
+            std::pair { "media='all'", true },
+            std::pair { "media='print'", false },
+            std::pair { "media='speech'", false },
+            std::pair { "media='print, speech'", false },
+            std::pair { "media='print, screen'", true },
+            std::pair { "media='print, all'", true },
+            std::pair { "media='  ScReEn  '", true },
+            std::pair { "media='  PRINT  '", false },
+            std::pair { "media='only screen'", true },
+            std::pair { "media='only print'", false },
+            std::pair { "media='not screen'", false },
+            std::pair { "media='not print'", true },
+            std::pair { "media='NOT ALL'", false },
+            std::pair { "media='not unknown'", true },
+            std::pair { "media='only not screen'", false },
+            std::pair { "media='not'", false },
             // Viewport conditions remain unsupported at stylesheet-load time.
-            std::pair{"media='screen and (min-width: 1px)'", false},
-            std::pair{"media='print and (min-width: 1px)'", false},
-            std::pair{"media='screen and (unknown: screen, all)'", false},
-            std::pair{"media='screen and (unknown: screen, all), screen'", true},
-            std::pair{"media='screen and (unknown: &quot;, all&quot;)'", false},
+            std::pair { "media='screen and (min-width: 1px)'", false },
+            std::pair { "media='print and (min-width: 1px)'", false },
+            std::pair { "media='screen and (unknown: screen, all)'", false },
+            std::pair { "media='screen and (unknown: screen, all), screen'", true },
+            std::pair { "media='screen and (unknown: &quot;, all&quot;)'", false },
         };
-        for (const bool linked : {false, true}) {
+        for (const bool linked : { false, true }) {
             for (const auto& [media, applies] : cases) {
                 const auto name = QStringLiteral("%1:%2").arg(linked ? "link" : "style", media).toUtf8();
                 QTest::newRow(name.constData()) << QString::fromLatin1(media) << linked << applies;
@@ -1365,9 +1438,9 @@ class TestEpub : public QObject {
         QVERIFY(stylesheet.open(QIODevice::WriteOnly));
         QCOMPARE(stylesheet.write(css), css.size());
         stylesheet.close();
-        const auto style =
-            linked ? QStringLiteral("<link rel='stylesheet' type='text/css' href='style.css' %1>").arg(media)
-                   : QStringLiteral("<style type='text/css' %1>%2</style>").arg(media, QString::fromLatin1(css));
+        const auto style = linked
+            ? QStringLiteral("<link rel='stylesheet' type='text/css' href='style.css' %1>").arg(media)
+            : QStringLiteral("<style type='text/css' %1>%2</style>").arg(media, QString::fromLatin1(css));
         const auto content = QStringLiteral("<html><head>%1</head><body class='noprint'>"
                                             "<p>Visible</p></body></html>")
                                  .arg(style)
@@ -1388,7 +1461,10 @@ class TestEpub : public QObject {
             document = fz_open_document(context, path.constData());
             fz_layout_document(context, document, 400, 600, 12);
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const auto inspection = paperbox::test::inspectDocumentText(context, document);
@@ -1461,20 +1537,33 @@ class TestEpub : public QObject {
         fz_var(document);
         QString error;
         const auto path = QFile::encodeName(html.fileName());
-        fz_try(context) { document = fz_open_document(context, path.constData()); }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_try(context)
+        {
+            document = fz_open_document(context, path.constData());
+        }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        for (const float base : {10.0f, 20.0f, 10.0f}) {
-            fz_try(context) { fz_layout_document(context, document, 1000, 4000, base); }
-            fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        for (const float base : { 10.0f, 20.0f, 10.0f }) {
+            fz_try(context)
+            {
+                fz_layout_document(context, document, 1000, 4000, base);
+            }
+            fz_catch(context)
+            {
+                error = QString::fromUtf8(fz_caught_message(context));
+            }
             QVERIFY2(error.isEmpty(), qPrintable(error));
             const auto inspection = paperbox::test::inspectDocumentText(context, document);
             QVERIFY2(inspection.error.isEmpty(), qPrintable(inspection.error));
             const float root = rootScale * base + rootFixed;
-            const QMap<QString, float> expected{{"Paragraph", root}, {"Heading", 1.35f * root}, {"List", root},
-                                                {"Nestedrem", root}, {"Nestedem", 3 * root},    {"Percent", root},
-                                                {"Fixed", 16},       {"Inherited", 2 * root}};
+            const QMap<QString, float> expected { { "Paragraph", root },    { "Heading", 1.35f * root },
+                                                  { "List", root },         { "Nestedrem", root },
+                                                  { "Nestedem", 3 * root }, { "Percent", root },
+                                                  { "Fixed", 16 },          { "Inherited", 2 * root } };
             for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
                 QVERIFY2(inspection.lines.contains(it.key()), qPrintable(it.key()));
                 QVERIFY2(std::abs(inspection.lines[it.key()].size - it.value()) < 0.01f, qPrintable(it.key()));
@@ -1516,13 +1605,25 @@ class TestEpub : public QObject {
         fz_var(document);
         QString error;
         const auto path = QFile::encodeName(html.fileName());
-        fz_try(context) { document = fz_open_document(context, path.constData()); }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_try(context)
+        {
+            document = fz_open_document(context, path.constData());
+        }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        for (const float base : {10.0f, 20.0f, 10.0f}) {
-            fz_try(context) { fz_layout_document(context, document, 1000, 1000, base); }
-            fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        for (const float base : { 10.0f, 20.0f, 10.0f }) {
+            fz_try(context)
+            {
+                fz_layout_document(context, document, 1000, 1000, base);
+            }
+            fz_catch(context)
+            {
+                error = QString::fromUtf8(fz_caught_message(context));
+            }
             QVERIFY2(error.isEmpty(), qPrintable(error));
             const auto inspection = paperbox::test::inspectDocumentText(context, document);
             QVERIFY2(inspection.error.isEmpty(), qPrintable(inspection.error));
@@ -1549,7 +1650,7 @@ class TestEpub : public QObject {
                 .toUtf8();
         ::paperbox::worker::engine::EpubDocument owner;
         auto* context = owner.context();
-        for (const float base : {10.0f, 20.0f}) {
+        for (const float base : { 10.0f, 20.0f }) {
             fz_buffer* buffer = nullptr;
             fz_story* story = nullptr;
             fz_display_list* list = nullptr;
@@ -1568,12 +1669,12 @@ class TestEpub : public QObject {
             fz_var(placements);
             fz_var(correctSize);
             const float root = rootScale * base + rootFixed;
-            const fz_rect bounds{0, 0, 1000, 4 * root + 0.1f};
+            const fz_rect bounds { 0, 0, 1000, 4 * root + 0.1f };
             fz_try(context)
             {
-                buffer =
-                    fz_new_buffer_from_copied_data(context, reinterpret_cast<const unsigned char*>(content.constData()),
-                                                   static_cast<std::size_t>(content.size()));
+                buffer = fz_new_buffer_from_copied_data(context,
+                                                        reinterpret_cast<const unsigned char*>(content.constData()),
+                                                        static_cast<std::size_t>(content.size()));
                 story = fz_new_story(context, buffer, nullptr, base, nullptr);
                 int more = 1;
                 while (more && placements < 8) {
@@ -1611,7 +1712,10 @@ class TestEpub : public QObject {
                 fz_drop_story(context, story);
                 fz_drop_buffer(context, buffer);
             }
-            fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+            fz_catch(context)
+            {
+                error = QString::fromUtf8(fz_caught_message(context));
+            }
             QVERIFY2(error.isEmpty(), qPrintable(error));
             QCOMPARE(characters, 8);
             QVERIFY(placements > 1 && placements < 8);
@@ -1634,7 +1738,7 @@ class TestEpub : public QObject {
         QVERIFY(!doc.isLocked());
         QVERIFY(doc.pageCount() > 0);
 
-        const auto meta = doc.metadata({"title"}, &error);
+        const auto meta = doc.metadata({ "title" }, &error);
         QCOMPARE(QString::fromStdString(meta.mimeType), QStringLiteral("application/epub+zip"));
         QVERIFY(meta.values.contains("title"));
         QCOMPARE(QString::fromStdString(meta.values.at("title")), QStringLiteral("Test EPUB"));
@@ -1661,7 +1765,7 @@ class TestEpub : public QObject {
     void testUriExtraction_data()
     {
         QTest::addColumn<QString>("name");
-        for (const auto* name : {"sample.epub", "linked.epub", "styled-linked.epub"})
+        for (const auto* name : { "sample.epub", "linked.epub", "styled-linked.epub" })
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -1711,8 +1815,8 @@ class TestEpub : public QObject {
         using namespace ::paperbox::internal::protocol;
         QFile file(QStringLiteral(TEST_EPUB_DIR "/linked.epub"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ::paperbox::worker::runtime::CommandService service({});
-        const auto opened = service.openFdResponse(1, ::dup(file.handle()), "linked.epub", {}, DocumentType::Epub);
+        ::paperbox::worker::runtime::CommandService service({ });
+        const auto opened = service.openFdResponse(1, ::dup(file.handle()), "linked.epub", { }, DocumentType::Epub);
         QVERIFY(!opened.error);
         const auto generation = std::get<OpenResponse>(opened.payload).linkGeneration;
         QVERIFY(!service.hasPendingPageLinks());
@@ -1725,23 +1829,24 @@ class TestEpub : public QObject {
         const auto found =
             std::find_if(uris.begin(), uris.end(), [](const auto& link) { return !link.target.external; });
         QVERIFY(found != uris.end());
-        const auto resolved = service.dispatch({2, ResolveLinkRequest{found->target.uri, generation}});
+        const auto resolved = service.dispatch({ 2, ResolveLinkRequest { found->target.uri, generation } });
         QVERIFY(!resolved.error);
         QVERIFY(std::get<ResolveLinkResponse>(resolved.payload).target.valid);
-        const auto obsolete = service.dispatch({3, ResolveLinkRequest{found->target.uri, generation + 1}});
+        const auto obsolete = service.dispatch({ 3, ResolveLinkRequest { found->target.uri, generation + 1 } });
         QVERIFY(obsolete.error);
-        const auto broken = service.dispatch({4, ResolveLinkRequest{"nonexistent.html", generation}});
+        const auto broken = service.dispatch({ 4, ResolveLinkRequest { "nonexistent.html", generation } });
         QVERIFY(!broken.error);
         QVERIFY(!std::get<ResolveLinkResponse>(broken.payload).target.valid);
         const auto cacheSize = epub->resolvedLinkCacheSize();
         service.cancelPageLinks(); // No pending sweep: leave on-demand destinations cached.
         QCOMPARE(epub->resolvedLinkCacheSize(), cacheSize);
-        const auto repeated = service.dispatch({5, ResolveLinkRequest{"nonexistent.html", generation}});
+        const auto repeated = service.dispatch({ 5, ResolveLinkRequest { "nonexistent.html", generation } });
         QVERIFY(!repeated.error);
         QCOMPARE(epub->resolvedLinkCacheSize(), cacheSize);
-        const auto replacement = service.openFdResponse(6, ::dup(file.handle()), "linked.epub", {}, DocumentType::Epub);
+        const auto replacement =
+            service.openFdResponse(6, ::dup(file.handle()), "linked.epub", { }, DocumentType::Epub);
         QVERIFY(!replacement.error);
-        const auto old = service.dispatch({7, ResolveLinkRequest{found->target.uri, generation}});
+        const auto old = service.dispatch({ 7, ResolveLinkRequest { found->target.uri, generation } });
         QVERIFY(old.error);
         const auto* replaced = static_cast<const ::paperbox::worker::engine::EpubDocument*>(service.document());
         QCOMPARE(replaced->resolvedLinkCacheSize(), 0u);
@@ -1779,21 +1884,22 @@ class TestEpub : public QObject {
         ::paperbox::internal::ipc::FdChannel sender;
         QVERIFY(sender.connect(path, &error));
         QVERIFY(receiver.accept(&error));
-        ::paperbox::worker::runtime::CommandService service({.sandbox = {}, .fdChannel = &receiver});
+        ::paperbox::worker::runtime::CommandService service({ .sandbox = { }, .fdChannel = &receiver });
         QFile file(QStringLiteral(TEST_EPUB_DIR "/") + name);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        const auto opened = service.openFdResponse(1, ::dup(file.handle()), name.toStdString(), {}, DocumentType::Epub);
+        const auto opened =
+            service.openFdResponse(1, ::dup(file.handle()), name.toStdString(), { }, DocumentType::Epub);
         QVERIFY(!opened.error);
         const auto generation = std::get<OpenResponse>(opened.payload).linkGeneration;
         const auto* epub = static_cast<const ::paperbox::worker::engine::EpubDocument*>(service.document());
         QCOMPARE(epub->resolvedLinkCacheSize(), 0u);
-        RenderRequest request{0, 600, 850, std::nullopt};
+        RenderRequest request { 0, 600, 850, std::nullopt };
         request.includeLinks = include;
         request.generation = generation + (stale ? 1 : 0);
         if (tile)
-            request.tile = RenderTile{0, 0, 100, 100};
+            request.tile = RenderTile { 0, 0, 100, 100 };
         for (int repeat = 0; repeat < 3; ++repeat) {
-            const auto response = service.dispatch({static_cast<std::uint64_t>(2 + repeat * 2), request});
+            const auto response = service.dispatch({ static_cast<std::uint64_t>(2 + repeat * 2), request });
             QVERIFY(!response.error); // Optional metadata never makes the frame fail.
             const auto& rendered = std::get<RenderResponse>(response.payload);
             QCOMPARE(rendered.links.has_value(), include);
@@ -1816,8 +1922,8 @@ class TestEpub : public QObject {
                 QVERIFY(frame);
             }
             const auto released =
-                service.dispatch({static_cast<std::uint64_t>(3 + repeat * 2),
-                                  ReleaseFrameSlotRequest{rendered.frame.slotId, rendered.frame.leaseId}});
+                service.dispatch({ static_cast<std::uint64_t>(3 + repeat * 2),
+                                   ReleaseFrameSlotRequest { rendered.frame.slotId, rendered.frame.leaseId } });
             QVERIFY(!released.error);
         }
         QVERIFY(!service.hasPendingPageLinks());
@@ -1947,13 +2053,13 @@ class TestEpub : public QObject {
         std::string error;
         QVERIFY2(document.openFd(::dup(file.handle()), "sample.epub", &error), error.c_str());
 
-        const auto unknown = document.metadata({"no-such-key"}, &error);
+        const auto unknown = document.metadata({ "no-such-key" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QVERIFY(unknown.values.empty());
 
-        const auto first = document.metadata({}, &error);
+        const auto first = document.metadata({ }, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto second = document.metadata({}, &error);
+        const auto second = document.metadata({ }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QVERIFY(first.values.find("hash") != first.values.end());
         QCOMPARE(second.values.at("hash"), first.values.at("hash"));
@@ -1978,7 +2084,7 @@ class TestEpub : public QObject {
 
         std::vector<std::uint8_t> coldPixels(400U * 300U * 4U);
         std::vector<std::uint8_t> acceleratedPixels(400U * 300U * 4U);
-        const ::paperbox::worker::engine::DocumentBase::RenderRequest request{0, 400, 300, std::nullopt};
+        const ::paperbox::worker::engine::DocumentBase::RenderRequest request { 0, 400, 300, std::nullopt };
         QVERIFY2(cold.renderToBuffer(request, coldPixels.data(), 400U * 4U, &error), error.c_str());
         QVERIFY2(accelerated.renderToBuffer(request, acceleratedPixels.data(), 400U * 4U, &error), error.c_str());
         QCOMPARE(acceleratedPixels, coldPixels);
@@ -1995,7 +2101,7 @@ class TestEpub : public QObject {
 
         // Default settings keep the white background.
         std::vector<std::uint8_t> pixels(400U * 300U * 4U);
-        const ::paperbox::worker::engine::DocumentBase::RenderRequest request{0, 400, 300, std::nullopt};
+        const ::paperbox::worker::engine::DocumentBase::RenderRequest request { 0, 400, 300, std::nullopt };
         QVERIFY2(document.renderToBuffer(request, pixels.data(), 400U * 4U, &error), error.c_str());
         QCOMPARE(pixels[0], 0xFF);
         QCOMPARE(pixels[3], 0xFF);
@@ -2024,7 +2130,7 @@ class TestEpub : public QObject {
 
         std::vector<std::uint8_t> first(400U * 300U * 4U);
         std::vector<std::uint8_t> second(400U * 300U * 4U);
-        const ::paperbox::worker::engine::DocumentBase::RenderRequest request{0, 400, 300, std::nullopt};
+        const ::paperbox::worker::engine::DocumentBase::RenderRequest request { 0, 400, 300, std::nullopt };
         QVERIFY2(document.renderToBuffer(request, first.data(), 400U * 4U, &error), error.c_str());
         QVERIFY(document.isPageCached(0));
         QVERIFY2(document.renderToBuffer(request, second.data(), 400U * 4U, &error), error.c_str());
@@ -2048,7 +2154,7 @@ class TestEpub : public QObject {
 
         ::paperbox::worker::engine::EpubDocument document;
         std::string error;
-        const std::vector<std::uint8_t> invalidAccelerator{0xde, 0xad, 0xbe, 0xef};
+        const std::vector<std::uint8_t> invalidAccelerator { 0xde, 0xad, 0xbe, 0xef };
         QVERIFY2(document.openFdWithAccelerator(::dup(file.handle()), "sample.epub", invalidAccelerator, &error),
                  error.c_str());
         QVERIFY2(error.empty(), error.c_str());
@@ -2067,9 +2173,9 @@ class TestEpub : public QObject {
         QVERIFY2(doc.openFd(::dup(file.handle()), "sample.epub", &error), error.c_str());
         file.close();
 
-        const auto first = doc.fonts({}, &error);
+        const auto first = doc.fonts({ }, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto second = doc.fonts({0}, &error);
+        const auto second = doc.fonts({ 0 }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(first.size(), second.size());
         QVERIFY(first.empty());
@@ -2091,7 +2197,7 @@ class TestEpub : public QObject {
         const QString fullPath = directory.filePath(QStringLiteral("full.pdf"));
         const int fullFd = ::open(fullPath.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fullFd >= 0);
-        QVERIFY2(printDocument(document, fullFd, {}, &error), error.c_str());
+        QVERIFY2(printDocument(document, fullFd, { }, &error), error.c_str());
 
         QFile fullFile(fullPath);
         QVERIFY(fullFile.open(QIODevice::ReadOnly));
@@ -2104,7 +2210,7 @@ class TestEpub : public QObject {
         const QString selectedPath = directory.filePath(QStringLiteral("selected.pdf"));
         const int selectedFd = ::open(selectedPath.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         QVERIFY(selectedFd >= 0);
-        QVERIFY2(printDocument(document, selectedFd, {0}, &error), error.c_str());
+        QVERIFY2(printDocument(document, selectedFd, { 0 }, &error), error.c_str());
 
         QFile selectedFile(selectedPath);
         QVERIFY(selectedFile.open(QIODevice::ReadOnly));
@@ -2129,30 +2235,30 @@ class TestEpub : public QObject {
         const int initialPageCount = doc.pageCount();
 
         std::vector<std::uint8_t> buffer1(800 * 600 * 4);
-        QVERIFY(doc.renderToBuffer({0, 800, 600, std::nullopt}, buffer1.data(), 800 * 4, &error));
+        QVERIFY(doc.renderToBuffer({ 0, 800, 600, std::nullopt }, buffer1.data(), 800 * 4, &error));
         QVERIFY2(error.empty(), error.c_str());
 
         std::vector<std::uint8_t> buffer2(400 * 800 * 4);
-        QVERIFY(doc.renderToBuffer({0, 400, 800, std::nullopt}, buffer2.data(), 400 * 4, &error));
+        QVERIFY(doc.renderToBuffer({ 0, 400, 800, std::nullopt }, buffer2.data(), 400 * 4, &error));
         QVERIFY2(error.empty(), error.c_str());
 
-        const std::array tiles{
-            ::paperbox::worker::engine::DocumentBase::RenderTile{0, 0, 200, 300},
-            ::paperbox::worker::engine::DocumentBase::RenderTile{50, 100, 200, 300},
-            ::paperbox::worker::engine::DocumentBase::RenderTile{200, 500, 200, 300},
-            ::paperbox::worker::engine::DocumentBase::RenderTile{300, 0, 100, 800},
+        const std::array tiles {
+            ::paperbox::worker::engine::DocumentBase::RenderTile { 0, 0, 200, 300 },
+            ::paperbox::worker::engine::DocumentBase::RenderTile { 50, 100, 200, 300 },
+            ::paperbox::worker::engine::DocumentBase::RenderTile { 200, 500, 200, 300 },
+            ::paperbox::worker::engine::DocumentBase::RenderTile { 300, 0, 100, 800 },
         };
         for (const auto& tile : tiles) {
             const auto tileWidth = static_cast<std::size_t>(tile.width);
             const auto tileHeight = static_cast<std::size_t>(tile.height);
             const auto tileStride = tileWidth * 4U;
             std::vector<std::uint8_t> tileBuffer(tileWidth * tileHeight * 4U);
-            QVERIFY2(doc.renderToBuffer({0, 400, 800, tile}, tileBuffer.data(), tileStride, &error), error.c_str());
+            QVERIFY2(doc.renderToBuffer({ 0, 400, 800, tile }, tileBuffer.data(), tileStride, &error), error.c_str());
             QVERIFY2(error.empty(), error.c_str());
             for (int row = 0; row < tile.height; ++row) {
-                const auto* expected = buffer2.data() +
-                                       (static_cast<std::size_t>(tile.y) + static_cast<std::size_t>(row)) * 400U * 4U +
-                                       static_cast<std::size_t>(tile.x) * 4U;
+                const auto* expected = buffer2.data()
+                    + (static_cast<std::size_t>(tile.y) + static_cast<std::size_t>(row)) * 400U * 4U
+                    + static_cast<std::size_t>(tile.x) * 4U;
                 const auto* actual = tileBuffer.data() + static_cast<std::size_t>(row) * tileStride;
                 QVERIFY(std::equal(actual, actual + tileWidth * 4U, expected));
             }
@@ -2161,16 +2267,17 @@ class TestEpub : public QObject {
         const auto paddedTile = tiles[1];
         const std::size_t paddedStride = static_cast<std::size_t>(paddedTile.width) * 4U + 8U;
         std::vector<std::uint8_t> paddedBuffer(paddedStride * paddedTile.height, 0xa5);
-        QVERIFY2(doc.renderToBuffer({0, 400, 800, paddedTile}, paddedBuffer.data(), paddedStride, &error),
+        QVERIFY2(doc.renderToBuffer({ 0, 400, 800, paddedTile }, paddedBuffer.data(), paddedStride, &error),
                  error.c_str());
         QVERIFY2(error.empty(), error.c_str());
         for (int row = 0; row < paddedTile.height; ++row) {
-            const auto* expected =
-                buffer2.data() + (static_cast<std::size_t>(paddedTile.y) + static_cast<std::size_t>(row)) * 400U * 4U +
-                static_cast<std::size_t>(paddedTile.x) * 4U;
+            const auto* expected = buffer2.data()
+                + (static_cast<std::size_t>(paddedTile.y) + static_cast<std::size_t>(row)) * 400U * 4U
+                + static_cast<std::size_t>(paddedTile.x) * 4U;
             const auto* actual = paddedBuffer.data() + static_cast<std::size_t>(row) * paddedStride;
             QVERIFY(std::equal(actual, actual + static_cast<std::size_t>(paddedTile.width) * 4U, expected));
-            QVERIFY(std::all_of(actual + static_cast<std::size_t>(paddedTile.width) * 4U, actual + paddedStride,
+            QVERIFY(std::all_of(actual + static_cast<std::size_t>(paddedTile.width) * 4U,
+                                actual + paddedStride,
                                 [](std::uint8_t value) { return value == 0xa5; }));
         }
 
@@ -2215,11 +2322,11 @@ class TestEpub : public QObject {
             double heightMillimeters;
         };
 
-        const std::array cases{PageSizeCase{::paperbox::model::EpubPageSize::B5, 176, 250},
-                               PageSizeCase{::paperbox::model::EpubPageSize::A5, 148, 210},
-                               PageSizeCase{::paperbox::model::EpubPageSize::SixByNine, 152, 229},
-                               PageSizeCase{::paperbox::model::EpubPageSize::Letter, 216, 279},
-                               PageSizeCase{::paperbox::model::EpubPageSize::A3, 297, 420}};
+        const std::array cases { PageSizeCase { ::paperbox::model::EpubPageSize::B5, 176, 250 },
+                                 PageSizeCase { ::paperbox::model::EpubPageSize::A5, 148, 210 },
+                                 PageSizeCase { ::paperbox::model::EpubPageSize::SixByNine, 152, 229 },
+                                 PageSizeCase { ::paperbox::model::EpubPageSize::Letter, 216, 279 },
+                                 PageSizeCase { ::paperbox::model::EpubPageSize::A3, 297, 420 } };
 
         QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -2319,11 +2426,11 @@ class TestEpub : public QObject {
             const auto boxes = doc.textBoxes(page, 72, 72, 10000, false, &error);
             QVERIFY2(error.empty(), error.c_str());
             const double marginX = customCss.isEmpty()
-                                       ? geometry.widthPoints * ::paperbox::worker::engine::constant::PageMarginFraction
-                                       : pageMargin;
-            const double marginY =
-                customCss.isEmpty() ? geometry.heightPoints * ::paperbox::worker::engine::constant::PageMarginFraction
-                                    : pageMargin;
+                ? geometry.widthPoints * ::paperbox::worker::engine::constant::PageMarginFraction
+                : pageMargin;
+            const double marginY = customCss.isEmpty()
+                ? geometry.heightPoints * ::paperbox::worker::engine::constant::PageMarginFraction
+                : pageMargin;
             QString line;
             for (const auto& box : boxes) {
                 QVERIFY(box.left >= marginX - 0.01);
@@ -2376,8 +2483,10 @@ class TestEpub : public QObject {
         QTest::addColumn<QString>("width");
         QTest::addColumn<QString>("maximum");
         QTest::addColumn<float>("expectedWidth");
-        for (const auto& tag : {QStringLiteral("figure"), QStringLiteral("div"), QStringLiteral("inline-image"),
-                                QStringLiteral("block-image")}) {
+        for (const auto& tag : { QStringLiteral("figure"),
+                                 QStringLiteral("div"),
+                                 QStringLiteral("inline-image"),
+                                 QStringLiteral("block-image") }) {
             const auto add = [&](const char* name, const char* width, const char* maximum, float expected) {
                 const auto row = tag.toLatin1() + '-' + name;
                 QTest::newRow(row.constData())
@@ -2415,13 +2524,12 @@ class TestEpub : public QObject {
         QFile html(directory.filePath(QStringLiteral("figure.html")));
         QVERIFY(html.open(QIODevice::WriteOnly));
         const bool standaloneImage = tag.endsWith(QStringLiteral("-image"));
-        const auto illustration =
-            standaloneImage
-                ? QStringLiteral("<img class='illustration' style='display: %1' src='image.png'/>")
-                      .arg(tag == QStringLiteral("block-image") ? QStringLiteral("block") : QStringLiteral("inline"))
-                : QStringLiteral("<%1 class='illustration'><img src='image.png'/>"
-                                 "<figcaption>AUCKLAND FROM THE SUMMIT OF MOUNT EDEN.</figcaption></%1>")
-                      .arg(tag);
+        const auto illustration = standaloneImage
+            ? QStringLiteral("<img class='illustration' style='display: %1' src='image.png'/>")
+                  .arg(tag == QStringLiteral("block-image") ? QStringLiteral("block") : QStringLiteral("inline"))
+            : QStringLiteral("<%1 class='illustration'><img src='image.png'/>"
+                             "<figcaption>AUCKLAND FROM THE SUMMIT OF MOUNT EDEN.</figcaption></%1>")
+                  .arg(tag);
         const auto content = QStringLiteral("<html><head><style>@page { margin: 18pt; } html { font-size: 10pt; }"
                                             "body { margin: 0; font-size: 12pt; }"
                                             ".illustration { margin: 0; width: %1; max-width: %2; text-align: center; }"
@@ -2437,14 +2545,26 @@ class TestEpub : public QObject {
         fz_var(document);
         QString error;
         const auto path = QFile::encodeName(html.fileName());
-        fz_try(context) { document = fz_open_document(context, path.constData()); }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_try(context)
+        {
+            document = fz_open_document(context, path.constData());
+        }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         const auto cleanup = qScopeGuard([&] { fz_drop_document(context, document); });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         // Repeated layout must resolve percentages against the new containing block.
-        for (const float pageWidth : {240.0f, 300.0f, 240.0f}) {
-            fz_try(context) { fz_layout_document(context, document, pageWidth, 600, 12); }
-            fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        for (const float pageWidth : { 240.0f, 300.0f, 240.0f }) {
+            fz_try(context)
+            {
+                fz_layout_document(context, document, pageWidth, 600, 12);
+            }
+            fz_catch(context)
+            {
+                error = QString::fromUtf8(fz_caught_message(context));
+            }
             QVERIFY2(error.isEmpty(), qPrintable(error));
             const auto inspection = ::paperbox::test::inspectDocumentText(context, document);
             QVERIFY2(inspection.error.isEmpty(), qPrintable(inspection.error));
@@ -2460,8 +2580,8 @@ class TestEpub : public QObject {
             if (standaloneImage || expectedWidth == 0)
                 continue;
             std::array<fz_quad, 16> quads;
-            const int count = fz_search_page_number(context, document, 0, "AUCKLAND FROM THE SUMMIT OF MOUNT EDEN.",
-                                                    nullptr, quads.data(), quads.size());
+            const int count = fz_search_page_number(
+                context, document, 0, "AUCKLAND FROM THE SUMMIT OF MOUNT EDEN.", nullptr, quads.data(), quads.size());
             QVERIFY(count > 0);
             for (int index = 0; index < count; ++index) {
                 const auto caption = fz_rect_from_quad(quads[static_cast<std::size_t>(index)]);
@@ -2478,14 +2598,23 @@ class TestEpub : public QObject {
         QTest::addColumn<bool>("inlineText");
         QTest::addColumn<bool>("nearPageEnd");
         QTest::addColumn<bool>("secondImage");
-        for (const auto* alignment : {"baseline", "middle", "text-top", "text-bottom", "top", "bottom", "sub", "super",
-                                      "25%", "-25%", "18pt", "-18pt"}) {
-            for (const int height : {6, 80, 180}) {
-                for (const bool inlineText : {false, true}) {
-                    for (const bool nearPageEnd : {false, true}) {
-                        const QByteArray name = QByteArray(alignment) + '-' + QByteArray::number(height) +
-                                                (inlineText ? "-inline" : "-alone") +
-                                                (nearPageEnd ? "-page-end" : "-page-start");
+        for (const auto* alignment : { "baseline",
+                                       "middle",
+                                       "text-top",
+                                       "text-bottom",
+                                       "top",
+                                       "bottom",
+                                       "sub",
+                                       "super",
+                                       "25%",
+                                       "-25%",
+                                       "18pt",
+                                       "-18pt" }) {
+            for (const int height : { 6, 80, 180 }) {
+                for (const bool inlineText : { false, true }) {
+                    for (const bool nearPageEnd : { false, true }) {
+                        const QByteArray name = QByteArray(alignment) + '-' + QByteArray::number(height)
+                            + (inlineText ? "-inline" : "-alone") + (nearPageEnd ? "-page-end" : "-page-start");
                         QTest::newRow(name.constData())
                             << QString::fromLatin1(alignment) << height << inlineText << nearPageEnd << false;
                         QTest::newRow((name + "-mixed-images").constData())
@@ -2552,7 +2681,7 @@ class TestEpub : public QObject {
         int imageCount = 0;
         bool fitsPage = true;
         bool failed = false;
-        fz_stext_options options{};
+        fz_stext_options options { };
         options.flags = FZ_STEXT_PRESERVE_IMAGES;
         const QByteArray path = QFile::encodeName(html.fileName());
         fz_try(context)
@@ -2596,7 +2725,10 @@ class TestEpub : public QObject {
             fz_drop_stext_page(context, text);
             fz_drop_document(context, document);
         }
-        fz_catch(context) { failed = true; }
+        fz_catch(context)
+        {
+            failed = true;
+        }
         QVERIFY2(!failed, fz_caught_message(context));
         QCOMPARE(imageCount, secondImage ? 2 : 1);
         QVERIFY2(fitsPage,
@@ -2664,7 +2796,7 @@ class TestEpub : public QObject {
         QVERIFY(!saveDocument(doc, ::dup(output.handle()), &error));
         QVERIFY(error.find("unsupported export profile") != std::string::npos);
 
-        QVERIFY(!doc.signFd(::paperbox::model::SignOptions{}, nullptr, -1, nullptr, &error));
+        QVERIFY(!doc.signFd(::paperbox::model::SignOptions { }, nullptr, -1, nullptr, &error));
         QVERIFY(error.find("not supported") != std::string::npos);
     }
 
@@ -2675,14 +2807,14 @@ class TestEpub : public QObject {
         const int fd = ::dup(file.handle());
         file.close();
 
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         std::string error;
         QVERIFY2(service.openFd(fd, "sample.epub", ::paperbox::model::DocumentType::Epub, &error), error.c_str());
         QVERIFY(service.document());
         QCOMPARE(service.document()->pageCount(), 1);
 
         const auto saveResponse = service.exportResponse(
-            1, {{}, {}, {"pdf", paperbox::model::ExportProfileId::Native, {}, 0}, false}, -1, -1);
+            1, { { }, { }, { "pdf", paperbox::model::ExportProfileId::Native, { }, 0 }, false }, -1, -1);
         QVERIFY(saveResponse.error);
         QCOMPARE(saveResponse.error->code, ::paperbox::model::ErrorCode::Unavailable);
         QVERIFY(saveResponse.error->message.find("unsupported") != std::string::npos);
@@ -2706,7 +2838,7 @@ class TestEpub : public QObject {
         QVERIFY(sender.connect(socketPath, &error));
         QVERIFY(receiver.accept(&error));
 
-        ::paperbox::worker::runtime::CommandService service({.sandbox = {}, .fdChannel = &receiver});
+        ::paperbox::worker::runtime::CommandService service({ .sandbox = { }, .fdChannel = &receiver });
         QVERIFY2(service.openFd(documentFd, "sample.epub", ::paperbox::model::DocumentType::Epub, &error),
                  error.c_str());
 
@@ -2714,7 +2846,8 @@ class TestEpub : public QObject {
         QVERIFY(ocrFd >= 0);
         QVERIFY(sender.send(7, ocrFd, &error));
         ::close(ocrFd);
-        const auto response = service.dispatch({1, ::paperbox::internal::protocol::OcrPageRequest{{7}, 0, 225, "eng"}});
+        const auto response =
+            service.dispatch({ 1, ::paperbox::internal::protocol::OcrPageRequest { { 7 }, 0, 225, "eng" } });
         QVERIFY(response.error);
         QCOMPARE(response.error->code, ::paperbox::model::ErrorCode::Unavailable);
         QVERIFY(response.error->message.find("PDF") != std::string::npos);
@@ -2749,11 +2882,11 @@ class TestEpub : public QObject {
         ::paperbox::internal::ipc::FdChannel sender;
         QVERIFY(sender.connect(directory.filePath(QStringLiteral("cancel.sock")).toStdString(), &error));
         QVERIFY(receiver.accept(&error));
-        ::paperbox::worker::runtime::CommandService service({.sandbox = {}, .fdChannel = &receiver});
+        ::paperbox::worker::runtime::CommandService service({ .sandbox = { }, .fdChannel = &receiver });
         QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const auto opened =
-            service.openFdResponse(99, ::dup(file.handle()), "sample.epub", {}, ::paperbox::model::DocumentType::Epub);
+            service.openFdResponse(99, ::dup(file.handle()), "sample.epub", { }, ::paperbox::model::DocumentType::Epub);
         QVERIFY(!opened.error);
         const auto generation = std::get<::paperbox::internal::protocol::OpenResponse>(opened.payload).linkGeneration;
         ::paperbox::worker::sys::FileDescriptor cookie(::memfd_create("test-cookie", MFD_CLOEXEC | MFD_ALLOW_SEALING));
@@ -2764,16 +2897,16 @@ class TestEpub : public QObject {
         QCOMPARE(::fcntl(cookie.get(), F_ADD_SEALS, seals), 0);
         QVERIFY(sender.send(7, cookie.get(), &error));
         const auto response =
-            service.dispatch({100, ::paperbox::internal::protocol::RenderRequest{0, 100, 100, std::nullopt, 7}});
+            service.dispatch({ 100, ::paperbox::internal::protocol::RenderRequest { 0, 100, 100, std::nullopt, 7 } });
         QCOMPARE(response.id, std::uint64_t(100));
         QVERIFY(response.error);
         QCOMPARE(response.error->code,
                  cancelled ? ::paperbox::model::ErrorCode::Cancelled : ::paperbox::model::ErrorCode::InvalidRequest);
         QVERIFY(std::holds_alternative<std::monostate>(response.payload));
-        pollfd pending{sender.fd(), POLLIN, 0};
+        pollfd pending { sender.fd(), POLLIN, 0 };
         QCOMPARE(::poll(&pending, 1, 0), 0); // No partial frame descriptor.
         const auto next = service.dispatch(
-            {101, ::paperbox::internal::protocol::RenderRequest{0, 100, 100, std::nullopt, 0, true, generation}});
+            { 101, ::paperbox::internal::protocol::RenderRequest { 0, 100, 100, std::nullopt, 0, true, generation } });
         QVERIFY(!next.error);
         const auto* rendered = std::get_if<::paperbox::internal::protocol::RenderResponse>(&next.payload);
         QVERIFY(rendered);
@@ -2796,13 +2929,13 @@ class TestEpub : public QObject {
         QVERIFY(doc.openFd(fd, "sample.epub", &error));
 
         // Unfiltered metadata query returns hash
-        const auto allMeta = doc.metadata({}, &error);
+        const auto allMeta = doc.metadata({ }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QVERIFY(allMeta.values.find("hash") != allMeta.values.end());
         QVERIFY(!allMeta.values.at("hash").empty());
 
         // Filtered metadata query only returns requested keys
-        const auto filteredMeta = doc.metadata({"title"}, &error);
+        const auto filteredMeta = doc.metadata({ "title" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QVERIFY(filteredMeta.values.find("hash") == filteredMeta.values.end());
         if (filteredMeta.values.find("title") != filteredMeta.values.end()) {
@@ -2810,7 +2943,7 @@ class TestEpub : public QObject {
         }
 
         // Explicit hash request
-        const auto hashOnlyMeta = doc.metadata({"hash"}, &error);
+        const auto hashOnlyMeta = doc.metadata({ "hash" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(hashOnlyMeta.values.size(), size_t(1));
         QCOMPARE(hashOnlyMeta.values.at("hash"), allMeta.values.at("hash"));
@@ -2828,7 +2961,7 @@ class TestEpub : public QObject {
         QFETCH(bool, withReferences);
 
         class ThrowingMetadataDocument final : public ::paperbox::worker::engine::EpubDocument {
-          public:
+        public:
             bool throwOnMetadata = false;
 
             ::paperbox::model::DocumentMetadata metadata(const std::vector<std::string>& keys,
@@ -2848,8 +2981,8 @@ class TestEpub : public QObject {
         const int fd = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
         QVERIFY(fd >= 0);
         QVERIFY_THROWS_EXCEPTION(std::bad_alloc,
-                                 static_cast<void>(withReferences ? exportWithReferences(document, fd, {}, &error)
-                                                                  : printDocument(document, fd, {}, &error)));
+                                 static_cast<void>(withReferences ? exportWithReferences(document, fd, { }, &error)
+                                                                  : printDocument(document, fd, { }, &error)));
         errno = 0;
         const int flags = ::fcntl(fd, F_GETFD);
         const int fdError = errno;
@@ -2882,8 +3015,8 @@ class TestEpub : public QObject {
         const QString fullPath = directory.filePath(QStringLiteral("exported.pdf"));
         const int fullFd = ::open(fullPath.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fullFd >= 0);
-        const bool saved = withReferences ? exportWithReferences(document, fullFd, {}, &error)
-                                          : printDocument(document, fullFd, {}, &error);
+        const bool saved = withReferences ? exportWithReferences(document, fullFd, { }, &error)
+                                          : printDocument(document, fullFd, { }, &error);
         QVERIFY2(saved, error.c_str());
 
         QFile fullFile(fullPath);
@@ -2896,13 +3029,12 @@ class TestEpub : public QObject {
 
         // The EPUB Title/Author and the exporter's Producer reach the PDF Info
         // dictionary through the references export path.
-        const auto exportedMeta = fullPdf.metadata({"title", "author", "producer"}, &error);
+        const auto exportedMeta = fullPdf.metadata({ "title", "author", "producer" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(QString::fromStdString(exportedMeta.values.at("title")), QStringLiteral("Linked Test EPUB"));
         QCOMPARE(QString::fromStdString(exportedMeta.values.at("author")), QStringLiteral("Linked Author"));
         QCOMPARE(QString::fromStdString(exportedMeta.values.at("producer")),
-                 QStringLiteral("Paperbox ") +
-                     QString::fromStdString(std::string(::paperbox::internal::ipc::COMPAT)));
+                 QStringLiteral("Paperbox ") + QString::fromStdString(std::string(::paperbox::internal::ipc::COMPAT)));
 
         // Page 0 must carry the forward internal reference (the regression
         // class of "cannot find page N in page tree") and the external URI.
@@ -3013,7 +3145,7 @@ class TestEpub : public QObject {
         const QString subsetPath = directory.filePath(QStringLiteral("subset.pdf"));
         const int subsetFd = ::open(subsetPath.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         QVERIFY(subsetFd >= 0);
-        QVERIFY2(exportWithReferences(document, subsetFd, {0}, &error), error.c_str());
+        QVERIFY2(exportWithReferences(document, subsetFd, { 0 }, &error), error.c_str());
 
         QFile subsetFile(subsetPath);
         QVERIFY(subsetFile.open(QIODevice::ReadOnly));
@@ -3030,13 +3162,13 @@ class TestEpub : public QObject {
 
         // Invalid descriptors and out-of-range selections must fail cleanly.
         error.clear();
-        QVERIFY(!exportWithReferences(document, -1, {}, &error));
+        QVERIFY(!exportWithReferences(document, -1, { }, &error));
         QVERIFY(!error.empty());
 
         const QString rejectPath = directory.filePath(QStringLiteral("rejected.pdf"));
         const int rejectFd = ::open(rejectPath.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         QVERIFY(rejectFd >= 0);
-        QVERIFY(!exportWithReferences(document, rejectFd, {document.pageCount()}, &error));
+        QVERIFY(!exportWithReferences(document, rejectFd, { document.pageCount() }, &error));
         QVERIFY(!error.empty());
     }
 
@@ -3056,7 +3188,7 @@ class TestEpub : public QObject {
         const int outFd = ::open("/dev/null", O_WRONLY);
         QVERIFY(inFd >= 0);
         QVERIFY(outFd >= 0);
-        QVERIFY(!jobs.submit(inFd, outFd, {}, {}, static_cast<::paperbox::model::DocumentType>(type)));
+        QVERIFY(!jobs.submit(inFd, outFd, { }, { }, static_cast<::paperbox::model::DocumentType>(type)));
         QVERIFY(::fcntl(inFd, F_GETFD) == -1 && errno == EBADF);
         QVERIFY(::fcntl(outFd, F_GETFD) == -1 && errno == EBADF);
     }
@@ -3073,12 +3205,15 @@ class TestEpub : public QObject {
         QVERIFY(directory.isValid());
         QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        int outFd = ::open(directory.filePath(QStringLiteral("rejected.pdf")).toUtf8().constData(),
-                           O_RDWR | O_CREAT | O_TRUNC, 0600);
+        int outFd = ::open(
+            directory.filePath(QStringLiteral("rejected.pdf")).toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(outFd >= 0);
         int inFd = ::dup(file.handle());
         QVERIFY(inFd >= 0);
-        QVERIFY(!jobs.submit(inFd, outFd, {}, {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0},
+        QVERIFY(!jobs.submit(inFd,
+                             outFd,
+                             { },
+                             { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 },
                              ::paperbox::model::DocumentType::Epub)
                      .has_value());
         // Rejection consumed both descriptors.
@@ -3094,18 +3229,20 @@ class TestEpub : public QObject {
         // Every rejection path in startPdfExportJobResponse must consume both
         // offered descriptors; the eventfd-rejection branch previously leaked
         // them when a dead completion channel was reported.
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const int outFd = ::open(directory.filePath(QStringLiteral("rejected.pdf")).toUtf8().constData(),
-                                 O_RDWR | O_CREAT | O_TRUNC, 0600);
+        const int outFd = ::open(
+            directory.filePath(QStringLiteral("rejected.pdf")).toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(outFd >= 0);
         const int inFd = ::open("/dev/null", O_RDONLY);
         QVERIFY(inFd >= 0);
 
         const auto response = service.exportResponse(
-            1, {{201}, {202}, {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0}, true}, outFd,
+            1,
+            { { 201 }, { 202 }, { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 }, true },
+            outFd,
             inFd);
         QVERIFY2(response.error, "export without a document must be rejected");
 
@@ -3118,8 +3255,10 @@ class TestEpub : public QObject {
         using namespace ::paperbox::worker;
         auto event = sys::createEventFd();
         QVERIFY(event);
-        const auto factory = +[](::paperbox::model::DocumentType,
-                                 std::size_t) -> std::unique_ptr<engine::DocumentBase> { throw std::bad_alloc(); };
+        const auto factory =
+            +[](::paperbox::model::DocumentType, std::size_t) -> std::unique_ptr<engine::DocumentBase> {
+            throw std::bad_alloc();
+        };
         engine::ExportJobs jobs(std::move(*event), factory);
         const auto source = QFile::encodeName(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
         for (int attempt = 0; attempt < 2; ++attempt) {
@@ -3127,7 +3266,7 @@ class TestEpub : public QObject {
             const int output = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
             QVERIFY(input >= 0 && output >= 0);
             const auto id =
-                jobs.submit(input, output, {}, {"pdf", paperbox::model::ExportProfileId::SourceWithReferences});
+                jobs.submit(input, output, { }, { "pdf", paperbox::model::ExportProfileId::SourceWithReferences });
             QVERIFY(id);
             const auto completed = waitForExportNotifications(jobs, 1);
             QCOMPARE(completed.size(), std::size_t(1));
@@ -3154,8 +3293,10 @@ class TestEpub : public QObject {
         const QString outputPath = directory.filePath(QStringLiteral("job.pdf"));
         int outFd = ::open(outputPath.toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(outFd >= 0);
-        const auto jobId = jobs.submit(::dup(file.handle()), outFd, settings,
-                                       {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0},
+        const auto jobId = jobs.submit(::dup(file.handle()),
+                                       outFd,
+                                       settings,
+                                       { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 },
                                        ::paperbox::model::DocumentType::Epub);
         QVERIFY(jobId.has_value());
 
@@ -3163,8 +3304,10 @@ class TestEpub : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!jobs.active(), 30000);
         QTemporaryFile rejectedOutput;
         QVERIFY(rejectedOutput.open());
-        QVERIFY(!jobs.submit(::dup(file.handle()), ::dup(rejectedOutput.handle()), settings,
-                             {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0},
+        QVERIFY(!jobs.submit(::dup(file.handle()),
+                             ::dup(rejectedOutput.handle()),
+                             settings,
+                             { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 },
                              ::paperbox::model::DocumentType::Epub));
         const auto completed = jobs.drainNotifications();
         QCOMPARE(completed.size(), std::size_t(2));
@@ -3181,8 +3324,10 @@ class TestEpub : public QObject {
         const QString jobPath = directory.filePath(QStringLiteral("job2.pdf"));
         outFd = ::open(jobPath.toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(outFd >= 0);
-        const auto secondJob = jobs.submit(::dup(file.handle()), outFd, settings,
-                                           {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0},
+        const auto secondJob = jobs.submit(::dup(file.handle()),
+                                           outFd,
+                                           settings,
+                                           { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 },
                                            ::paperbox::model::DocumentType::Epub);
         QVERIFY(secondJob.has_value());
         file.close();
@@ -3206,13 +3351,17 @@ class TestEpub : public QObject {
         // A channel-less service rejects the transfer lookup instantly; the
         // fd-backed service below exercises the full happy path.
         std::string error;
-        ::paperbox::worker::runtime::CommandService plainService({});
+        ::paperbox::worker::runtime::CommandService plainService({ });
         QVERIFY2(
             plainService.openFd(::dup(file.handle()), "sample.epub", ::paperbox::model::DocumentType::Epub, &error),
             error.c_str());
-        const auto noChannel = plainService.dispatch(
-            {1, ::paperbox::internal::protocol::ExportRequest{
-                    {201}, {202}, {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0}, true}});
+        const auto noChannel =
+            plainService.dispatch({ 1,
+                                    ::paperbox::internal::protocol::ExportRequest {
+                                        { 201 },
+                                        { 202 },
+                                        { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 },
+                                        true } });
         QVERIFY(noChannel.error);
         QCOMPARE(noChannel.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
 
@@ -3223,7 +3372,7 @@ class TestEpub : public QObject {
         QVERIFY(sender.connect(socketPath, &error));
         QVERIFY(receiver.accept(&error));
 
-        ::paperbox::worker::runtime::CommandService service({.sandbox = {}, .fdChannel = &receiver});
+        ::paperbox::worker::runtime::CommandService service({ .sandbox = { }, .fdChannel = &receiver });
         QVERIFY2(service.openFd(::dup(file.handle()), "sample.epub", ::paperbox::model::DocumentType::Epub, &error),
                  error.c_str());
 
@@ -3236,9 +3385,13 @@ class TestEpub : public QObject {
         QVERIFY(inFd >= 0);
         QVERIFY(sender.send(202, inFd, &error));
         ::close(inFd);
-        const auto response = service.dispatch(
-            {2, ::paperbox::internal::protocol::ExportRequest{
-                    {201}, {202}, {"pdf", paperbox::model::ExportProfileId::SourceWithReferences, {}, 0}, true}});
+        const auto response =
+            service.dispatch({ 2,
+                               ::paperbox::internal::protocol::ExportRequest {
+                                   { 201 },
+                                   { 202 },
+                                   { "pdf", paperbox::model::ExportProfileId::SourceWithReferences, { }, 0 },
+                                   true } });
         QVERIFY2(!response.error, response.error ? response.error->message.c_str() : "");
         const auto* job = std::get_if<::paperbox::internal::protocol::JobResponse>(&response.payload);
         QVERIFY(job);
@@ -3252,7 +3405,7 @@ class TestEpub : public QObject {
         verifyPdfFile(outputPath);
 
         // The session document stays fully usable while and after the job ran.
-        const auto text = service.dispatch({3, ::paperbox::internal::protocol::TextBoxesRequest{0, 72, 72, true}});
+        const auto text = service.dispatch({ 3, ::paperbox::internal::protocol::TextBoxesRequest { 0, 72, 72, true } });
         QVERIFY2(!text.error, text.error ? text.error->message.c_str() : "");
     }
 };

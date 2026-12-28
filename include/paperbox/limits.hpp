@@ -5,8 +5,10 @@
 #define PAPERBOX_LIMITS_HPP
 #include <cstddef>
 #include <cstdint>
+
 /// Resource and settings limits enforced by the public API and worker.
 namespace paperbox::limit {
+
 /// Maximum byte size of one shared pixel frame.
 inline constexpr std::uint32_t MaxSharedFrameBytes = 128U * 1024U * 1024U;
 

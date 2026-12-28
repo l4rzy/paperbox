@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "host/io/input_file.hpp"
 #include <array>
 #include <cstdlib>
 #include <fcntl.h>
-#include "host/io/input_file.hpp"
 #include <unistd.h>
 
 int main()
@@ -28,7 +28,7 @@ int main()
     if (::fcntl(fd.get(), F_GETFD) < 0)
         return EXIT_FAILURE;
     paperbox::FileDescriptor directory(::open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-    const std::array<int, 2> invalid{-1, directory.get()};
+    const std::array<int, 2> invalid { -1, directory.get() };
     for (int value : invalid)
         if (::paperbox::InputFile::borrow(value))
             return EXIT_FAILURE;

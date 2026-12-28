@@ -35,7 +35,7 @@ std::filesystem::path absolutePath(const std::filesystem::path& path)
 {
     std::error_code error;
     const auto result = std::filesystem::absolute(path, error);
-    return error ? std::filesystem::path{} : result;
+    return error ? std::filesystem::path { } : result;
 }
 
 void removeOrphans(const std::filesystem::path& root)
@@ -50,8 +50,8 @@ void removeOrphans(const std::filesystem::path& root)
             continue;
         int pid = 0;
         const auto result = std::from_chars(name.data() + 7, name.data() + dash, pid);
-        if (result.ec != std::errc{} || result.ptr != name.data() + dash || pid <= 0 || ::kill(pid, 0) == 0 ||
-            errno != ESRCH)
+        if (result.ec != std::errc { } || result.ptr != name.data() + dash || pid <= 0 || ::kill(pid, 0) == 0
+            || errno != ESRCH)
             continue;
         const auto status = it->symlink_status(error);
         if (error)
@@ -72,7 +72,9 @@ void removeOrphans(const std::filesystem::path& root)
 std::optional<int> parseBubblewrapPid(std::string_view status)
 {
     constexpr std::string_view whitespace = " \r\n\t";
-    const auto trimStart = [&] { status.remove_prefix(std::min(status.find_first_not_of(whitespace), status.size())); };
+    const auto trimStart = [&] {
+        status.remove_prefix(std::min(status.find_first_not_of(whitespace), status.size()));
+    };
     trimStart();
     if (!status.starts_with('{') || status[status.find_last_not_of(whitespace)] != '}')
         return std::nullopt;
@@ -89,7 +91,7 @@ std::optional<int> parseBubblewrapPid(std::string_view status)
     trimStart();
     int pid = 0;
     const auto result = std::from_chars(status.data(), status.data() + status.size(), pid);
-    if (result.ec != std::errc{} || pid <= 0)
+    if (result.ec != std::errc { } || pid <= 0)
         return std::nullopt;
     status.remove_prefix(static_cast<std::size_t>(result.ptr - status.data()));
     trimStart();
@@ -101,27 +103,30 @@ std::filesystem::path temporaryDirectory()
     std::error_code error;
     const auto base = std::filesystem::temp_directory_path(error);
     if (error)
-        return {};
+        return { };
     const auto root = base / ("paperbox-" + std::to_string(::getuid()));
     if (::mkdir(root.c_str(), 0700) != 0 && errno != EEXIST)
-        return {};
+        return { };
     ::paperbox::FileDescriptor directory(::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-    struct stat info{};
-    if (!directory || ::fstat(directory.get(), &info) != 0 || info.st_uid != ::geteuid() ||
-        ::fchmod(directory.get(), 0700) != 0)
-        return {};
+    struct stat info { };
+    if (!directory || ::fstat(directory.get(), &info) != 0 || info.st_uid != ::geteuid()
+        || ::fchmod(directory.get(), 0700) != 0)
+        return { };
     return root;
 }
 
-WorkerProcess::~WorkerProcess() { stop(); }
+WorkerProcess::~WorkerProcess()
+{
+    stop();
+}
 
 std::filesystem::path WorkerProcess::findBinary(const std::filesystem::path& hint)
 {
     if (hint.native().find('\0') != std::string::npos)
-        return {};
+        return { };
     // An explicit path is authoritative; only an empty hint enables discovery.
     if (!hint.empty())
-        return isExecutable(hint) ? absolutePath(hint) : std::filesystem::path{};
+        return isExecutable(hint) ? absolutePath(hint) : std::filesystem::path { };
 #ifdef WORKER_BUILD_PATH
     if (isExecutable(WORKER_BUILD_PATH))
         return WORKER_BUILD_PATH;
@@ -136,10 +141,10 @@ std::filesystem::path WorkerProcess::findBinary(const std::filesystem::path& hin
 std::filesystem::path WorkerProcess::findExecutable(std::string_view name)
 {
     if (name.empty() || name.find('/') != std::string_view::npos || name.find('\0') != std::string_view::npos)
-        return {};
+        return { };
     const char* environment = std::getenv("PATH");
     if (!environment)
-        return {};
+        return { };
     std::string_view paths(environment);
     while (!paths.empty()) {
         const auto end = paths.find(':');
@@ -153,22 +158,26 @@ std::filesystem::path WorkerProcess::findExecutable(std::string_view name)
             break;
         paths.remove_prefix(end + 1);
     }
-    return {};
+    return { };
 }
 
-bool WorkerProcess::start(const std::filesystem::path& binary, const std::vector<std::string>& arguments,
+bool WorkerProcess::start(const std::filesystem::path& binary,
+                          const std::vector<std::string>& arguments,
                           std::string* error)
 {
     return spawn(binary, arguments, error, -1);
 }
 
-bool WorkerProcess::spawn(const std::filesystem::path& binary, const std::vector<std::string>& arguments,
-                          std::string* error, int infoFd)
+bool WorkerProcess::spawn(const std::filesystem::path& binary,
+                          const std::vector<std::string>& arguments,
+                          std::string* error,
+                          int infoFd)
 {
     stop();
-    if (binary.empty() || binary.native().find('\0') != std::string::npos ||
-        std::any_of(arguments.begin(), arguments.end(),
-                    [](const std::string& value) { return value.find('\0') != std::string::npos; })) {
+    if (binary.empty() || binary.native().find('\0') != std::string::npos
+        || std::any_of(arguments.begin(), arguments.end(), [](const std::string& value) {
+               return value.find('\0') != std::string::npos;
+           })) {
         if (error)
             *error = "empty worker path or embedded NUL in launch arguments";
         return false;
@@ -176,7 +185,7 @@ bool WorkerProcess::spawn(const std::filesystem::path& binary, const std::vector
     auto root = temporaryDirectory();
     if (!root.empty())
         removeOrphans(root);
-    std::vector<std::string> owned{binary.string()};
+    std::vector<std::string> owned { binary.string() };
     owned.insert(owned.end(), arguments.begin(), arguments.end());
     std::vector<char*> argv;
     for (auto& value : owned)
@@ -207,10 +216,13 @@ bool WorkerProcess::spawn(const std::filesystem::path& binary, const std::vector
     return true;
 }
 
-int WorkerProcess::startBubblewrap(const std::filesystem::path& launcher, const std::filesystem::path& worker,
-                                   std::vector<std::string> arguments, const std::filesystem::path& socketDirectory,
+int WorkerProcess::startBubblewrap(const std::filesystem::path& launcher,
+                                   const std::filesystem::path& worker,
+                                   std::vector<std::string> arguments,
+                                   const std::filesystem::path& socketDirectory,
                                    const std::vector<std::filesystem::path>& tessDataDirectories,
-                                   std::chrono::steady_clock::time_point deadline, std::string* error)
+                                   std::chrono::steady_clock::time_point deadline,
+                                   std::string* error)
 {
     using ::paperbox::FileDescriptor;
     const auto executable = findBinary(launcher);
@@ -225,38 +237,38 @@ int WorkerProcess::startBubblewrap(const std::filesystem::path& launcher, const 
     }
 
     // Keep the PID namespace shared so SO_PEERCRED authenticates both IPC peers.
-    std::vector<std::string> command{"--unshare-user",
-                                     "--unshare-net",
-                                     "--unshare-ipc",
-                                     "--unshare-uts",
-                                     "--die-with-parent",
-                                     "--new-session",
-                                     "--cap-drop",
-                                     "ALL",
-                                     "--clearenv",
-                                     "--setenv",
-                                     "PATH",
-                                     "/usr/bin",
-                                     "--setenv",
-                                     "LANG",
-                                     "C.UTF-8",
-                                     "--setenv",
-                                     "HOME",
-                                     "/nonexistent",
-                                     "--setenv",
-                                     "TMPDIR",
-                                     "/tmp",
-                                     "--proc",
-                                     "/proc",
-                                     "--dev",
-                                     "/dev",
-                                     "--tmpfs",
-                                     "/tmp",
-                                     "--chdir",
-                                     "/",
-                                     "--info-fd",
-                                     "3"};
-    std::vector<std::filesystem::path> paths{"/usr", "/lib", "/lib64", "/etc/ld.so.cache"};
+    std::vector<std::string> command { "--unshare-user",
+                                       "--unshare-net",
+                                       "--unshare-ipc",
+                                       "--unshare-uts",
+                                       "--die-with-parent",
+                                       "--new-session",
+                                       "--cap-drop",
+                                       "ALL",
+                                       "--clearenv",
+                                       "--setenv",
+                                       "PATH",
+                                       "/usr/bin",
+                                       "--setenv",
+                                       "LANG",
+                                       "C.UTF-8",
+                                       "--setenv",
+                                       "HOME",
+                                       "/nonexistent",
+                                       "--setenv",
+                                       "TMPDIR",
+                                       "/tmp",
+                                       "--proc",
+                                       "/proc",
+                                       "--dev",
+                                       "/dev",
+                                       "--tmpfs",
+                                       "/tmp",
+                                       "--chdir",
+                                       "/",
+                                       "--info-fd",
+                                       "3" };
+    std::vector<std::filesystem::path> paths { "/usr", "/lib", "/lib64", "/etc/ld.so.cache" };
 #ifdef PAPERBOX_TESSDATA_DIR
     paths.emplace_back(PAPERBOX_TESSDATA_DIR);
     paths.emplace_back(PAPERBOX_SIGNATURE_FONT_DIR);
@@ -266,21 +278,28 @@ int WorkerProcess::startBubblewrap(const std::filesystem::path& launcher, const 
         std::error_code ec;
         if (!path.is_absolute() || !std::filesystem::exists(path, ec))
             continue;
-        command.insert(command.end(), {"--ro-bind", path.string(), path.string()});
+        command.insert(command.end(), { "--ro-bind", path.string(), path.string() });
     }
-    command.insert(command.end(), {"--ro-bind", worker.string(), worker.string(), "--bind", socketDirectory.string(),
-                                   socketDirectory.string(), "--", worker.string()});
+    command.insert(command.end(),
+                   { "--ro-bind",
+                     worker.string(),
+                     worker.string(),
+                     "--bind",
+                     socketDirectory.string(),
+                     socketDirectory.string(),
+                     "--",
+                     worker.string() });
     command.insert(command.end(), arguments.begin(), arguments.end());
-    command.insert(command.end(), {"--parent-pid", std::to_string(::getpid()), "--bwrap"});
+    command.insert(command.end(), { "--parent-pid", std::to_string(::getpid()), "--bwrap" });
     if (!spawn(executable, command, error, info.get()))
         return -1;
 
     // Bubblewrap writes its generated status object before the worker connects.
-    std::array<char, 4096> status{};
+    std::array<char, 4096> status { };
     while (std::chrono::steady_clock::now() < deadline && !takeExit()) {
         const auto size = ::pread(info.get(), status.data(), status.size(), 0);
         if (size > 0) {
-            if (const auto pid = parseBubblewrapPid({status.data(), static_cast<std::size_t>(size)}))
+            if (const auto pid = parseBubblewrapPid({ status.data(), static_cast<std::size_t>(size) }))
                 return *pid;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -334,8 +353,7 @@ void WorkerProcess::stop()
     // Its PID remains reserved until this independent reaper collects it.
     std::thread([pid = m_pid] {
         int status;
-        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-        }
+        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) { }
     }).detach();
     m_pid = -1;
 }

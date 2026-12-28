@@ -47,17 +47,17 @@ bool validPath(const std::filesystem::path& path, std::string* error)
     return true;
 }
 
-std::unique_ptr<::paperbox::host::detail::FileStorage> createTemporary(const std::filesystem::path& pattern,
-                                                                       int suffixLength, std::string* error)
+std::unique_ptr<::paperbox::host::detail::FileStorage>
+createTemporary(const std::filesystem::path& pattern, int suffixLength, std::string* error)
 {
     if (!validPath(pattern, error))
-        return {};
+        return { };
     auto storage = std::make_unique<::paperbox::host::detail::FileStorage>();
     auto name = pattern.native();
     storage->fd.reset(::mkostemps(name.data(), suffixLength, O_CLOEXEC));
     if (!storage->fd) {
         fail(error, std::strerror(errno));
-        return {};
+        return { };
     }
     storage->cleanupPath = name;
     return storage;
@@ -67,7 +67,7 @@ std::unique_ptr<::paperbox::host::detail::FileStorage> createTemporary(const std
 {
     if (fd < 0) {
         fail(error, "input file is closed");
-        return {};
+        return { };
     }
     ::paperbox::FileDescriptor result(::open(("/proc/self/fd/" + std::to_string(fd)).c_str(), O_RDONLY | O_CLOEXEC));
     if (!result)
@@ -92,7 +92,12 @@ bool writeAll(int fd, std::span<const std::byte> bytes, std::string* error)
 } // namespace
 
 InputFile::InputFile() = default;
-const std::filesystem::path& InputFile::path() const noexcept { return m_path; }
+
+const std::filesystem::path& InputFile::path() const noexcept
+{
+    return m_path;
+}
+
 InputFile::~InputFile() = default;
 InputFile::InputFile(InputFile&&) noexcept = default;
 InputFile& InputFile::operator=(InputFile&&) noexcept = default;
@@ -109,7 +114,7 @@ std::optional<InputFile> InputFile::open(const std::filesystem::path& path, std:
         fail(error, std::strerror(errno));
         return std::nullopt;
     }
-    struct stat info{};
+    struct stat info { };
     if (::fstat(result.descriptor(), &info) != 0) {
         fail(error, std::strerror(errno));
         return std::nullopt;
@@ -125,7 +130,7 @@ std::optional<InputFile> InputFile::open(const std::filesystem::path& path, std:
 std::optional<InputFile> InputFile::borrow(int fd, std::string* error)
 {
     const int flags = ::fcntl(fd, F_GETFL);
-    struct stat original{};
+    struct stat original { };
     if (flags < 0 || ::fstat(fd, &original) != 0) {
         fail(error, std::strerror(errno));
         return std::nullopt;
@@ -137,9 +142,9 @@ std::optional<InputFile> InputFile::borrow(int fd, std::string* error)
     auto reader = reopenReader(fd, error);
     if (!reader)
         return std::nullopt;
-    struct stat reopened{};
-    if (::fstat(reader.get(), &reopened) != 0 || original.st_dev != reopened.st_dev ||
-        original.st_ino != reopened.st_ino) {
+    struct stat reopened { };
+    if (::fstat(reader.get(), &reopened) != 0 || original.st_dev != reopened.st_dev
+        || original.st_ino != reopened.st_ino) {
         fail(error, "independent reader does not identify the borrowed file");
         return std::nullopt;
     }
@@ -149,8 +154,8 @@ std::optional<InputFile> InputFile::borrow(int fd, std::string* error)
     return result;
 }
 
-std::optional<InputFile> InputFile::stage(std::span<const std::byte> bytes, const std::filesystem::path& directory,
-                                          std::string* error)
+std::optional<InputFile>
+InputFile::stage(std::span<const std::byte> bytes, const std::filesystem::path& directory, std::string* error)
 {
     if (!validPath(directory, error))
         return std::nullopt;
@@ -172,9 +177,15 @@ std::optional<InputFile> InputFile::stage(std::span<const std::byte> bytes, cons
     return result;
 }
 
-int InputFile::descriptor() const noexcept { return m_storage ? m_storage->fd.get() : -1; }
+int InputFile::descriptor() const noexcept
+{
+    return m_storage ? m_storage->fd.get() : -1;
+}
 
-::paperbox::FileDescriptor InputFile::openReader(std::string* error) const { return reopenReader(descriptor(), error); }
+::paperbox::FileDescriptor InputFile::openReader(std::string* error) const
+{
+    return reopenReader(descriptor(), error);
+}
 
 host::OutputFile::OutputFile() = default;
 host::OutputFile::~OutputFile() = default;
@@ -200,7 +211,10 @@ std::optional<host::OutputFile> host::OutputFile::create(const std::filesystem::
     return result;
 }
 
-int host::OutputFile::descriptor() const noexcept { return m_storage ? m_storage->fd.get() : -1; }
+int host::OutputFile::descriptor() const noexcept
+{
+    return m_storage ? m_storage->fd.get() : -1;
+}
 
 const std::filesystem::path& host::OutputFile::stagedPath() const noexcept
 {

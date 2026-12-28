@@ -1,10 +1,11 @@
 #include "engine/mupdf_helpers.hpp"
 #include "engine/signer.hpp"
-#include "internal/protocol/validation.hpp"
+#include "internal/model/validation_helpers.hpp"
 #include "internal/protocol/compat.hpp"
 #include "internal/protocol/ipc_debug.hpp"
 #include "internal/protocol/limits.hpp"
 #include "internal/protocol/types.hpp"
+#include "internal/protocol/validation.hpp"
 #include "internal/protocol/zpp_codec.hpp"
 #include "runtime/command_service.hpp"
 #include "runtime/render_budget.hpp"
@@ -20,7 +21,6 @@
 #include <mupdf/fitz/version.h>
 #include <paperbox/model/geometry.hpp>
 #include <paperbox/model/types.hpp>
-#include "internal/model/validation_helpers.hpp"
 #include <unistd.h>
 
 namespace {
@@ -60,7 +60,7 @@ struct FailingFitzAllocator {
 
 class TestNativeWorkerTypes : public QObject {
     Q_OBJECT
-  private slots:
+private slots:
 
     void nonFiniteValidation_data()
     {
@@ -76,8 +76,10 @@ class TestNativeWorkerTypes : public QObject {
         QVERIFY(!::paperbox::model::isValidDpi(value, 72));
         QVERIFY(!::paperbox::model::isValidDpi(72, value));
         QVERIFY(!::paperbox::model::isValidOcrDpi(static_cast<float>(value)));
-        for (const ::paperbox::model::NormalizedRect& rect :
-             {::paperbox::model::NormalizedRect{value, 0, 1, 1}, {0, value, 1, 1}, {0, 0, value, 1}, {0, 0, 1, value}})
+        for (const ::paperbox::model::NormalizedRect& rect : { ::paperbox::model::NormalizedRect { value, 0, 1, 1 },
+                                                               { 0, value, 1, 1 },
+                                                               { 0, 0, value, 1 },
+                                                               { 0, 0, 1, value } })
             QVERIFY(!::paperbox::model::isValidNormalizedRect(rect));
     }
 
@@ -97,13 +99,13 @@ class TestNativeWorkerTypes : public QObject {
         if (readError)
             stream->next = failStreamRead;
         unsigned callbackCount = 0;
-        std::array<std::uint8_t, 32> digest{};
+        std::array<std::uint8_t, 32> digest { };
         auto* signer = ::paperbox::worker::engine::createSigner("test", "Test", [&](const auto& hash, const auto&) {
             ++callbackCount;
             digest = hash;
-            return ::paperbox::CmsResult{::paperbox::model::SigningResult::Success, {}, {1, 2, 3}};
+            return ::paperbox::CmsResult { ::paperbox::model::SigningResult::Success, { }, { 1, 2, 3 } };
         });
-        unsigned char output[3]{};
+        unsigned char output[3] { };
         const int written = signer->create_digest(context, signer, stream, output, sizeof(output));
         pdf_drop_signer(context, signer);
         fz_drop_stream(context, stream);
@@ -132,8 +134,9 @@ class TestNativeWorkerTypes : public QObject {
         QVERIFY(file);
         const int fd = ::fileno(file);
         const auto state = std::make_unique<FailingFitzAllocator>(context->alloc, failAt);
-        context->alloc = {state.get(), FailingFitzAllocator::allocate, FailingFitzAllocator::resize,
-                          FailingFitzAllocator::release};
+        context->alloc = {
+            state.get(), FailingFitzAllocator::allocate, FailingFitzAllocator::resize, FailingFitzAllocator::release
+        };
         fz_output* volatile output = nullptr;
         volatile bool failed = false;
         fz_try(context)
@@ -168,8 +171,9 @@ class TestNativeWorkerTypes : public QObject {
     {
         QFETCH(bool, systemMuPdf);
         using namespace paperbox;
-        const ::paperbox::internal::protocol::RequestMessage input{
-            5, ::paperbox::internal::protocol::PingRequest{"0.2.3"}};
+        const ::paperbox::internal::protocol::RequestMessage input {
+            5, ::paperbox::internal::protocol::PingRequest { "0.2.3" }
+        };
         std::string error;
         const auto requestBytes = ::paperbox::internal::ipc::zpp_codec::encode(input, &error);
         QVERIFY(requestBytes);
@@ -178,11 +182,12 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(std::get<::paperbox::internal::protocol::PingRequest>(decodedRequest.payload).compat,
                  std::string("0.2.3"));
 
-        const ::paperbox::internal::protocol::ResponseMessage response{
+        const ::paperbox::internal::protocol::ResponseMessage response {
             5,
-            ::paperbox::internal::protocol::PingResponse{
-                std::string(::paperbox::internal::ipc::COMPAT), 123, {}, "1.26.0", systemMuPdf},
-            std::nullopt};
+            ::paperbox::internal::protocol::PingResponse {
+                std::string(::paperbox::internal::ipc::COMPAT), 123, { }, "1.26.0", systemMuPdf },
+            std::nullopt
+        };
         const auto responseBytes = ::paperbox::internal::ipc::zpp_codec::encode(response, &error);
         QVERIFY(responseBytes);
         ::paperbox::internal::protocol::ResponseMessage decodedResponse;
@@ -198,9 +203,11 @@ class TestNativeWorkerTypes : public QObject {
     void typedRequestRoundTrip()
     {
         using namespace paperbox;
-        ::paperbox::internal::protocol::RequestMessage input{
+        ::paperbox::internal::protocol::RequestMessage input {
             42,
-            ::paperbox::internal::protocol::RenderRequest{2, 640, 480, ::paperbox::model::RenderTile{4, 5, 100, 120}}};
+            ::paperbox::internal::protocol::RenderRequest {
+                2, 640, 480, ::paperbox::model::RenderTile { 4, 5, 100, 120 } }
+        };
         std::string error;
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(input, &error);
         QVERIFY(encoded);
@@ -211,8 +218,9 @@ class TestNativeWorkerTypes : public QObject {
         QVERIFY(render);
         QCOMPARE(render->tile->width, 100);
 
-        const ::paperbox::internal::protocol::RequestMessage release{
-            43, ::paperbox::internal::protocol::ReleaseFrameSlotRequest{7, 11}};
+        const ::paperbox::internal::protocol::RequestMessage release {
+            43, ::paperbox::internal::protocol::ReleaseFrameSlotRequest { 7, 11 }
+        };
         const auto releaseBytes = ::paperbox::internal::ipc::zpp_codec::encode(release, &error);
         QVERIFY(releaseBytes);
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*releaseBytes, &output, &error));
@@ -222,15 +230,17 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(decodedRelease->slotId, std::uint64_t(7));
         QCOMPARE(decodedRelease->leaseId, std::uint64_t(11));
 
-        const ::paperbox::internal::protocol::RequestMessage cancel{
-            44, ::paperbox::internal::protocol::CancelOcrJobsRequest{}};
+        const ::paperbox::internal::protocol::RequestMessage cancel {
+            44, ::paperbox::internal::protocol::CancelOcrJobsRequest { }
+        };
         const auto cancelBytes = ::paperbox::internal::ipc::zpp_codec::encode(cancel, &error);
         QVERIFY(cancelBytes);
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*cancelBytes, &output, &error));
         QVERIFY(std::holds_alternative<::paperbox::internal::protocol::CancelOcrJobsRequest>(output.payload));
 
-        const ::paperbox::internal::protocol::RequestMessage ocr{
-            45, ::paperbox::internal::protocol::OcrPageRequest{{17}, 3, 225, "eng"}};
+        const ::paperbox::internal::protocol::RequestMessage ocr {
+            45, ::paperbox::internal::protocol::OcrPageRequest { { 17 }, 3, 225, "eng" }
+        };
         const auto ocrBytes = ::paperbox::internal::ipc::zpp_codec::encode(ocr, &error);
         QVERIFY(ocrBytes);
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*ocrBytes, &output, &error));
@@ -256,8 +266,9 @@ class TestNativeWorkerTypes : public QObject {
     {
         using paperbox::model::ExportProfileId;
         QFETCH(ExportProfileId, profile);
-        const ::paperbox::internal::protocol::RequestMessage request{
-            48, ::paperbox::internal::protocol::ExportRequest{{19}, {}, {"pdf", profile, {2, 0}, 0}, false}};
+        const ::paperbox::internal::protocol::RequestMessage request {
+            48, ::paperbox::internal::protocol::ExportRequest { { 19 }, { }, { "pdf", profile, { 2, 0 }, 0 }, false }
+        };
         std::string error;
         const auto encoded = paperbox::internal::ipc::zpp_codec::encode(request, &error);
         QVERIFY2(encoded, error.c_str());
@@ -266,17 +277,18 @@ class TestNativeWorkerTypes : public QObject {
         const auto* result = std::get_if<::paperbox::internal::protocol::ExportRequest>(&decoded.payload);
         QVERIFY(result);
         QCOMPARE(result->output.transferId, std::uint64_t(19));
-        QCOMPARE(result->options.pages, std::vector<std::int32_t>({2, 0}));
+        QCOMPARE(result->options.pages, std::vector<std::int32_t>({ 2, 0 }));
         QCOMPARE(result->options.profileId, profile);
     }
 
     void documentSettingsRoundTrip()
     {
         using namespace paperbox;
-        for (const auto pageSize :
-             {::paperbox::model::EpubPageSize::B5, ::paperbox::model::EpubPageSize::A5,
-              ::paperbox::model::EpubPageSize::SixByNine, ::paperbox::model::EpubPageSize::Letter,
-              ::paperbox::model::EpubPageSize::A3}) {
+        for (const auto pageSize : { ::paperbox::model::EpubPageSize::B5,
+                                     ::paperbox::model::EpubPageSize::A5,
+                                     ::paperbox::model::EpubPageSize::SixByNine,
+                                     ::paperbox::model::EpubPageSize::Letter,
+                                     ::paperbox::model::EpubPageSize::A3 }) {
             ::paperbox::model::DocumentSettings settings;
             settings.graphicsAntialiasing = 4;
             settings.textAntialiasing = 6;
@@ -292,8 +304,8 @@ class TestNativeWorkerTypes : public QObject {
             settings.epub.customCssBase64 = "Ym9keSB7IGNvbG9yOiByZWQ7IH0=";
             std::string error;
             const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(
-                ::paperbox::internal::protocol::RequestMessage{
-                    45, ::paperbox::internal::protocol::SettingsRequest{settings}},
+                ::paperbox::internal::protocol::RequestMessage {
+                    45, ::paperbox::internal::protocol::SettingsRequest { settings } },
                 &error);
             QVERIFY(encoded);
             ::paperbox::internal::protocol::RequestMessage decoded;
@@ -315,8 +327,8 @@ class TestNativeWorkerTypes : public QObject {
         invalid.epub.fontFamily = static_cast<::paperbox::model::EpubFontFamily>(255);
         std::string error;
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::RequestMessage{46,
-                                                           ::paperbox::internal::protocol::SettingsRequest{invalid}},
+            ::paperbox::internal::protocol::RequestMessage {
+                46, ::paperbox::internal::protocol::SettingsRequest { invalid } },
             &error);
         QVERIFY(encoded);
         ::paperbox::internal::protocol::RequestMessage decoded;
@@ -328,8 +340,8 @@ class TestNativeWorkerTypes : public QObject {
 
         invalid.epub.customCssBase64 = std::string(::paperbox::limit::MaxEpubCustomCssBase64Bytes + 1, 'A');
         const auto oversized = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::RequestMessage{47,
-                                                           ::paperbox::internal::protocol::SettingsRequest{invalid}},
+            ::paperbox::internal::protocol::RequestMessage {
+                47, ::paperbox::internal::protocol::SettingsRequest { invalid } },
             &error);
         QVERIFY(oversized);
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*oversized, &decoded, &error));
@@ -338,11 +350,11 @@ class TestNativeWorkerTypes : public QObject {
     void typedResponseNotificationRoundTrip()
     {
         using namespace paperbox;
-        ::paperbox::internal::protocol::ResponseMessage response{
-            7,
-            ::paperbox::internal::protocol::OcrResponse{
-                {::paperbox::model::OcrStatus::Success, {{"ok", 0, 0, 1, 1, true}}}},
-            std::nullopt};
+        ::paperbox::internal::protocol::ResponseMessage response { 7,
+                                                                   ::paperbox::internal::protocol::OcrResponse {
+                                                                       { ::paperbox::model::OcrStatus::Success,
+                                                                         { { "ok", 0, 0, 1, 1, true } } } },
+                                                                   std::nullopt };
         std::string error;
         const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(response, &error);
         QVERIFY(bytes);
@@ -351,11 +363,12 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(std::get<::paperbox::internal::protocol::OcrResponse>(decoded.payload).result.boxes.front().text,
                  std::string("ok"));
 
-        const ::paperbox::internal::protocol::ResponseMessage renderResponse{
+        const ::paperbox::internal::protocol::ResponseMessage renderResponse {
             8,
-            ::paperbox::internal::protocol::RenderResponse{
-                {13, 2, 5, 320, 240, 1280, ::paperbox::internal::protocol::PixelFormatRgba8888}, std::nullopt},
-            std::nullopt};
+            ::paperbox::internal::protocol::RenderResponse {
+                { 13, 2, 5, 320, 240, 1280, ::paperbox::internal::protocol::PixelFormatRgba8888 }, std::nullopt },
+            std::nullopt
+        };
         const auto renderBytes = ::paperbox::internal::ipc::zpp_codec::encode(renderResponse, &error);
         QVERIFY(renderBytes);
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*renderBytes, &decoded, &error));
@@ -364,8 +377,8 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(frame.slotId, std::uint64_t(2));
         QCOMPARE(frame.leaseId, std::uint64_t(5));
 
-        ::paperbox::internal::protocol::NotificationMessage notification{
-            ::paperbox::internal::protocol::SignInput{3, "nonce", {"cert", {0, 1, 255}}}};
+        ::paperbox::internal::protocol::NotificationMessage notification { ::paperbox::internal::protocol::SignInput {
+            3, "nonce", { "cert", { 0, 1, 255 } } } };
         const auto notificationBytes = ::paperbox::internal::ipc::zpp_codec::encode(notification, &error);
         QVERIFY(notificationBytes);
         ::paperbox::internal::protocol::NotificationMessage notificationDecoded;
@@ -377,22 +390,25 @@ class TestNativeWorkerTypes : public QObject {
     void typedOpenResponseRoundTrip()
     {
         using namespace paperbox;
-        const ::paperbox::internal::protocol::RequestMessage request{
-            7, ::paperbox::internal::protocol::OpenRequest{
-                   {12}, "sample.epub", {}, ::paperbox::model::DocumentType::Epub, {3, 4}}};
+        const ::paperbox::internal::protocol::RequestMessage request {
+            7,
+            ::paperbox::internal::protocol::OpenRequest {
+                { 12 }, "sample.epub", { }, ::paperbox::model::DocumentType::Epub, { 3, 4 } }
+        };
         std::string error;
         const auto requestBytes = ::paperbox::internal::ipc::zpp_codec::encode(request, &error);
         QVERIFY(requestBytes);
         ::paperbox::internal::protocol::RequestMessage decodedRequest;
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*requestBytes, &decodedRequest, &error));
         QCOMPARE(std::get<::paperbox::internal::protocol::OpenRequest>(decodedRequest.payload).epubAccelerator,
-                 std::vector<std::uint8_t>({3, 4}));
+                 std::vector<std::uint8_t>({ 3, 4 }));
 
         ::paperbox::model::PageInfo page;
         page.number = 0;
-        page.geometry = {612, 792, 1.5, {}};
-        ::paperbox::internal::protocol::ResponseMessage response{
-            8, ::paperbox::internal::protocol::OpenResponse{{page}, 0, {1, 2}}, std::nullopt};
+        page.geometry = { 612, 792, 1.5, { } };
+        ::paperbox::internal::protocol::ResponseMessage response {
+            8, ::paperbox::internal::protocol::OpenResponse { { page }, 0, { 1, 2 } }, std::nullopt
+        };
         const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(response, &error);
         QVERIFY(bytes);
         ::paperbox::internal::protocol::ResponseMessage decoded;
@@ -400,7 +416,7 @@ class TestNativeWorkerTypes : public QObject {
         const auto& output = std::get<::paperbox::internal::protocol::OpenResponse>(decoded.payload);
         QCOMPARE(output.pages.size(), size_t(1));
         QCOMPARE(output.pages.front().geometry.duration, 1.5);
-        QCOMPARE(output.epubAccelerator, std::vector<std::uint8_t>({1, 2}));
+        QCOMPARE(output.epubAccelerator, std::vector<std::uint8_t>({ 1, 2 }));
     }
 
     void renderLinksRoundTrip_data()
@@ -418,9 +434,9 @@ class TestNativeWorkerTypes : public QObject {
     {
         QFETCH(int, kind);
         using namespace paperbox;
-        ::paperbox::internal::protocol::RenderRequest request{0, 100, 100, std::nullopt, 0, kind != 0, 12};
+        ::paperbox::internal::protocol::RenderRequest request { 0, 100, 100, std::nullopt, 0, kind != 0, 12 };
         const auto requestBytes =
-            ::paperbox::internal::ipc::zpp_codec::encode(::paperbox::internal::protocol::RequestMessage{1, request});
+            ::paperbox::internal::ipc::zpp_codec::encode(::paperbox::internal::protocol::RequestMessage { 1, request });
         QVERIFY(requestBytes);
         ::paperbox::internal::protocol::RequestMessage requestDecoded;
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*requestBytes, &requestDecoded));
@@ -429,9 +445,9 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(received.generation, 12u);
         request.generation = 0;
         QCOMPARE(::paperbox::internal::protocol::isValidRenderRequest(request), kind == 0);
-        ::paperbox::internal::protocol::RenderResponse render{{}, std::nullopt};
+        ::paperbox::internal::protocol::RenderResponse render { { }, std::nullopt };
         if (kind) {
-            render.links = ::paperbox::model::RenderLinks{12, {}, {}};
+            render.links = ::paperbox::model::RenderLinks { 12, { }, { } };
             if (kind == 3)
                 render.links->error = "resource limit: page links";
             if (kind == 2 || kind >= 4) {
@@ -445,7 +461,7 @@ class TestNativeWorkerTypes : public QObject {
             }
         }
         const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::ResponseMessage{1, render, std::nullopt});
+            ::paperbox::internal::protocol::ResponseMessage { 1, render, std::nullopt });
         QVERIFY(bytes);
         ::paperbox::internal::protocol::ResponseMessage decoded;
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*bytes, &decoded));
@@ -476,10 +492,10 @@ class TestNativeWorkerTypes : public QObject {
         QFETCH(quint64, generation);
         QFETCH(bool, valid);
         using namespace paperbox;
-        ::paperbox::internal::protocol::ResolveLinkRequest target{uri.toStdString(), generation};
+        ::paperbox::internal::protocol::ResolveLinkRequest target { uri.toStdString(), generation };
         QCOMPARE(::paperbox::internal::protocol::isValidResolveLinkRequest(target), valid);
         const auto bytes =
-            ::paperbox::internal::ipc::zpp_codec::encode(::paperbox::internal::protocol::RequestMessage{1, target});
+            ::paperbox::internal::ipc::zpp_codec::encode(::paperbox::internal::protocol::RequestMessage { 1, target });
         QVERIFY(bytes);
         ::paperbox::internal::protocol::RequestMessage decoded;
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*bytes, &decoded));
@@ -494,8 +510,9 @@ class TestNativeWorkerTypes : public QObject {
         link.left = 0.1;
         link.right = 0.9;
         link.target.valid = true;
-        const ::paperbox::internal::protocol::NotificationMessage notification{
-            ::paperbox::internal::protocol::PageLinksNotification{7, {{3, {link}}}, false, {}}};
+        const ::paperbox::internal::protocol::NotificationMessage notification {
+            ::paperbox::internal::protocol::PageLinksNotification { 7, { { 3, { link } } }, false, { } }
+        };
         std::string error;
         const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(notification, &error);
         QVERIFY(bytes);
@@ -513,8 +530,9 @@ class TestNativeWorkerTypes : public QObject {
         using namespace paperbox;
         ::paperbox::model::EmbeddedFile file;
         file.data.resize(::paperbox::internal::protocol::limit::MaxControlMessageBytes, 0x7f);
-        const ::paperbox::internal::protocol::ResponseMessage response{
-            9, ::paperbox::internal::protocol::EmbeddedFilesResponse{{std::move(file)}}, std::nullopt};
+        const ::paperbox::internal::protocol::ResponseMessage response {
+            9, ::paperbox::internal::protocol::EmbeddedFilesResponse { { std::move(file) } }, std::nullopt
+        };
         std::string error;
         ::paperbox::internal::ipc::zpp_codec::EncodeError errorCode =
             ::paperbox::internal::ipc::zpp_codec::EncodeError::None;
@@ -527,27 +545,30 @@ class TestNativeWorkerTypes : public QObject {
     void typedDebugFormattingIncludesPayload()
     {
         using namespace paperbox;
-        const ::paperbox::internal::protocol::RequestMessage request{
-            12, ::paperbox::internal::protocol::SignRequest{{9},
-                                                            {2,
-                                                             {0.1, 0.2, 0.8, 0.9},
-                                                             "cert",
-                                                             "Subject",
-                                                             -1,
-                                                             {.elements = ::paperbox::model::SignatureElementDefault,
+        const ::paperbox::internal::protocol::RequestMessage request {
+            12,
+            ::paperbox::internal::protocol::SignRequest { { 9 },
+                                                          { 2,
+                                                            { 0.1, 0.2, 0.8, 0.9 },
+                                                            "cert",
+                                                            "Subject",
+                                                            -1,
+                                                            { .elements = ::paperbox::model::SignatureElementDefault,
                                                               .reason = "reason",
                                                               .location = "location",
                                                               .signingEpochSeconds = 1'788'804'840,
                                                               .signingDisplayDate = "Sep 7, 2026 13:14 CDT",
-                                                              .backgroundImage = {}}}}};
+                                                              .backgroundImage = { } } } }
+        };
         const auto requestText = ::paperbox::internal::ipc::debug::request(request);
         QVERIFY(requestText.rfind("[sign] id=12", 0) == 0);
         QVERIFY(requestText.find("sign") != std::string::npos);
         QVERIFY(requestText.find("elements=\"0x7f\"") != std::string::npos);
         QVERIFY(requestText.find("displayDate=\"Sep 7, 2026 13:14 CDT\"") != std::string::npos);
         QVERIFY(requestText.find("password") == std::string::npos);
-        const ::paperbox::internal::protocol::NotificationMessage notification{
-            ::paperbox::internal::protocol::SignInput{4, "nonce", {"cert", {0, 1, 255}}}};
+        const ::paperbox::internal::protocol::NotificationMessage notification {
+            ::paperbox::internal::protocol::SignInput { 4, "nonce", { "cert", { 0, 1, 255 } } }
+        };
         const auto notificationText = ::paperbox::internal::ipc::debug::notification(notification);
         QVERIFY(notificationText.rfind("[sign-input] job=4", 0) == 0);
         QVERIFY(notificationText.find("password") == std::string::npos);
@@ -555,8 +576,8 @@ class TestNativeWorkerTypes : public QObject {
 
         ::paperbox::internal::protocol::TextBoxesResponse textBoxes;
         for (int i = 0; i < 100; ++i)
-            textBoxes.boxes.push_back({std::string(80, 'x'), 0, 0, 1, 1, false});
-        const auto responseText = ::paperbox::internal::ipc::debug::response({13, textBoxes, std::nullopt});
+            textBoxes.boxes.push_back({ std::string(80, 'x'), 0, 0, 1, 1, false });
+        const auto responseText = ::paperbox::internal::ipc::debug::response({ 13, textBoxes, std::nullopt });
         QVERIFY(responseText.rfind("[text-boxes] id=13 count=100", 0) == 0);
         QVERIFY(responseText.find("details=") == std::string::npos);
         QVERIFY(responseText.find("rect=") == std::string::npos);
@@ -567,15 +588,17 @@ class TestNativeWorkerTypes : public QObject {
         QVERIFY(colorRequestText.find("\033[1;94msign\033[0m") != std::string::npos);
 
         const auto releaseText = ::paperbox::internal::ipc::debug::request(
-            {15, ::paperbox::internal::protocol::ReleaseFrameSlotRequest{2, 3}}, true);
+            { 15, ::paperbox::internal::protocol::ReleaseFrameSlotRequest { 2, 3 } }, true);
         QVERIFY(releaseText.find("\033[32mrelease-frame-slot\033[0m") != std::string::npos);
 
-        const auto colorResponseText = ::paperbox::internal::ipc::debug::response({13, textBoxes, std::nullopt}, true);
+        const auto colorResponseText =
+            ::paperbox::internal::ipc::debug::response({ 13, textBoxes, std::nullopt }, true);
         QVERIFY(colorResponseText.find("\033[33mtext-boxes\033[0m") != std::string::npos);
 
         const auto errorResponseText = ::paperbox::internal::ipc::debug::response(
-            {14, std::monostate{},
-             ::paperbox::internal::protocol::Error{::paperbox::model::ErrorCode::InvalidRequest, "op", "msg"}},
+            { 14,
+              std::monostate { },
+              ::paperbox::internal::protocol::Error { ::paperbox::model::ErrorCode::InvalidRequest, "op", "msg" } },
             true);
         QVERIFY(errorResponseText.find("\033[1;31merror\033[0m") != std::string::npos);
     }
@@ -583,15 +606,16 @@ class TestNativeWorkerTypes : public QObject {
     void malformedFramesAreRejected()
     {
         using namespace paperbox;
-        ::paperbox::internal::protocol::RequestMessage input{1, ::paperbox::internal::protocol::PingRequest{"test"}};
+        ::paperbox::internal::protocol::RequestMessage input { 1,
+                                                               ::paperbox::internal::protocol::PingRequest { "test" } };
         std::string error;
         auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(input, &error);
         QVERIFY(bytes);
-        bytes->at(0) = std::byte{0};
+        bytes->at(0) = std::byte { 0 };
         ::paperbox::internal::protocol::RequestMessage output;
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*bytes, &output, &error));
         bytes = ::paperbox::internal::ipc::zpp_codec::encode(input, &error);
-        bytes->push_back(std::byte{1});
+        bytes->push_back(std::byte { 1 });
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*bytes, &output, &error));
     }
 
@@ -601,36 +625,42 @@ class TestNativeWorkerTypes : public QObject {
         std::string error;
 
         const auto zeroRequest = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::RequestMessage{0, ::paperbox::internal::protocol::PingRequest{}}, &error);
+            ::paperbox::internal::protocol::RequestMessage { 0, ::paperbox::internal::protocol::PingRequest { } },
+            &error);
         QVERIFY(zeroRequest);
-        ::paperbox::internal::protocol::RequestMessage requestOutput{9, ::paperbox::internal::protocol::CloseRequest{}};
+        ::paperbox::internal::protocol::RequestMessage requestOutput {
+            9, ::paperbox::internal::protocol::CloseRequest { }
+        };
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*zeroRequest, &requestOutput, &error));
         QCOMPARE(requestOutput.id, std::uint64_t(9));
         QVERIFY(std::holds_alternative<::paperbox::internal::protocol::CloseRequest>(requestOutput.payload));
 
-        const ::paperbox::internal::protocol::ResponseMessage contradictory{
+        const ::paperbox::internal::protocol::ResponseMessage contradictory {
             10,
-            ::paperbox::internal::protocol::PingResponse{"0.6.0", 1, {}, {}},
-            ::paperbox::internal::protocol::Error{::paperbox::model::ErrorCode::Internal, "test", "error"},
+            ::paperbox::internal::protocol::PingResponse { "0.6.0", 1, { }, { } },
+            ::paperbox::internal::protocol::Error { ::paperbox::model::ErrorCode::Internal, "test", "error" },
         };
         const auto contradictoryBytes = ::paperbox::internal::ipc::zpp_codec::encode(contradictory, &error);
         QVERIFY(contradictoryBytes);
-        ::paperbox::internal::protocol::ResponseMessage responseOutput{11, std::monostate{}, std::nullopt};
+        ::paperbox::internal::protocol::ResponseMessage responseOutput { 11, std::monostate { }, std::nullopt };
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*contradictoryBytes, &responseOutput, &error));
         QCOMPARE(responseOutput.id, std::uint64_t(11));
         QVERIFY(std::holds_alternative<std::monostate>(responseOutput.payload));
 
-        const ::paperbox::internal::protocol::NotificationMessage negativePage{
-            ::paperbox::internal::protocol::PageLinksNotification{1, {{-1, {}}}, false, {}}};
+        const ::paperbox::internal::protocol::NotificationMessage negativePage {
+            ::paperbox::internal::protocol::PageLinksNotification { 1, { { -1, { } } }, false, { } }
+        };
         const auto negativePageBytes = ::paperbox::internal::ipc::zpp_codec::encode(negativePage, &error);
         QVERIFY(negativePageBytes);
-        ::paperbox::internal::protocol::NotificationMessage notificationOutput{
-            ::paperbox::internal::protocol::SignInput{1, "nonce", {"cert", {}}}};
+        ::paperbox::internal::protocol::NotificationMessage notificationOutput {
+            ::paperbox::internal::protocol::SignInput { 1, "nonce", { "cert", { } } }
+        };
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*negativePageBytes, &notificationOutput, &error));
         QVERIFY(std::holds_alternative<::paperbox::internal::protocol::SignInput>(notificationOutput.payload));
 
-        const ::paperbox::internal::protocol::NotificationMessage outOfRangePage{
-            ::paperbox::internal::protocol::PageLinksNotification{1, {{999999, {}}}, false, {}}};
+        const ::paperbox::internal::protocol::NotificationMessage outOfRangePage {
+            ::paperbox::internal::protocol::PageLinksNotification { 1, { { 999999, { } } }, false, { } }
+        };
         const auto outOfRangePageBytes = ::paperbox::internal::ipc::zpp_codec::encode(outOfRangePage, &error);
         QVERIFY(outOfRangePageBytes);
         QVERIFY(::paperbox::internal::ipc::zpp_codec::decode(*outOfRangePageBytes, &notificationOutput, &error));
@@ -643,12 +673,12 @@ class TestNativeWorkerTypes : public QObject {
         annotation.y0 = 2.0;
         annotation.x1 = 5.0;
         annotation.y1 = -2.0;
-        annotation.extras.points.push_back({-1.0, 2.0});
+        annotation.extras.points.push_back({ -1.0, 2.0 });
         annotation.extras.caretSymbolP = true;
         std::string error;
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::RequestMessage{
-                47, ::paperbox::internal::protocol::AnnotationAddRequest{0, annotation}},
+            ::paperbox::internal::protocol::RequestMessage {
+                47, ::paperbox::internal::protocol::AnnotationAddRequest { 0, annotation } },
             &error);
         QVERIFY2(encoded, error.c_str());
         ::paperbox::internal::protocol::RequestMessage decoded;
@@ -667,16 +697,16 @@ class TestNativeWorkerTypes : public QObject {
     {
         ::paperbox::model::Annotation annotation;
         annotation.subtype = ::paperbox::model::AnnotationType::Projection;
-        annotation.flags = ::paperbox::model::annotationFlagValue(::paperbox::model::AnnotationFlag::Invisible) |
-                           ::paperbox::model::annotationFlagValue(::paperbox::model::AnnotationFlag::LockedContents);
+        annotation.flags = ::paperbox::model::annotationFlagValue(::paperbox::model::AnnotationFlag::Invisible)
+            | ::paperbox::model::annotationFlagValue(::paperbox::model::AnnotationFlag::LockedContents);
         annotation.extras.style.intent = ::paperbox::model::AnnotationIntent::StampSnapshot;
         annotation.extras.style.firstLineEnding = ::paperbox::model::AnnotationLineEnding::Slash;
         annotation.extras.style.lastLineEnding = ::paperbox::model::AnnotationLineEnding::RClosedArrow;
 
         std::string error;
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::RequestMessage{
-                48, ::paperbox::internal::protocol::AnnotationAddRequest{0, annotation}},
+            ::paperbox::internal::protocol::RequestMessage {
+                48, ::paperbox::internal::protocol::AnnotationAddRequest { 0, annotation } },
             &error);
         QVERIFY2(encoded, error.c_str());
         ::paperbox::internal::protocol::RequestMessage decoded;
@@ -692,8 +722,8 @@ class TestNativeWorkerTypes : public QObject {
 
     void commandServiceDispatchesTypedPing()
     {
-        ::paperbox::worker::runtime::CommandService service({});
-        const auto response = service.dispatch({9, ::paperbox::internal::protocol::PingRequest{"test"}});
+        ::paperbox::worker::runtime::CommandService service({ });
+        const auto response = service.dispatch({ 9, ::paperbox::internal::protocol::PingRequest { "test" } });
         QVERIFY(!response.error);
         QVERIFY(std::get_if<::paperbox::internal::protocol::PingResponse>(&response.payload));
         QCOMPARE(std::get<::paperbox::internal::protocol::PingResponse>(response.payload).compat,
@@ -701,21 +731,23 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(std::get<::paperbox::internal::protocol::PingResponse>(response.payload).engineVersion,
                  std::string(FZ_VERSION));
 
-        const auto invalidRelease = service.dispatch({10, ::paperbox::internal::protocol::ReleaseFrameSlotRequest{}});
+        const auto invalidRelease =
+            service.dispatch({ 10, ::paperbox::internal::protocol::ReleaseFrameSlotRequest { } });
         QVERIFY(invalidRelease.error);
         QCOMPARE(invalidRelease.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
 
-        const auto staleRelease = service.dispatch({11, ::paperbox::internal::protocol::ReleaseFrameSlotRequest{1, 1}});
+        const auto staleRelease =
+            service.dispatch({ 11, ::paperbox::internal::protocol::ReleaseFrameSlotRequest { 1, 1 } });
         QVERIFY(!staleRelease.error);
     }
 
     void commandServiceValidatesRequestsBeforeHandlers()
     {
         using namespace ::paperbox;
-        worker::runtime::CommandService service({});
+        worker::runtime::CommandService service({ });
 
         const auto invalidRender =
-            service.dispatch({12, ::paperbox::internal::protocol::RenderRequest{0, 0, 100, std::nullopt}});
+            service.dispatch({ 12, ::paperbox::internal::protocol::RenderRequest { 0, 0, 100, std::nullopt } });
         QVERIFY(invalidRender.error);
         QCOMPARE(invalidRender.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
         QCOMPARE(invalidRender.error->operation, std::string("render"));
@@ -723,8 +755,9 @@ class TestNativeWorkerTypes : public QObject {
         // Geometry over the hard cap is request-level invalid before a document
         // is consulted; the render frame budget still enforces resource limits.
         const auto oversizedRender =
-            service.dispatch({17, ::paperbox::internal::protocol::RenderRequest{
-                                      0, ::paperbox::limit::MaxRenderDimension + 1, 100, std::nullopt}});
+            service.dispatch({ 17,
+                               ::paperbox::internal::protocol::RenderRequest {
+                                   0, ::paperbox::limit::MaxRenderDimension + 1, 100, std::nullopt } });
         QVERIFY(oversizedRender.error);
         QCOMPARE(oversizedRender.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
         QCOMPARE(oversizedRender.error->operation, std::string("render"));
@@ -732,28 +765,29 @@ class TestNativeWorkerTypes : public QObject {
         ::paperbox::model::DocumentSettings invalidSettings;
         invalidSettings.epub.fontSize = 99;
         const auto invalidSettingsResponse =
-            service.dispatch({13, ::paperbox::internal::protocol::SettingsRequest{invalidSettings}});
+            service.dispatch({ 13, ::paperbox::internal::protocol::SettingsRequest { invalidSettings } });
         QVERIFY(invalidSettingsResponse.error);
         QCOMPARE(invalidSettingsResponse.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
         QCOMPARE(invalidSettingsResponse.error->operation, std::string("settings"));
 
-        const auto invalidForm =
-            service.dispatch({14, ::paperbox::model::FormUpdateRequest{{}, ::paperbox::model::FormTextValue{}}});
+        const auto invalidForm = service.dispatch(
+            { 14, ::paperbox::model::FormUpdateRequest { { }, ::paperbox::model::FormTextValue { } } });
         QVERIFY(invalidForm.error);
         QCOMPARE(invalidForm.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
         QCOMPARE(invalidForm.error->operation, std::string("form_update"));
 
-        const auto invalidButton = service.dispatch({18, ::paperbox::model::FormButtonClickRequest{}});
+        const auto invalidButton = service.dispatch({ 18, ::paperbox::model::FormButtonClickRequest { } });
         QVERIFY(invalidButton.error);
         QCOMPARE(invalidButton.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
         QCOMPARE(invalidButton.error->operation, std::string("form_button_click"));
 
-        const auto invalidSign = service.dispatch({15, ::paperbox::internal::protocol::SignRequest{}});
+        const auto invalidSign = service.dispatch({ 15, ::paperbox::internal::protocol::SignRequest { } });
         QVERIFY(invalidSign.error);
         QCOMPARE(invalidSign.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
         QCOMPARE(invalidSign.error->operation, std::string("sign"));
 
-        const auto validSettingsResponse = service.dispatch({16, ::paperbox::internal::protocol::SettingsRequest{}});
+        const auto validSettingsResponse =
+            service.dispatch({ 16, ::paperbox::internal::protocol::SettingsRequest { } });
         QVERIFY(!validSettingsResponse.error);
     }
 
@@ -762,34 +796,34 @@ class TestNativeWorkerTypes : public QObject {
         using Value = ::paperbox::model::Value;
         QTest::addColumn<Value::Object>("extension");
         QTest::addColumn<bool>("accepted");
-        QTest::newRow("empty") << Value::Object{} << true;
-        QTest::newRow("all-scalar-types") << Value::Object{{"null", Value{}},
-                                                           {"bool", Value{true}},
-                                                           {"integer", Value{std::int64_t(42)}},
-                                                           {"number", Value{1.5}},
-                                                           {"string", Value{std::string("metadata")}},
-                                                           {"bytes", Value{Value::Bytes{0, 255}}}}
+        QTest::newRow("empty") << Value::Object { } << true;
+        QTest::newRow("all-scalar-types") << Value::Object { { "null", Value { } },
+                                                             { "bool", Value { true } },
+                                                             { "integer", Value { std::int64_t(42) } },
+                                                             { "number", Value { 1.5 } },
+                                                             { "string", Value { std::string("metadata") } },
+                                                             { "bytes", Value { Value::Bytes { 0, 255 } } } }
                                           << true;
         QTest::newRow("nested-containers")
-            << Value::Object{{"array",
-                              Value{Value::Array{Value{Value::Object{{"leaf", Value{2.0}}}}, Value{Value::Array{}}}}}}
+            << Value::Object { { "array",
+                                 Value { Value::Array { Value { Value::Object { { "leaf", Value { 2.0 } } } },
+                                                        Value { Value::Array { } } } } } }
             << true;
-        QTest::newRow("empty-root-key") << Value::Object{{"", Value{}}} << false;
+        QTest::newRow("empty-root-key") << Value::Object { { "", Value { } } } << false;
         QTest::newRow("empty-nested-key")
-            << Value::Object{{"object", Value{Value::Object{{"", Value{true}}}}}} << false;
-        QTest::newRow("nan") << Value::Object{{"number", Value{std::numeric_limits<double>::quiet_NaN()}}} << false;
+            << Value::Object { { "object", Value { Value::Object { { "", Value { true } } } } } } << false;
+        QTest::newRow("nan") << Value::Object { { "number", Value { std::numeric_limits<double>::quiet_NaN() } } }
+                             << false;
         QTest::newRow("positive-infinity")
-            << Value::Object{{"number", Value{std::numeric_limits<double>::infinity()}}} << false;
+            << Value::Object { { "number", Value { std::numeric_limits<double>::infinity() } } } << false;
         QTest::newRow("negative-infinity")
-            << Value::Object{{"number", Value{-std::numeric_limits<double>::infinity()}}} << false;
-        QTest::newRow("invalid-array-element")
-            << Value::Object{{"array",
-                              Value{Value::Array{Value{true}, Value{std::numeric_limits<double>::infinity()}}}}}
-            << false;
-        QTest::newRow("invalid-object-value")
-            << Value::Object{{"object",
-                              Value{Value::Object{{"number", Value{std::numeric_limits<double>::quiet_NaN()}}}}}}
-            << false;
+            << Value::Object { { "number", Value { -std::numeric_limits<double>::infinity() } } } << false;
+        QTest::newRow("invalid-array-element") << Value::Object {
+            { "array", Value { Value::Array { Value { true }, Value { std::numeric_limits<double>::infinity() } } } }
+        } << false;
+        QTest::newRow("invalid-object-value") << Value::Object {
+            { "object", Value { Value::Object { { "number", Value { std::numeric_limits<double>::quiet_NaN() } } } } }
+        } << false;
     }
 
     void validatesAnnotationExtensionContent()
@@ -804,9 +838,9 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(reason, std::string_view(accepted ? "unchanged" : "annotation extension is invalid"));
         QCOMPARE(::paperbox::model::isValidAnnotation(annotation, nullptr), accepted);
         if (!accepted) {
-            ::paperbox::worker::runtime::CommandService service({});
+            ::paperbox::worker::runtime::CommandService service({ });
             const auto response =
-                service.dispatch({1, ::paperbox::internal::protocol::AnnotationAddRequest{0, annotation}});
+                service.dispatch({ 1, ::paperbox::internal::protocol::AnnotationAddRequest { 0, annotation } });
             QVERIFY(response.error);
             QCOMPARE(response.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
             QCOMPARE(response.error->message, std::string("annotation extension is invalid"));
@@ -818,16 +852,19 @@ class TestNativeWorkerTypes : public QObject {
         using namespace ::paperbox;
         ::paperbox::model::Annotation annotation;
         annotation.extras.extension = {
-            {"null", ::paperbox::model::Value{}},
-            {"bool", ::paperbox::model::Value{true}},
-            {"integer", ::paperbox::model::Value{std::int64_t(-42)}},
-            {"number", ::paperbox::model::Value{1.5}},
-            {"string", ::paperbox::model::Value{std::string("metadata")}},
-            {"bytes", ::paperbox::model::Value{::paperbox::model::Value::Bytes{0, 255}}},
-            {"array", ::paperbox::model::Value{::paperbox::model::Value::Array{::paperbox::model::Value{
-                          ::paperbox::model::Value::Object{{"leaf", ::paperbox::model::Value{true}}}}}}}};
-        const ::paperbox::internal::protocol::RequestMessage request{
-            42, ::paperbox::internal::protocol::AnnotationAddRequest{0, annotation}};
+            { "null", ::paperbox::model::Value { } },
+            { "bool", ::paperbox::model::Value { true } },
+            { "integer", ::paperbox::model::Value { std::int64_t(-42) } },
+            { "number", ::paperbox::model::Value { 1.5 } },
+            { "string", ::paperbox::model::Value { std::string("metadata") } },
+            { "bytes", ::paperbox::model::Value { ::paperbox::model::Value::Bytes { 0, 255 } } },
+            { "array",
+              ::paperbox::model::Value { ::paperbox::model::Value::Array { ::paperbox::model::Value {
+                  ::paperbox::model::Value::Object { { "leaf", ::paperbox::model::Value { true } } } } } } }
+        };
+        const ::paperbox::internal::protocol::RequestMessage request {
+            42, ::paperbox::internal::protocol::AnnotationAddRequest { 0, annotation }
+        };
         std::string error;
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(request, &error);
         QVERIFY2(encoded, error.c_str());
@@ -849,7 +886,7 @@ class TestNativeWorkerTypes : public QObject {
         QCOMPARE(std::get<double>(values.at("number").data), 1.5);
         QCOMPARE(std::get<std::string>(values.at("string").data), std::string("metadata"));
         QCOMPARE(std::get<::paperbox::model::Value::Bytes>(values.at("bytes").data),
-                 ::paperbox::model::Value::Bytes({0, 255}));
+                 ::paperbox::model::Value::Bytes({ 0, 255 }));
         const auto& array = std::get<::paperbox::model::Value::Array>(values.at("array").data);
         QCOMPARE(array.size(), std::size_t(1));
         const auto* object = std::get_if<::paperbox::model::Value::Object>(&array.front().data);
@@ -880,13 +917,13 @@ class TestNativeWorkerTypes : public QObject {
         QFETCH(bool, objects);
         QFETCH(bool, accepted);
         using Value = ::paperbox::model::Value;
-        Value leaf{true};
+        Value leaf { true };
         // The root object's member is at depth 1; each container adds a level.
         for (int level = 1; level < depth; ++level) {
             if (objects)
-                leaf = Value{Value::Object{{"nested", std::move(leaf)}}};
+                leaf = Value { Value::Object { { "nested", std::move(leaf) } } };
             else
-                leaf = Value{Value::Array{std::move(leaf)}};
+                leaf = Value { Value::Array { std::move(leaf) } };
         }
         ::paperbox::model::Annotation annotation;
         annotation.extras.extension.emplace("root", std::move(leaf));
@@ -900,7 +937,7 @@ class TestNativeWorkerTypes : public QObject {
     {
         QTest::addColumn<int>("shape");
         QTest::addColumn<bool>("overLimit");
-        for (const auto& [name, shape] : {std::pair{"flat", 0}, {"array", 1}, {"sibling-arrays", 2}}) {
+        for (const auto& [name, shape] : { std::pair { "flat", 0 }, { "array", 1 }, { "sibling-arrays", 2 } }) {
             QTest::newRow(qPrintable(QString::fromLatin1(name) + "-at-limit")) << shape << false;
             QTest::newRow(qPrintable(QString::fromLatin1(name) + "-over-limit")) << shape << true;
         }
@@ -916,13 +953,13 @@ class TestNativeWorkerTypes : public QObject {
         const std::size_t total = ::paperbox::limit::MaxAnnotationExtensionEntries + (overLimit ? 1u : 0u);
         if (shape == 0) {
             for (std::size_t index = 1; index < total; ++index)
-                annotation.extras.extension.emplace(std::to_string(index), Value{true});
+                annotation.extras.extension.emplace(std::to_string(index), Value { true });
         } else if (shape == 1) {
-            annotation.extras.extension.emplace("array", Value{Value::Array(total - 2)});
+            annotation.extras.extension.emplace("array", Value { Value::Array(total - 2) });
         } else {
             const std::size_t leaves = total - 3;
-            annotation.extras.extension.emplace("first", Value{Value::Array(leaves / 2)});
-            annotation.extras.extension.emplace("second", Value{Value::Array(leaves - leaves / 2)});
+            annotation.extras.extension.emplace("first", Value { Value::Array(leaves / 2) });
+            annotation.extras.extension.emplace("second", Value { Value::Array(leaves - leaves / 2) });
         }
         std::string_view reason;
         QCOMPARE(::paperbox::model::isValidAnnotation(annotation, &reason), !overLimit);
@@ -939,17 +976,17 @@ class TestNativeWorkerTypes : public QObject {
         // worker-side command test above verifies that these rules run before
         // document state or descriptor ownership is consulted.
         std::string_view reason;
-        QVERIFY(isValidFileTransfer({1}, &reason));
-        QVERIFY(!isValidFileTransfer({0}, &reason));
+        QVERIFY(isValidFileTransfer({ 1 }, &reason));
+        QVERIFY(!isValidFileTransfer({ 0 }, &reason));
 
-        QVERIFY(isValidRenderRequest({0, 640, 480, RenderTile{10, 10, 100, 100}}, &reason));
-        QVERIFY(!isValidRenderRequest({0, 0, 480, std::nullopt}, &reason));
-        QVERIFY(!isValidRenderRequest({0, 640, 480, RenderTile{600, 10, 100, 100}}, &reason));
+        QVERIFY(isValidRenderRequest({ 0, 640, 480, RenderTile { 10, 10, 100, 100 } }, &reason));
+        QVERIFY(!isValidRenderRequest({ 0, 0, 480, std::nullopt }, &reason));
+        QVERIFY(!isValidRenderRequest({ 0, 640, 480, RenderTile { 600, 10, 100, 100 } }, &reason));
 
-        QVERIFY(isValidTextBoxesRequest({0, 72, 144, false}, &reason));
-        QVERIFY(!isValidTextBoxesRequest({0, 0, 144, false}, &reason));
-        QVERIFY(isValidOcrPageRequest({{1}, 0, 225, "eng"}, &reason));
-        QVERIFY(!isValidOcrPageRequest({{0}, 0, 225, "eng"}, &reason));
+        QVERIFY(isValidTextBoxesRequest({ 0, 72, 144, false }, &reason));
+        QVERIFY(!isValidTextBoxesRequest({ 0, 0, 144, false }, &reason));
+        QVERIFY(isValidOcrPageRequest({ { 1 }, 0, 225, "eng" }, &reason));
+        QVERIFY(!isValidOcrPageRequest({ { 0 }, 0, 225, "eng" }, &reason));
 
         DocumentSettings invalidTheme;
         invalidTheme.documentTheme = static_cast<DocumentTheme>(4);
@@ -1040,15 +1077,15 @@ class TestNativeWorkerTypes : public QObject {
         embeddedNul.author = std::string("author\0suffix", 13);
         QVERIFY(!isValidAnnotation(embeddedNul, &reason));
 
-        QVERIFY(isValidAnnotationAddRequest({0, validAnnot}, &reason));
-        QVERIFY(isValidAnnotationModifyRequest({{0, {"annotation"}, validAnnot, true}}, &reason));
-        QVERIFY(isValidAnnotationRemoveRequest({0, {"annotation"}}, &reason));
-        QVERIFY(!isValidAnnotationRemoveRequest({0, {}}, &reason));
+        QVERIFY(isValidAnnotationAddRequest({ 0, validAnnot }, &reason));
+        QVERIFY(isValidAnnotationModifyRequest({ { 0, { "annotation" }, validAnnot, true } }, &reason));
+        QVERIFY(isValidAnnotationRemoveRequest({ 0, { "annotation" } }, &reason));
+        QVERIFY(!isValidAnnotationRemoveRequest({ 0, { } }, &reason));
 
         SignRequest sign;
         sign.file.transferId = 1;
         sign.options.page = 0;
-        sign.options.rectangle = {0.1, 0.1, 0.9, 0.9};
+        sign.options.rectangle = { 0.1, 0.1, 0.9, 0.9 };
         sign.options.certificateNickname = "certificate";
         QVERIFY(isValidSignRequest(sign, &reason));
         sign.options.appearance.elements = 0x80;
@@ -1067,11 +1104,11 @@ class TestNativeWorkerTypes : public QObject {
         QBuffer buffer(&png);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         QVERIFY(image.save(&buffer, "PNG"));
-        QTest::newRow("preserve") << QByteArray{} << false << true << true;
-        QTest::newRow("native") << QByteArray{} << true << true << true;
+        QTest::newRow("preserve") << QByteArray { } << false << true << true;
+        QTest::newRow("native") << QByteArray { } << true << true << true;
         QTest::newRow("bitmap") << png << true << true << true;
         QTest::newRow("non-stamp-bitmap") << png << true << false << false;
-        QTest::newRow("non-stamp-clear") << QByteArray{} << true << false << false;
+        QTest::newRow("non-stamp-clear") << QByteArray { } << true << false << false;
         QTest::newRow("not-png") << QByteArray("invalid") << true << true << false;
         QTest::newRow("truncated") << png.left(32) << true << true << false;
         auto invalid = png;
@@ -1102,21 +1139,21 @@ class TestNativeWorkerTypes : public QObject {
             annotation.extras.stampImage.emplace(png.begin(), png.end());
         QCOMPARE(::paperbox::model::isValidAnnotation(annotation), valid);
         for (const ::paperbox::internal::protocol::RequestPayload& payload :
-             {::paperbox::internal::protocol::RequestPayload(
-                  ::paperbox::internal::protocol::AnnotationAddRequest{0, annotation}),
-              ::paperbox::internal::protocol::RequestPayload(
-                  ::paperbox::internal::protocol::AnnotationModifyRequest{{0, {"stamp"}, annotation, true}})}) {
+             { ::paperbox::internal::protocol::RequestPayload(
+                   ::paperbox::internal::protocol::AnnotationAddRequest { 0, annotation }),
+               ::paperbox::internal::protocol::RequestPayload(::paperbox::internal::protocol::AnnotationModifyRequest {
+                   { 0, { "stamp" }, annotation, true } }) }) {
             std::string error;
             const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(
-                ::paperbox::internal::protocol::RequestMessage{1, payload}, &error);
+                ::paperbox::internal::protocol::RequestMessage { 1, payload }, &error);
             QVERIFY2(encoded, error.c_str());
             ::paperbox::internal::protocol::RequestMessage decoded;
             QVERIFY2(::paperbox::internal::ipc::zpp_codec::decode(*encoded, &decoded, &error), error.c_str());
             const auto& restored =
                 std::holds_alternative<::paperbox::internal::protocol::AnnotationAddRequest>(decoded.payload)
-                    ? std::get<::paperbox::internal::protocol::AnnotationAddRequest>(decoded.payload).annotation
-                    : std::get<::paperbox::internal::protocol::AnnotationModifyRequest>(decoded.payload)
-                          .mutation.annotation;
+                ? std::get<::paperbox::internal::protocol::AnnotationAddRequest>(decoded.payload).annotation
+                : std::get<::paperbox::internal::protocol::AnnotationModifyRequest>(decoded.payload)
+                      .mutation.annotation;
             QCOMPARE(restored.extras.stampImage, annotation.extras.stampImage);
             QCOMPARE(::paperbox::model::isValidAnnotation(restored), valid);
         }
@@ -1134,8 +1171,8 @@ class TestNativeWorkerTypes : public QObject {
         QBuffer buffer(&png);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         QVERIFY(image.save(&buffer, "PNG"));
-        QTest::newRow("none") << QByteArray{} << false << true;
-        QTest::newRow("native") << QByteArray{} << true << true;
+        QTest::newRow("none") << QByteArray { } << false << true;
+        QTest::newRow("native") << QByteArray { } << true << true;
         QTest::newRow("custom") << png << false << true;
         QTest::newRow("both") << png << true << false;
         QTest::newRow("not-png") << QByteArray("not a PNG") << false << false;
@@ -1169,13 +1206,13 @@ class TestNativeWorkerTypes : public QObject {
         ::paperbox::internal::protocol::SignRequest request;
         request.file.transferId = 1;
         request.options.page = 0;
-        request.options.rectangle = {0.1, 0.1, 0.9, 0.9};
+        request.options.rectangle = { 0.1, 0.1, 0.9, 0.9 };
         request.options.appearance.elements =
             nativeLogo ? ::paperbox::model::SignatureElementDefault : ::paperbox::model::SignatureElementSimple;
         request.options.appearance.emblemImage.assign(png.begin(), png.end());
         QCOMPARE(::paperbox::internal::protocol::isValidSignRequest(request), valid);
         if (valid) {
-            const ::paperbox::internal::protocol::RequestMessage message{1, request};
+            const ::paperbox::internal::protocol::RequestMessage message { 1, request };
             std::string error;
             const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(message, &error);
             QVERIFY2(bytes, error.c_str());
@@ -1213,7 +1250,7 @@ class TestNativeWorkerTypes : public QObject {
         QFETCH(bool, valid);
         using namespace paperbox::model;
         using namespace ::paperbox::internal::protocol;
-        QCOMPARE(isValidRenderRequest({0, 100, 100, RenderTile{tile.x(), tile.y(), tile.width(), tile.height()}}),
+        QCOMPARE(isValidRenderRequest({ 0, 100, 100, RenderTile { tile.x(), tile.y(), tile.width(), tile.height() } }),
                  valid);
     }
 
@@ -1241,9 +1278,12 @@ class TestNativeWorkerTypes : public QObject {
         QFETCH(QRect, tile);
         QFETCH(bool, valid);
         using namespace ::paperbox;
-        const ::paperbox::internal::protocol::RenderRequest request{
-            0, canvas.width(), canvas.height(),
-            ::paperbox::model::RenderTile{tile.x(), tile.y(), tile.width(), tile.height()}};
+        const ::paperbox::internal::protocol::RenderRequest request {
+            0,
+            canvas.width(),
+            canvas.height(),
+            ::paperbox::model::RenderTile { tile.x(), tile.y(), tile.width(), tile.height() }
+        };
         QCOMPARE(::paperbox::internal::protocol::isValidRenderRequest(request), valid);
         if (!valid)
             return;
@@ -1255,69 +1295,80 @@ class TestNativeWorkerTypes : public QObject {
         const auto& scaled = *fitted.request.tile;
         QCOMPARE(scaled.width, static_cast<int>(fitted.frameWidth));
         QCOMPARE(scaled.height, static_cast<int>(fitted.frameHeight));
-        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + fitted.frameDataBytes <=
-                ::paperbox::limit::MaxSharedFrameBytes);
+        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + fitted.frameDataBytes
+                <= ::paperbox::limit::MaxSharedFrameBytes);
         // Rounding, including a subpixel edge tile, may move the origin by a pixel.
-        QVERIFY(std::abs(static_cast<long double>(scaled.x) / fitted.request.width -
-                         static_cast<long double>(tile.x()) / canvas.width()) <= 2.0L / fitted.request.width);
-        QVERIFY(std::abs(static_cast<long double>(scaled.y) / fitted.request.height -
-                         static_cast<long double>(tile.y()) / canvas.height()) <= 2.0L / fitted.request.height);
+        QVERIFY(std::abs(static_cast<long double>(scaled.x) / fitted.request.width
+                         - static_cast<long double>(tile.x()) / canvas.width())
+                <= 2.0L / fitted.request.width);
+        QVERIFY(std::abs(static_cast<long double>(scaled.y) / fitted.request.height
+                         - static_cast<long double>(tile.y()) / canvas.height())
+                <= 2.0L / fitted.request.height);
     }
 
     void renderRequestsFitSharedFrameBudget()
     {
         using namespace ::paperbox;
 
-        const ::paperbox::internal::protocol::RenderRequest withinBudget{1, 8'000, 4'000, std::nullopt};
+        const ::paperbox::internal::protocol::RenderRequest withinBudget { 1, 8'000, 4'000, std::nullopt };
         const auto unchanged = worker::runtime::fitRenderRequestToFrameBudget(withinBudget);
         QCOMPARE(unchanged.request.width, withinBudget.width);
         QCOMPARE(unchanged.request.height, withinBudget.height);
         QCOMPARE(unchanged.frameDataBytes, std::uint64_t(8'000) * 4'000 * 4U);
 
-        const ::paperbox::internal::protocol::RenderRequest fullPage{2, 16'384, 16'384, std::nullopt};
+        const ::paperbox::internal::protocol::RenderRequest fullPage { 2, 16'384, 16'384, std::nullopt };
         const auto fullFallback = worker::runtime::fitRenderRequestToFrameBudget(fullPage);
         QVERIFY(fullFallback.frameWidth < static_cast<std::uint32_t>(fullPage.width));
         QVERIFY(fullFallback.frameWidth > 0);
         QVERIFY(fullFallback.frameHeight > 0);
         QCOMPARE(fullFallback.request.width, static_cast<std::int32_t>(fullFallback.frameWidth));
         QCOMPARE(fullFallback.request.height, static_cast<std::int32_t>(fullFallback.frameHeight));
-        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + fullFallback.frameDataBytes <=
-                ::paperbox::limit::MaxSharedFrameBytes);
+        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + fullFallback.frameDataBytes
+                <= ::paperbox::limit::MaxSharedFrameBytes);
 
-        const ::paperbox::internal::protocol::RenderRequest tiled{
-            3, 2'000'000, 1'000'000, ::paperbox::model::RenderTile{500'000, 250'000, 500'000, 500'000}};
+        const ::paperbox::internal::protocol::RenderRequest tiled {
+            3, 2'000'000, 1'000'000, ::paperbox::model::RenderTile { 500'000, 250'000, 500'000, 500'000 }
+        };
         const auto tileFallback = worker::runtime::fitRenderRequestToFrameBudget(tiled);
         QVERIFY(tileFallback.frameWidth < static_cast<std::uint32_t>(tiled.tile->width));
         QVERIFY(tileFallback.request.tile);
         const auto& scaledTile = *tileFallback.request.tile;
-        QVERIFY(::paperbox::model::isValidRenderTile(tileFallback.request.width, tileFallback.request.height,
-                                                     scaledTile.x, scaledTile.y, scaledTile.width, scaledTile.height));
+        QVERIFY(::paperbox::model::isValidRenderTile(tileFallback.request.width,
+                                                     tileFallback.request.height,
+                                                     scaledTile.x,
+                                                     scaledTile.y,
+                                                     scaledTile.width,
+                                                     scaledTile.height));
         QCOMPARE(scaledTile.width, static_cast<std::int32_t>(tileFallback.frameWidth));
         QCOMPARE(scaledTile.height, static_cast<std::int32_t>(tileFallback.frameHeight));
-        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + tileFallback.frameDataBytes <=
-                ::paperbox::limit::MaxSharedFrameBytes);
-        const auto tileXError = static_cast<std::int64_t>(tiled.tile->x) * tileFallback.request.width -
-                                static_cast<std::int64_t>(scaledTile.x) * tiled.width;
-        const auto tileYError = static_cast<std::int64_t>(tiled.tile->y) * tileFallback.request.height -
-                                static_cast<std::int64_t>(scaledTile.y) * tiled.height;
+        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + tileFallback.frameDataBytes
+                <= ::paperbox::limit::MaxSharedFrameBytes);
+        const auto tileXError = static_cast<std::int64_t>(tiled.tile->x) * tileFallback.request.width
+            - static_cast<std::int64_t>(scaledTile.x) * tiled.width;
+        const auto tileYError = static_cast<std::int64_t>(tiled.tile->y) * tileFallback.request.height
+            - static_cast<std::int64_t>(scaledTile.y) * tiled.height;
         QVERIFY(tileXError >= -tiled.width && tileXError <= tiled.width);
         QVERIFY(tileYError >= -tiled.height && tileYError <= tiled.height);
 
-        const ::paperbox::internal::protocol::RenderRequest extremeTile{
-            4, ::paperbox::limit::MaxTiledRenderDimension, ::paperbox::limit::MaxTiledRenderDimension,
-            ::paperbox::model::RenderTile{0, 0, ::paperbox::limit::MaxTiledRenderDimension,
-                                          ::paperbox::limit::MaxTiledRenderDimension}};
+        const ::paperbox::internal::protocol::RenderRequest extremeTile {
+            4,
+            ::paperbox::limit::MaxTiledRenderDimension,
+            ::paperbox::limit::MaxTiledRenderDimension,
+            ::paperbox::model::RenderTile {
+                0, 0, ::paperbox::limit::MaxTiledRenderDimension, ::paperbox::limit::MaxTiledRenderDimension }
+        };
         const auto extremeFallback = worker::runtime::fitRenderRequestToFrameBudget(extremeTile);
         QVERIFY(extremeFallback.frameWidth < static_cast<std::uint32_t>(extremeTile.tile->width));
-        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + extremeFallback.frameDataBytes <=
-                ::paperbox::limit::MaxSharedFrameBytes);
+        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + extremeFallback.frameDataBytes
+                <= ::paperbox::limit::MaxSharedFrameBytes);
 
-        const ::paperbox::internal::protocol::RenderRequest inclusive{
-            0, 60'000, 60'000, ::paperbox::model::RenderTile{30'000, 30'000, 30'001, 30'001}};
+        const ::paperbox::internal::protocol::RenderRequest inclusive {
+            0, 60'000, 60'000, ::paperbox::model::RenderTile { 30'000, 30'000, 30'001, 30'001 }
+        };
         const auto inclusiveFallback = worker::runtime::fitRenderRequestToFrameBudget(inclusive);
         QVERIFY(::paperbox::internal::protocol::isValidRenderRequest(inclusiveFallback.request));
-        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + inclusiveFallback.frameDataBytes <=
-                ::paperbox::limit::MaxSharedFrameBytes);
+        QVERIFY(sizeof(::paperbox::internal::ipc::FrameBufferHeader) + inclusiveFallback.frameDataBytes
+                <= ::paperbox::limit::MaxSharedFrameBytes);
     }
 
     void sharedEditableAnnotationWhitelistIsStable()
@@ -1331,16 +1382,16 @@ class TestNativeWorkerTypes : public QObject {
         };
 
         static constexpr Case cases[] = {
-            {AnnotationType::Text, true},      {AnnotationType::FreeText, true},
-            {AnnotationType::Line, true},      {AnnotationType::Square, true},
-            {AnnotationType::Circle, true},    {AnnotationType::Polygon, true},
-            {AnnotationType::PolyLine, true},  {AnnotationType::Highlight, true},
-            {AnnotationType::Underline, true}, {AnnotationType::Squiggly, true},
-            {AnnotationType::StrikeOut, true}, {AnnotationType::Stamp, true},
-            {AnnotationType::Caret, true},     {AnnotationType::Ink, true},
-            {AnnotationType::Link, false},     {AnnotationType::Redact, false},
-            {AnnotationType::Popup, false},    {AnnotationType::FileAttachment, false},
-            {AnnotationType::Widget, false},   {AnnotationType::Unknown, false},
+            { AnnotationType::Text, true },      { AnnotationType::FreeText, true },
+            { AnnotationType::Line, true },      { AnnotationType::Square, true },
+            { AnnotationType::Circle, true },    { AnnotationType::Polygon, true },
+            { AnnotationType::PolyLine, true },  { AnnotationType::Highlight, true },
+            { AnnotationType::Underline, true }, { AnnotationType::Squiggly, true },
+            { AnnotationType::StrikeOut, true }, { AnnotationType::Stamp, true },
+            { AnnotationType::Caret, true },     { AnnotationType::Ink, true },
+            { AnnotationType::Link, false },     { AnnotationType::Redact, false },
+            { AnnotationType::Popup, false },    { AnnotationType::FileAttachment, false },
+            { AnnotationType::Widget, false },   { AnnotationType::Unknown, false },
         };
         for (const Case& value : cases)
             QCOMPARE(isEditableAnnotationType(value.type), value.editable);
@@ -1351,10 +1402,12 @@ class TestNativeWorkerTypes : public QObject {
         using ::paperbox::model::normalizedToUserSpace;
         using ::paperbox::model::Point;
         using ::paperbox::model::userSpaceToNormalized;
-        const auto near = [](double a, double b) { return std::abs(a - b) < 1e-9; };
+        const auto near = [](double a, double b) {
+            return std::abs(a - b) < 1e-9;
+        };
 
         // Normalized (0.1, 0.2) on a 200x100 page flips Y to 80.
-        const Point user = normalizedToUserSpace({0.1, 0.2}, 200, 100);
+        const Point user = normalizedToUserSpace({ 0.1, 0.2 }, 200, 100);
         QVERIFY(near(user.x, 20.0));
         QVERIFY(near(user.y, 80.0));
 
@@ -1363,12 +1416,12 @@ class TestNativeWorkerTypes : public QObject {
         QVERIFY(near(round.y, 0.2));
 
         // Out-of-range user-space points clamp into the normalized frame.
-        const Point clamped = userSpaceToNormalized({-50, 200}, 200, 100);
+        const Point clamped = userSpaceToNormalized({ -50, 200 }, 200, 100);
         QVERIFY(near(clamped.x, 0.0));
         QVERIFY(near(clamped.y, 0.0));
 
         // A degenerate page extent yields zero rather than an infinity.
-        const Point degenerate = userSpaceToNormalized({10, 10}, 0, 0);
+        const Point degenerate = userSpaceToNormalized({ 10, 10 }, 0, 0);
         QVERIFY(near(degenerate.x, 0.0));
         QVERIFY(near(degenerate.y, 0.0));
     }

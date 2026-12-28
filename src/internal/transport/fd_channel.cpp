@@ -20,7 +20,10 @@ namespace paperbox::internal::ipc {
 // Descriptor Channel Lifecycle & Connections
 // =============================================================================
 
-FdChannel::~FdChannel() { close(); }
+FdChannel::~FdChannel()
+{
+    close();
+}
 
 bool FdChannel::listen(const std::string& path, std::string* error)
 {
@@ -33,13 +36,13 @@ bool FdChannel::listen(const std::string& path, std::string* error)
     m_fd = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
     if (m_fd < 0)
         return setError(error, std::strerror(errno));
-    sockaddr_un address{};
+    sockaddr_un address { };
     address.sun_family = AF_UNIX;
     std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
     // The endpoint is private to the current user; SOCK_CLOEXEC prevents it from
     // leaking into unrelated exec'ed processes.
-    if (::bind(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
-        ::chmod(path.c_str(), S_IRUSR | S_IWUSR) != 0 || ::listen(m_fd, 1) != 0) {
+    if (::bind(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0
+        || ::chmod(path.c_str(), S_IRUSR | S_IWUSR) != 0 || ::listen(m_fd, 1) != 0) {
         const std::string why = std::strerror(errno);
         close();
         ::unlink(path.c_str());
@@ -63,11 +66,10 @@ bool FdChannel::accept(std::string* error, std::int64_t expectedPeerPid, int tim
                 continue;
             return setError(error, std::strerror(errno));
         }
-        ucred credentials{};
+        ucred credentials { };
         socklen_t len = sizeof(credentials);
-        const bool trusted = ::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &credentials, &len) == 0 &&
-                             credentials.uid == ::geteuid() &&
-                             (expectedPeerPid < 0 || credentials.pid == expectedPeerPid);
+        const bool trusted = ::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &credentials, &len) == 0
+            && credentials.uid == ::geteuid() && (expectedPeerPid < 0 || credentials.pid == expectedPeerPid);
         if (!trusted) {
             // Authentication failures are discarded without exposing their
             // descriptor or allowing them to consume the accepted session.
@@ -91,7 +93,7 @@ bool FdChannel::connect(const std::string& path, std::string* error, std::int64_
     const int fd = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
     if (fd < 0)
         return setError(error, std::strerror(errno));
-    sockaddr_un address{};
+    sockaddr_un address { };
     address.sun_family = AF_UNIX;
     std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
     if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
@@ -102,10 +104,10 @@ bool FdChannel::connect(const std::string& path, std::string* error, std::int64_
     // Authenticate after connect because SO_PEERCRED is available on the
     // connected local socket; close() also clears the descriptor on failure.
     m_fd = fd;
-    ucred credentials{};
+    ucred credentials { };
     socklen_t len = sizeof(credentials);
-    if (::getsockopt(m_fd, SOL_SOCKET, SO_PEERCRED, &credentials, &len) != 0 || credentials.uid != ::geteuid() ||
-        (expectedPeerPid >= 0 && credentials.pid != expectedPeerPid)) {
+    if (::getsockopt(m_fd, SOL_SOCKET, SO_PEERCRED, &credentials, &len) != 0 || credentials.uid != ::geteuid()
+        || (expectedPeerPid >= 0 && credentials.pid != expectedPeerPid)) {
         close();
         return setError(error, "FD socket peer identity did not match the expected process");
     }
@@ -124,9 +126,9 @@ bool FdChannel::send(std::uint64_t transferId, int descriptor, std::string* erro
     // control message. SOCK_SEQPACKET makes partial packet delivery invalid.
     char data[sizeof(transferId)];
     std::memcpy(data, &transferId, sizeof(transferId));
-    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
-    iovec iov{data, sizeof(data)};
-    msghdr msg{};
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] { };
+    iovec iov { data, sizeof(data) };
+    msghdr msg { };
     msg.msg_iov = &iov;
     msg.msg_iovlen = 1;
     msg.msg_control = control;
@@ -165,9 +167,9 @@ int FdChannel::receive(std::uint64_t expectedTransferId, std::string* error, int
         // The receive buffer allows several ancillary descriptors so malformed
         // packets can be rejected and every received descriptor can be closed.
         std::uint64_t transferId = 0;
-        alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int) * 16)> control{};
-        iovec iov{&transferId, sizeof(transferId)};
-        msghdr msg{};
+        alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int) * 16)> control { };
+        iovec iov { &transferId, sizeof(transferId) };
+        msghdr msg { };
         msg.msg_iov = &iov;
         msg.msg_iovlen = 1;
         msg.msg_control = control.data();
@@ -195,9 +197,10 @@ int FdChannel::receive(std::uint64_t expectedTransferId, std::string* error, int
         // transfer from an abandoned submission. Discard it and keep scanning:
         // descriptors are queued per direction in order, so the expected
         // transfer is found if it was ever sent; the deadline bounds the wait.
-        PAPERBOX_LOG(debug, "paperbox::internal::ipc::FdChannel",
-               "skipping stale FD transfer " + std::to_string(transferId) + " while waiting for " +
-                   std::to_string(expectedTransferId));
+        PAPERBOX_LOG(debug,
+                     "paperbox::internal::ipc::FdChannel",
+                     "skipping stale FD transfer " + std::to_string(transferId) + " while waiting for "
+                         + std::to_string(expectedTransferId));
         closeDescriptors(msg);
     } while (!deadline.expired());
     setError(error, "operation timed out");
@@ -219,9 +222,15 @@ void FdChannel::close()
     }
 }
 
-bool FdChannel::valid() const noexcept { return m_fd >= 0; }
+bool FdChannel::valid() const noexcept
+{
+    return m_fd >= 0;
+}
 
-int FdChannel::fd() const noexcept { return m_fd; }
+int FdChannel::fd() const noexcept
+{
+    return m_fd;
+}
 
 int FdChannel::extractDescriptor(msghdr& msg)
 {

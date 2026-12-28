@@ -35,7 +35,7 @@ constexpr unsigned char JsonControlCharLimit = 0x20;
 std::string makeAbsolutePath(std::string_view path)
 {
     if (path.empty())
-        return {};
+        return { };
     std::error_code error;
     const auto absolutePath = std::filesystem::absolute(std::filesystem::path(path), error);
     return error ? std::string(path) : absolutePath.lexically_normal().string();
@@ -50,9 +50,9 @@ void appendUniquePath(std::vector<std::string>& paths, std::string path)
 cxxopts::Options makeWorkerOptions()
 {
     cxxopts::Options options("paperbox-worker", "Sandboxed MuPDF worker for Paperbox.");
-    options.add_options()("socket", "control Unix-domain socket for private plugin IPC", cxxopts::value<std::string>(),
-                          "PATH")("fd-socket", "Unix-domain socket for private descriptor transfer",
-                                  cxxopts::value<std::string>(), "PATH")(
+    options.add_options()(
+        "socket", "control Unix-domain socket for private plugin IPC", cxxopts::value<std::string>(), "PATH")(
+        "fd-socket", "Unix-domain socket for private descriptor transfer", cxxopts::value<std::string>(), "PATH")(
         "tessdata-dir", "Tesseract data directory", cxxopts::value<std::vector<std::string>>(), "PATH")(
         "sandbox-check",
         "Activate the sandbox in this short-lived process and report its status; use --sandbox-check=json for JSON "
@@ -159,8 +159,8 @@ void printSandboxStatusJson(const ::paperbox::model::SandboxStatus& status)
 /// 5. Enter the non-blocking polling event loop in `WorkerServer::run` until termination or parent disconnect.
 int main(int argc, char* argv[])
 {
-    std::vector<std::string> readOnlyDirectories{makeAbsolutePath(DefaultTessDataDirectory),
-                                                 makeAbsolutePath(SignatureFontDirectory)};
+    std::vector<std::string> readOnlyDirectories { makeAbsolutePath(DefaultTessDataDirectory),
+                                                   makeAbsolutePath(SignatureFontDirectory) };
     std::vector<std::string> tessDataDirectories;
     auto options = makeWorkerOptions();
     cxxopts::ParseResult result;
@@ -202,12 +202,12 @@ int main(int argc, char* argv[])
                     "sandbox-check accepts no positional arguments; use --sandbox-check=json for JSON output");
             const std::string format = result["sandbox-check"].as<std::string>();
             if (format != "human" && format != "json")
-                throw cxxopts::exceptions::incorrect_argument_type(
-                    "sandbox-check: expected no format or '=json', got '" + format + "'");
+                throw cxxopts::exceptions::incorrect_argument_type("sandbox-check: expected no format or '=json', got '"
+                                                                   + format + "'");
             const bool json = (format == "json");
             // Preserve output for the report even in Release, which redirects
             // and closes nonessential inherited descriptors.
-            const std::vector<int> preserve{STDOUT_FILENO, STDERR_FILENO};
+            const std::vector<int> preserve { STDOUT_FILENO, STDERR_FILENO };
             const auto status = ::paperbox::worker::sandbox::activate(readOnlyDirectories, preserve);
             if (json)
                 printSandboxStatusJson(status);
@@ -245,8 +245,8 @@ int main(int argc, char* argv[])
     }
 
     // Step 3: Create and start control socket listener to service RPC commands.
-    ::paperbox::worker::runtime::WorkerServer server(socketPath.c_str(), &fdChannel, {}, parentPid,
-                                                     std::move(tessDataDirectories));
+    ::paperbox::worker::runtime::WorkerServer server(
+        socketPath.c_str(), &fdChannel, { }, parentPid, std::move(tessDataDirectories));
     if (!server.listen(&error)) {
         PAPERBOX_LOG(critical, "paperbox::worker", std::string("failed to start control socket: ") + error);
         return 2;
@@ -257,7 +257,7 @@ int main(int argc, char* argv[])
     // bundled signature font. Document and output access use descriptors
     // transferred over the FD channel; Seccomp prevents creating new filesystem
     // or network endpoints.
-    const std::vector<int> preservedFds = {fdChannel.fd(), server.controlSocketFd()};
+    const std::vector<int> preservedFds = { fdChannel.fd(), server.controlSocketFd() };
     const auto sandbox = ::paperbox::worker::sandbox::activate(readOnlyDirectories, preservedFds, useBubblewrap);
     server.setSandboxStatus(sandbox);
 

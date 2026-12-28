@@ -23,8 +23,7 @@ using ::paperbox::internal::ipc::CtrlChannel;
 using ::paperbox::internal::ipc::FdChannel;
 
 /// True when dispatching payload can run document-engine work needing the hard timer budget.
-[[nodiscard]] bool requiresOperationBudget(
-    const ::paperbox::internal::protocol::RequestPayload& payload) noexcept;
+[[nodiscard]] bool requiresOperationBudget(const ::paperbox::internal::protocol::RequestPayload& payload) noexcept;
 
 /**
  * Native control-plane server managing the isolated worker process lifecycle.
@@ -36,8 +35,11 @@ using ::paperbox::internal::ipc::FdChannel;
  * 4. Pushes asynchronous background events (such as OCR completion notifications) back to the plugin host.
  */
 class WorkerServer {
-  public:
-    WorkerServer(std::string socketPath, FdChannel* fdChannel, sandbox::Status sandbox, std::int64_t expectedPluginPid,
+public:
+    WorkerServer(std::string socketPath,
+                 FdChannel* fdChannel,
+                 sandbox::Status sandbox,
+                 std::int64_t expectedPluginPid,
                  std::vector<std::string> tessDataDirectories);
     ~WorkerServer();
 
@@ -57,7 +59,7 @@ class WorkerServer {
     /// Returns 0 on clean disconnect, non-zero on fatal errors.
     int run(std::string* error = nullptr);
 
-  private:
+private:
     friend class TestWorkerNativeRuntime;
 
     /// Accepts and authenticates an incoming plugin connection against the expected parent PID.

@@ -17,7 +17,7 @@ namespace paperbox::host {
 /// Native serialized execution; no consumer event loop is required. Ordinary
 /// events are owned values. A wakeup may only schedule delivery, never reenter.
 class WorkerConnection {
-  public:
+public:
     explicit WorkerConnection(bool automaticRecovery = false);
     ~WorkerConnection();
     WorkerConnection(const WorkerConnection&) = delete;
@@ -43,7 +43,7 @@ class WorkerConnection {
     // Internal execution surface for the typed facade and protocol tests.
     template <class Fn, class Result = std::invoke_result_t<Fn, WorkerSession&>> Result invoke(Fn&& fn)
     {
-        return invoke(std::forward<Fn>(fn), [] { return Result{}; });
+        return invoke(std::forward<Fn>(fn), [] { return Result { }; });
     }
 
     template <class Fn, class Reject> auto invoke(Fn&& fn, Reject reject)
@@ -56,36 +56,36 @@ class WorkerConnection {
         return submitAsync(std::forward<Fn>(fn), std::move(reject), false, false, std::move(completed));
     }
 
-  private:
+private:
     struct Wakeup;
 
     template <class Fn, class Reject> auto submit(Fn&& fn, Reject reject, bool control, bool stopBarrier = false)
     {
-        return submitAsync(std::forward<Fn>(fn), std::move(reject), control, stopBarrier, {}).get();
+        return submitAsync(std::forward<Fn>(fn), std::move(reject), control, stopBarrier, { }).get();
     }
 
     template <class Fn, class Reject, class Result = std::invoke_result_t<Fn, WorkerSession&>>
-    std::future<Result> submitAsync(Fn&& fn, Reject reject, bool control, bool stopBarrier,
-                                    std::function<void()> completed)
+    std::future<Result>
+    submitAsync(Fn&& fn, Reject reject, bool control, bool stopBarrier, std::function<void()> completed)
     {
         std::unique_lock lock(m_commandsMutex);
-        if (std::this_thread::get_id() == m_thread.get_id() || m_quitting ||
-            (m_commands.size() >= 256 && !stopBarrier) || (!control && m_stopping.load())) {
+        if (std::this_thread::get_id() == m_thread.get_id() || m_quitting || (m_commands.size() >= 256 && !stopBarrier)
+            || (!control && m_stopping.load())) {
             std::promise<Result> rejected;
             rejected.set_value(reject());
             return rejected.get_future();
         }
         const auto generation = m_generation;
-        auto task = std::make_shared<std::packaged_task<Result()>>([this, generation, control, stopBarrier,
-                                                                    fn = std::forward<Fn>(fn),
-                                                                    reject = std::move(reject)]() mutable -> Result {
-            {
-                const std::lock_guard policy(m_commandsMutex);
-                if ((!stopBarrier && generation != m_generation) || (!control && m_stopping.load()))
-                    return reject();
-            }
-            return fn(m_session);
-        });
+        auto task = std::make_shared<std::packaged_task<Result()>>(
+            [this, generation, control, stopBarrier, fn = std::forward<Fn>(fn), reject = std::move(reject)]() mutable
+                -> Result {
+                {
+                    const std::lock_guard policy(m_commandsMutex);
+                    if ((!stopBarrier && generation != m_generation) || (!control && m_stopping.load()))
+                        return reject();
+                }
+                return fn(m_session);
+            });
         auto result = task->get_future();
         m_commands.emplace_back([task, completed = std::move(completed)] {
             (*task)();
@@ -106,15 +106,15 @@ class WorkerConnection {
     RestartPolicy m_restartPolicy;
     LaunchOptions m_launchOptions;
     std::optional<std::chrono::steady_clock::time_point> m_restartAt;
-    std::atomic<State> m_state{State::Stopped};
-    std::atomic<std::uint64_t> m_restartCount{0};
+    std::atomic<State> m_state { State::Stopped };
+    std::atomic<std::uint64_t> m_restartCount { 0 };
     mutable std::mutex m_infoMutex;
     ::paperbox::internal::protocol::PingResponse m_info;
     void run();
     void wake();
     void pushEvent(Event event);
     std::shared_ptr<Wakeup> m_wakeup;
-    std::atomic<bool> m_stopping{true};
+    std::atomic<bool> m_stopping { true };
     std::mutex m_commandsMutex;
     std::mutex m_startMutex;
     std::mutex m_stopMutex;
@@ -126,7 +126,7 @@ class WorkerConnection {
     std::deque<Event> m_events;
     std::size_t m_eventBytes = 0;
     std::function<void()> m_eventWakeup;
-    std::atomic<bool> m_eventOverflow{false};
+    std::atomic<bool> m_eventOverflow { false };
     bool m_terminal = false;
     WorkerSession m_session;
     std::thread m_thread;

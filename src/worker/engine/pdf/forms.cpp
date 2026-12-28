@@ -17,9 +17,9 @@ extern "C" {
 
 #include "engine/constants.hpp"
 #include "engine/pdf/format_hint.hpp"
+#include "internal/model/validation_helpers.hpp"
 #include "internal/protocol/limits.hpp"
 #include <paperbox/model/types.hpp>
-#include "internal/model/validation_helpers.hpp"
 
 namespace paperbox::worker::engine {
 
@@ -39,7 +39,7 @@ pdf_obj* resolveFieldHead(fz_context* context, pdf_obj* field)
 {
     // Validate the entire parent chain: field-name loading also visits parents
     // above the nearest named field. Fixed storage is safe across fz_throw.
-    std::array<pdf_obj*, 128> visited{};
+    std::array<pdf_obj*, 128> visited { };
     std::size_t count = 0;
     pdf_obj* head = nullptr;
     while (field) {
@@ -67,21 +67,21 @@ FormValue formValue(const FormField& field)
     // expected by mutation responses. Push buttons never carry editable values.
     switch (field.type) {
     case FormFieldType::Text:
-        return FormTextValue{field.text};
+        return FormTextValue { field.text };
     case FormFieldType::CheckBox:
     case FormFieldType::RadioButton:
-        return FormCheckValue{field.checked};
+        return FormCheckValue { field.checked };
     case FormFieldType::ComboBox:
     case FormFieldType::ListBox:
         if (!field.currentChoices.empty())
-            return FormChoiceSelection{field.currentChoices};
+            return FormChoiceSelection { field.currentChoices };
         if (field.type == FormFieldType::ListBox || !field.editableCombo)
-            return FormChoiceSelection{};
-        return FormChoiceCustomText{field.text};
+            return FormChoiceSelection { };
+        return FormChoiceCustomText { field.text };
     case FormFieldType::PushButton:
         break;
     }
-    return FormTextValue{};
+    return FormTextValue { };
 }
 
 // =============================================================================
@@ -97,15 +97,15 @@ pdf_obj* resetAction(fz_context* context, pdf_obj* field)
         pdf_obj* additionalActions = pdf_dict_get(context, field, PDF_NAME(AA));
         action = additionalActions ? pdf_dict_get(context, additionalActions, PDF_NAME(U)) : nullptr;
     }
-    if (!action || !pdf_is_dict(context, action) ||
-        !pdf_name_eq(context, pdf_dict_get(context, action, PDF_NAME(S)), PDF_NAME(ResetForm))) {
+    if (!action || !pdf_is_dict(context, action)
+        || !pdf_name_eq(context, pdf_dict_get(context, action, PDF_NAME(S)), PDF_NAME(ResetForm))) {
         return nullptr;
     }
     return action;
 }
 
-bool actionContainsJavaScript(fz_context* context, pdf_obj* action, std::array<pdf_obj*, 256>& visited,
-                              std::size_t& count, std::size_t depth)
+bool actionContainsJavaScript(
+    fz_context* context, pdf_obj* action, std::array<pdf_obj*, 256>& visited, std::size_t& count, std::size_t depth)
 {
     constexpr std::size_t MaxActionDepth = 32;
     if (!action || depth >= MaxActionDepth || count >= visited.size())
@@ -129,8 +129,8 @@ bool actionContainsJavaScript(fz_context* context, pdf_obj* action, std::array<p
     if (!pdf_is_dict(context, action))
         return false;
 
-    if (pdf_name_eq(context, pdf_dict_get(context, action, PDF_NAME(S)), PDF_NAME(JavaScript)) &&
-        pdf_dict_get(context, action, PDF_NAME(JS))) {
+    if (pdf_name_eq(context, pdf_dict_get(context, action, PDF_NAME(S)), PDF_NAME(JavaScript))
+        && pdf_dict_get(context, action, PDF_NAME(JS))) {
         return true;
     }
     return actionContainsJavaScript(context, pdf_dict_get(context, action, PDF_NAME(Next)), visited, count, depth + 1);
@@ -141,10 +141,11 @@ bool hasJavaScriptClickAction(fz_context* context, pdf_obj* field)
     pdf_obj* additionalActions = pdf_dict_get(context, field, PDF_NAME(AA));
     // The caller catches MuPDF errors. Fixed POD storage needs no destructor
     // when a malformed action jumps out of this helper.
-    std::array<pdf_obj*, 256> visited{};
+    std::array<pdf_obj*, 256> visited { };
     std::size_t count = 0;
-    if (additionalActions &&
-        actionContainsJavaScript(context, pdf_dict_get(context, additionalActions, PDF_NAME(D)), visited, count, 0)) {
+    if (additionalActions
+        && actionContainsJavaScript(
+            context, pdf_dict_get(context, additionalActions, PDF_NAME(D)), visited, count, 0)) {
         return true;
     }
 
@@ -162,7 +163,7 @@ bool hasJavaScriptClickAction(fz_context* context, pdf_obj* field)
 std::string copyFormText(fz_context* context, const char* text, std::size_t maxLength, ByteBudget& budget)
 {
     if (!text)
-        return {};
+        return { };
     const std::size_t length = std::strlen(text);
     if (length > maxLength)
         fz_throw(context, FZ_ERROR_LIMIT, "resource limit: form string exceeds limit");
@@ -185,14 +186,16 @@ std::string copyFieldName(fz_context* context, pdf_obj* field, ByteBudget& budge
 {
     char* name = pdf_load_field_name(context, field);
     if (!name)
-        return {};
+        return { };
     const std::size_t length = std::strlen(name);
     if (length > ::paperbox::limit::MaxFormNameBytes || !budget.charge(length)) {
         fz_free(context, name);
         fz_throw(context, FZ_ERROR_LIMIT, "resource limit: form name or document form text size exceeds limit");
     }
     // All MuPDF calls that can throw are complete before establishing ownership.
-    const auto freeName = [context](char* value) { fz_free(context, value); };
+    const auto freeName = [context](char* value) {
+        fz_free(context, value);
+    };
     const std::unique_ptr<char, decltype(freeName)> ownedName(name, freeName);
     return std::string(name, length);
 }
@@ -233,7 +236,7 @@ std::string readFormatHint(fz_context* context, pdf_obj* field)
     // Optional tooltip metadata must not load an unbounded script stream or
     // prevent filling a form when a script is malformed.
     constexpr std::size_t MaxScriptBytes = 4096;
-    std::array<char, MaxScriptBytes + 1> bytes{};
+    std::array<char, MaxScriptBytes + 1> bytes { };
     fz_stream* volatile stream = nullptr;
     char* volatile decoded = nullptr;
     fz_try(context)
@@ -243,13 +246,13 @@ std::string readFormatHint(fz_context* context, pdf_obj* field)
             pdf_obj* script = pdf_dict_get(context, action, PDF_NAME(JS));
             std::string_view raw;
             if (pdf_is_string(context, script) && pdf_to_str_len(context, script) <= MaxScriptBytes) {
-                raw = {pdf_to_str_buf(context, script), pdf_to_str_len(context, script)};
+                raw = { pdf_to_str_buf(context, script), pdf_to_str_len(context, script) };
             } else if (pdf_is_stream(context, script)) {
                 stream = pdf_open_stream(context, script);
                 const auto length =
                     fz_read(context, stream, reinterpret_cast<unsigned char*>(bytes.data()), bytes.size());
                 if (!stream->error && length < bytes.size())
-                    raw = {bytes.data(), length};
+                    raw = { bytes.data(), length };
             }
             // Reject embedded NULs before conversion to a C string. UTF-16
             // scripts may contain zero bytes, but not zero code units.
@@ -263,11 +266,19 @@ std::string readFormatHint(fz_context* context, pdf_obj* field)
                 decoded = pdf_new_utf8_from_pdf_string(context, raw.data(), raw.size());
         }
     }
-    fz_always(context) { fz_drop_stream(context, stream); }
-    fz_catch(context) { fz_warn(context, "could not read form format hint: %s", fz_caught_message(context)); }
-    const auto freeScript = [context](char* value) { fz_free(context, value); };
+    fz_always(context)
+    {
+        fz_drop_stream(context, stream);
+    }
+    fz_catch(context)
+    {
+        fz_warn(context, "could not read form format hint: %s", fz_caught_message(context));
+    }
+    const auto freeScript = [context](char* value) {
+        fz_free(context, value);
+    };
     const std::unique_ptr<char, decltype(freeScript)> script(decoded, freeScript);
-    return script ? std::string(parseFormatHint(script.get())) : std::string{};
+    return script ? std::string(parseFormatHint(script.get())) : std::string { };
 }
 
 // =============================================================================
@@ -300,7 +311,10 @@ bool canSkipUnannotatedPage(fz_context* context, pdf_document* document, int pag
     if (!document)
         return false;
     bool unannotated = false;
-    fz_try(context) { unannotated = pageObjectHasNoAnnotations(context, pdf_lookup_page_obj(context, document, page)); }
+    fz_try(context)
+    {
+        unannotated = pageObjectHasNoAnnotations(context, pdf_lookup_page_obj(context, document, page));
+    }
     fz_catch(context)
     {
         // Let the normal page loader handle a failed dictionary lookup.
@@ -310,7 +324,9 @@ bool canSkipUnannotatedPage(fz_context* context, pdf_document* document, int pag
     return unannotated;
 }
 
-void refreshFormAppearances(fz_context* context, fz_document* document, int pageCount,
+void refreshFormAppearances(fz_context* context,
+                            fz_document* document,
+                            int pageCount,
                             pdf_obj* changedChoiceField = nullptr)
 {
     // Shared widgets and calculations can affect multiple pages. Refresh every
@@ -339,11 +355,14 @@ void refreshFormAppearances(fz_context* context, fz_document* document, int page
             }
             pdf_update_page(context, pdfPage);
         }
-        fz_always(context) { fz_drop_page(context, page); }
+        fz_always(context)
+        {
+            fz_drop_page(context, page);
+        }
         fz_catch(context)
         {
-            fz_warn(context, "could not update form appearances on page %d: %s", pageNumber,
-                    fz_caught_message(context));
+            fz_warn(
+                context, "could not update form appearances on page %d: %s", pageNumber, fz_caught_message(context));
         }
     }
 }
@@ -373,8 +392,14 @@ bool PdfDocument::collectFormMutations(std::vector<FieldMutation>* mutations, st
                 const fz_rect bounds = fz_bound_page(m_context, nativePage);
                 fields = extractPageFormFields(nativePage, bounds, currentPage, pageBudget, &fieldsError);
             }
-            fz_always(m_context) { fz_drop_page(m_context, nativePage); }
-            fz_catch(m_context) { fieldsError = fz_convert_error(m_context, nullptr); }
+            fz_always(m_context)
+            {
+                fz_drop_page(m_context, nativePage);
+            }
+            fz_catch(m_context)
+            {
+                fieldsError = fz_convert_error(m_context, nullptr);
+            }
         }
         if (!fieldsError.empty()) {
             if (fieldsError.starts_with("resource limit:")) {
@@ -387,7 +412,7 @@ bool PdfDocument::collectFormMutations(std::vector<FieldMutation>* mutations, st
         budgets.forms = pageBudget;
         for (const auto& field : fields) {
             if (field.type != FormFieldType::PushButton)
-                mutations->push_back({currentPage, field.pdfObjectNumber, formValue(field)});
+                mutations->push_back({ currentPage, field.pdfObjectNumber, formValue(field) });
         }
     }
     return true;
@@ -397,28 +422,28 @@ bool PdfDocument::collectFormMutations(std::vector<FieldMutation>* mutations, st
 // Form Field Discovery & Inspection
 // =============================================================================
 
-std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, const fz_rect& bounds, int page,
-                                                          ByteBudget& budget, std::string* error) const
+std::vector<FormField> PdfDocument::extractPageFormFields(
+    fz_page* nativePage, const fz_rect& bounds, int page, ByteBudget& budget, std::string* error) const
 {
     if (!m_hasAcroForm)
-        return {};
+        return { };
 
     pdf_page* pdfPage = pdf_page_from_fz_page(m_context, nativePage);
     if (!pdfPage)
-        return {};
+        return { };
 
     pdf_annot* firstWidget = pdf_first_widget(m_context, pdfPage);
     if (!firstWidget)
-        return {};
+        return { };
 
     pdf_document* pdfDocument = pdf_specifics(m_context, m_document);
     if (!pdfDocument)
-        return {};
+        return { };
 
     const float width = bounds.x1 - bounds.x0;
     const float height = bounds.y1 - bounds.y0;
     if (width <= 0 || height <= 0)
-        return {};
+        return { };
 
     std::vector<FormField> result;
     FormField formField;
@@ -437,9 +462,9 @@ std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, c
             const auto widgetType = pdf_widget_type(m_context, widget);
             // Skip signature widgets (handled separately by extractPageSignatures)
             // and unknown widget types.
-            if (widgetType != PDF_WIDGET_TYPE_TEXT && widgetType != PDF_WIDGET_TYPE_CHECKBOX &&
-                widgetType != PDF_WIDGET_TYPE_RADIOBUTTON && widgetType != PDF_WIDGET_TYPE_COMBOBOX &&
-                widgetType != PDF_WIDGET_TYPE_LISTBOX && widgetType != PDF_WIDGET_TYPE_BUTTON)
+            if (widgetType != PDF_WIDGET_TYPE_TEXT && widgetType != PDF_WIDGET_TYPE_CHECKBOX
+                && widgetType != PDF_WIDGET_TYPE_RADIOBUTTON && widgetType != PDF_WIDGET_TYPE_COMBOBOX
+                && widgetType != PDF_WIDGET_TYPE_LISTBOX && widgetType != PDF_WIDGET_TYPE_BUTTON)
                 continue;
             if (result.size() >= ::paperbox::limit::MaxPageFormFields)
                 fz_throw(m_context, FZ_ERROR_LIMIT, "resource limit: page form field limit exceeded");
@@ -453,7 +478,7 @@ std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, c
             if (widgetType == PDF_WIDGET_TYPE_BUTTON && !pushButton)
                 continue;
 
-            formField = {};
+            formField = { };
             formField.pdfObjectNumber = pdf_to_num(m_context, field);
             formField.page = page;
 
@@ -468,8 +493,8 @@ std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, c
 
             formField.fullyQualifiedName = copyFieldName(m_context, field, budget);
             if (formField.groupName.empty())
-                formField.groupName = copyFormText(m_context, formField.fullyQualifiedName.c_str(),
-                                                   ::paperbox::limit::MaxFormNameBytes, budget);
+                formField.groupName = copyFormText(
+                    m_context, formField.fullyQualifiedName.c_str(), ::paperbox::limit::MaxFormNameBytes, budget);
 
             const int annotationFlags = pdf_dict_get_int(m_context, field, PDF_NAME(F));
 
@@ -539,8 +564,8 @@ std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, c
                 }
                 pdf_obj* asObj = pdf_dict_get(m_context, field, PDF_NAME(AS));
                 const char* asState = asObj ? pdf_to_name(m_context, asObj) : nullptr;
-                if (asState && std::strcmp(asState, "Off") != 0 &&
-                    (formField.onState.empty() || formField.onState == asState)) {
+                if (asState && std::strcmp(asState, "Off") != 0
+                    && (formField.onState.empty() || formField.onState == asState)) {
                     formField.checked = true;
                 }
                 formField.noToggleToOff =
@@ -608,12 +633,12 @@ std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, c
                     }
                 } else {
                     selectedValues.clear();
-                    appendChoiceValue(m_context, pdf_dict_get_inheritable(m_context, fieldHead, PDF_NAME(V)),
-                                      selectedValues);
+                    appendChoiceValue(
+                        m_context, pdf_dict_get_inheritable(m_context, fieldHead, PDF_NAME(V)), selectedValues);
                     for (const auto& selected : selectedValues) {
                         for (std::size_t i = 0; i < formField.choices.size(); ++i) {
-                            if (formField.choices[i] == selected ||
-                                (i < formField.exportValues.size() && formField.exportValues[i] == selected)) {
+                            if (formField.choices[i] == selected
+                                || (i < formField.exportValues.size() && formField.exportValues[i] == selected)) {
                                 formField.currentChoices.push_back(static_cast<int>(i));
                                 break;
                             }
@@ -634,7 +659,7 @@ std::vector<FormField> PdfDocument::extractPageFormFields(fz_page* nativePage, c
         // Convert the caught error before pageDetails wraps it in another
         // MuPDF exception, so the original is marked handled.
         fail(error, fz_convert_error(m_context, nullptr));
-        return {};
+        return { };
     }
 
     return result;
@@ -656,7 +681,8 @@ pdf_document* PdfDocument::requireFormDocument(std::string* error) const
     return document;
 }
 
-bool PdfDocument::finishFormMutation(std::vector<FieldMutation>* mutations, std::string* error,
+bool PdfDocument::finishFormMutation(std::vector<FieldMutation>* mutations,
+                                     std::string* error,
                                      pdf_obj* changedChoiceField)
 {
     // Refresh and collect even after a late MuPDF error so callers learn about
@@ -667,8 +693,11 @@ bool PdfDocument::finishFormMutation(std::vector<FieldMutation>* mutations, std:
     return collectFormMutations(mutations, error);
 }
 
-bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::paperbox::model::FormValue& value,
-                                  std::vector<FieldMutation>* mutations, std::string* error)
+bool PdfDocument::updateFormField(int page,
+                                  std::int32_t objectNumber,
+                                  const ::paperbox::model::FormValue& value,
+                                  std::vector<FieldMutation>* mutations,
+                                  std::string* error)
 {
     pdf_document* pdfDocument = requireFormDocument(error);
     if (!pdfDocument)
@@ -723,14 +752,17 @@ bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::p
             const char* appearanceName = appearance ? pdf_to_name(m_context, appearance) : nullptr;
             const bool checked = appearanceName && std::strcmp(appearanceName, "Off") != 0;
             if (checked != checkVal.checked) {
-                if (!checkVal.checked && widgetType == PDF_WIDGET_TYPE_RADIOBUTTON &&
-                    (pdf_field_flags(m_context, logicalField) & PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF) != 0)
+                if (!checkVal.checked && widgetType == PDF_WIDGET_TYPE_RADIOBUTTON
+                    && (pdf_field_flags(m_context, logicalField) & PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF) != 0)
                     fz_throw(m_context, FZ_ERROR_GENERIC, "radio button cannot be unchecked directly");
 
                 const bool javaScriptEnabled = pdf_js_supported(m_context, pdfDocument) != 0;
                 effectsPossible = 1;
                 if (javaScriptEnabled) {
-                    fz_try(m_context) { pdf_annot_event_down(m_context, targetWidget); }
+                    fz_try(m_context)
+                    {
+                        pdf_annot_event_down(m_context, targetWidget);
+                    }
                     fz_catch(m_context)
                     {
                         fz_warn(m_context, "checkbox or radio down action failed: %s", fz_caught_message(m_context));
@@ -755,7 +787,10 @@ bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::p
                 }
 
                 if (javaScriptEnabled) {
-                    fz_try(m_context) { pdf_annot_event_up(m_context, targetWidget); }
+                    fz_try(m_context)
+                    {
+                        pdf_annot_event_up(m_context, targetWidget);
+                    }
                     fz_catch(m_context)
                     {
                         fz_warn(m_context, "checkbox or radio up action failed: %s", fz_caught_message(m_context));
@@ -791,8 +826,8 @@ bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::p
             } else {
                 newValue = pdf_new_array(m_context, pdfDocument, static_cast<int>(selectionVal.selectedIndices.size()));
                 for (int idx : selectionVal.selectedIndices)
-                    pdf_array_push_text_string(m_context, newValue,
-                                               choiceOption(m_context, logicalField, idx, useExportValues));
+                    pdf_array_push_text_string(
+                        m_context, newValue, choiceOption(m_context, logicalField, idx, useExportValues));
                 pdf_obj* selected =
                     selectionVal.selectedIndices.size() == 1 ? pdf_array_get(m_context, newValue, 0) : newValue;
                 // Keep ownership until put succeeds; put_drop would also drop
@@ -822,7 +857,10 @@ bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::p
         pdf_drop_obj(m_context, newValue);
         fz_drop_page(m_context, nativePage);
     }
-    fz_catch(m_context) { operationError = fz_caught_message(m_context); }
+    fz_catch(m_context)
+    {
+        operationError = fz_caught_message(m_context);
+    }
 
     if (!operationError.empty() && !effectsPossible) {
         clearPageCache();
@@ -834,7 +872,9 @@ bool PdfDocument::updateFormField(int page, std::int32_t objectNumber, const ::p
     return finishFormMutation(mutations, error, changedChoiceField);
 }
 
-bool PdfDocument::resetForm(int page, std::int32_t objectNumber, std::vector<FieldMutation>* mutations,
+bool PdfDocument::resetForm(int page,
+                            std::int32_t objectNumber,
+                            std::vector<FieldMutation>* mutations,
                             std::string* error)
 {
     pdf_document* pdfDocument = requireFormDocument(error);
@@ -863,7 +903,9 @@ bool PdfDocument::resetForm(int page, std::int32_t objectNumber, std::vector<Fie
 
         // Bit 0 of ResetForm /Flags requests exclusion: reset every field except
         // the listed /Fields entries. MuPDF applies the result to all widgets.
-        pdf_reset_form(m_context, pdfDocument, pdf_dict_get(m_context, action, PDF_NAME(Fields)),
+        pdf_reset_form(m_context,
+                       pdfDocument,
+                       pdf_dict_get(m_context, action, PDF_NAME(Fields)),
                        pdf_dict_get_int(m_context, action, PDF_NAME(Flags)) & 1);
         refreshFormAppearances(m_context, m_document, pageCount());
     }
@@ -883,7 +925,9 @@ bool PdfDocument::resetForm(int page, std::int32_t objectNumber, std::vector<Fie
     return collectFormMutations(mutations, error);
 }
 
-bool PdfDocument::clickFormButton(int page, std::int32_t objectNumber, std::vector<FieldMutation>* mutations,
+bool PdfDocument::clickFormButton(int page,
+                                  std::int32_t objectNumber,
+                                  std::vector<FieldMutation>* mutations,
                                   std::string* error)
 {
     pdf_document* pdfDocument = requireFormDocument(error);
@@ -913,13 +957,31 @@ bool PdfDocument::clickFormButton(int page, std::int32_t objectNumber, std::vect
             fz_throw(m_context, FZ_ERROR_GENERIC, "push button has no JavaScript click action");
 
         effectsPossible = 1;
-        fz_try(m_context) { pdf_annot_event_down(m_context, targetWidget); }
-        fz_catch(m_context) { fz_warn(m_context, "push button down action failed: %s", fz_caught_message(m_context)); }
-        fz_try(m_context) { pdf_annot_event_up(m_context, targetWidget); }
-        fz_catch(m_context) { fz_warn(m_context, "push button up action failed: %s", fz_caught_message(m_context)); }
+        fz_try(m_context)
+        {
+            pdf_annot_event_down(m_context, targetWidget);
+        }
+        fz_catch(m_context)
+        {
+            fz_warn(m_context, "push button down action failed: %s", fz_caught_message(m_context));
+        }
+        fz_try(m_context)
+        {
+            pdf_annot_event_up(m_context, targetWidget);
+        }
+        fz_catch(m_context)
+        {
+            fz_warn(m_context, "push button up action failed: %s", fz_caught_message(m_context));
+        }
     }
-    fz_always(m_context) { fz_drop_page(m_context, nativePage); }
-    fz_catch(m_context) { operationError = fz_caught_message(m_context); }
+    fz_always(m_context)
+    {
+        fz_drop_page(m_context, nativePage);
+    }
+    fz_catch(m_context)
+    {
+        operationError = fz_caught_message(m_context);
+    }
 
     if (!operationError.empty() && !effectsPossible) {
         clearPageCache();

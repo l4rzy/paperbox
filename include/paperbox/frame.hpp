@@ -11,13 +11,15 @@
 namespace paperbox {
 
 namespace host {
+
 class FrameStore;
+
 }
 
 /// Copying retains the mapping and lease; final destruction never performs IPC.
 /// RGBA8888 pixels remain readable after the store/client has been destroyed.
 class RenderedFrame {
-  public:
+public:
     RenderedFrame() noexcept;
     ~RenderedFrame();
     /// Copies the mapping and its lease.
@@ -40,7 +42,7 @@ class RenderedFrame {
     /// Borrows height() * stride() bytes. Keep a copy of the frame alive while using the span.
     [[nodiscard]] std::span<const std::byte> pixels() const noexcept;
 
-  private:
+private:
     friend class host::FrameStore;
     struct Mapping;
     struct Storage;

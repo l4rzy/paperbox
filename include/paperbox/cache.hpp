@@ -17,13 +17,16 @@ namespace paperbox {
 /// An empty root disables caching. OCR box coordinates are normalized to the page.
 /// An empty vector represents a hit with no boxes. A miss returns std::nullopt.
 /// Lookup prefers the requested DPI, then higher supported DPIs in descending order.
-[[nodiscard]] std::optional<std::vector<model::TextBox>> loadCachedOcr(const std::filesystem::path& root,
-                                                                       std::string_view documentHash, int page,
-                                                                       std::string_view language, int dpi);
+[[nodiscard]] std::optional<std::vector<model::TextBox>> loadCachedOcr(
+    const std::filesystem::path& root, std::string_view documentHash, int page, std::string_view language, int dpi);
 
 /// Stores recognized text and bounds. Line-ending markers are not persisted.
-bool storeCachedOcr(const std::filesystem::path& root, std::string_view documentHash, int page,
-                    std::string_view language, int dpi, std::span<const model::TextBox> boxes);
+bool storeCachedOcr(const std::filesystem::path& root,
+                    std::string_view documentHash,
+                    int page,
+                    std::string_view language,
+                    int dpi,
+                    std::span<const model::TextBox> boxes);
 
 /// Cache trees managed by the maintenance helpers.
 enum class CacheKind { All, Ocr, EpubAccelerator, PdfToc };

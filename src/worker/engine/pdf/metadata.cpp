@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "internal/model/document_fingerprint.hpp"
 #include "engine/mupdf_helpers.hpp"
 #include "engine/pdf/document.hpp"
+#include "internal/model/document_fingerprint.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,17 +34,24 @@ std::string toIsoTimestamp(fz_context* context, const std::string& raw)
 {
     const auto epoch = static_cast<std::time_t>(pdf_parse_date(context, raw.c_str()));
     if (epoch < 0)
-        return {};
+        return { };
 
-    std::tm fields{};
+    std::tm fields { };
     if (!gmtime_r(&epoch, &fields))
-        return {};
+        return { };
 
     char buffer[21]; // "YYYY-MM-DDTHH:MM:SSZ" + NUL
-    const int written = std::snprintf(buffer, sizeof buffer, "%04d-%02d-%02dT%02d:%02d:%02dZ", fields.tm_year + 1900,
-                                      fields.tm_mon + 1, fields.tm_mday, fields.tm_hour, fields.tm_min, fields.tm_sec);
+    const int written = std::snprintf(buffer,
+                                      sizeof buffer,
+                                      "%04d-%02d-%02dT%02d:%02d:%02dZ",
+                                      fields.tm_year + 1900,
+                                      fields.tm_mon + 1,
+                                      fields.tm_mday,
+                                      fields.tm_hour,
+                                      fields.tm_min,
+                                      fields.tm_sec);
     if (written <= 0 || static_cast<std::size_t>(written) >= sizeof buffer)
-        return {};
+        return { };
     return buffer;
 }
 
@@ -66,18 +73,18 @@ DocumentMetadata PdfDocument::metadata(const std::vector<std::string>& keys, std
     result.pageCount = m_pageCount;
     result.mimeType = documentTypeToMime(type());
 
-    constexpr std::array<std::pair<const char*, const char*>, 10> knownKeys{{
-        {"title", FZ_META_INFO_TITLE},
-        {"subject", FZ_META_INFO_SUBJECT},
-        {"author", FZ_META_INFO_AUTHOR},
-        {"keywords", FZ_META_INFO_KEYWORDS},
-        {"creator", FZ_META_INFO_CREATOR},
-        {"producer", FZ_META_INFO_PRODUCER},
-        {"creationDate", FZ_META_INFO_CREATIONDATE},
-        {"modificationDate", FZ_META_INFO_MODIFICATIONDATE},
-        {"format", FZ_META_FORMAT},
-        {"security", FZ_META_ENCRYPTION},
-    }};
+    constexpr std::array<std::pair<const char*, const char*>, 10> knownKeys { {
+        { "title", FZ_META_INFO_TITLE },
+        { "subject", FZ_META_INFO_SUBJECT },
+        { "author", FZ_META_INFO_AUTHOR },
+        { "keywords", FZ_META_INFO_KEYWORDS },
+        { "creator", FZ_META_INFO_CREATOR },
+        { "producer", FZ_META_INFO_PRODUCER },
+        { "creationDate", FZ_META_INFO_CREATIONDATE },
+        { "modificationDate", FZ_META_INFO_MODIFICATIONDATE },
+        { "format", FZ_META_FORMAT },
+        { "security", FZ_META_ENCRYPTION },
+    } };
 
     const auto wanted = [&keys](const char* name) {
         return keys.empty() || std::find(keys.begin(), keys.end(), name) != keys.end();
@@ -100,15 +107,15 @@ DocumentMetadata PdfDocument::metadata(const std::vector<std::string>& keys, std
         fz_try(m_context)
         {
             pdf_document* pdf = pdf_specifics(m_context, m_document);
-            pdf_obj* xfa = pdf_dict_getl(m_context, pdf_trailer(m_context, pdf), PDF_NAME(Root), PDF_NAME(AcroForm),
-                                         PDF_NAME(XFA), nullptr);
+            pdf_obj* xfa = pdf_dict_getl(
+                m_context, pdf_trailer(m_context, pdf), PDF_NAME(Root), PDF_NAME(AcroForm), PDF_NAME(XFA), nullptr);
             // Detect presence only; XFA XML and packet contents are unsupported.
             hasXfaForm = xfa && !pdf_is_null(m_context, xfa);
         }
         fz_catch(m_context)
         {
             fail(error, fz_convert_error(m_context, nullptr));
-            return {};
+            return { };
         }
         result.values.emplace("hasXfaForm", hasXfaForm ? "true" : "false");
     }
@@ -131,7 +138,7 @@ DocumentMetadata PdfDocument::metadata(const std::vector<std::string>& keys, std
         fz_catch(m_context)
         {
             fail(error, fz_convert_error(m_context, nullptr));
-            return {};
+            return { };
         }
         result.values.emplace("hasRotatedPages", hasRotatedPages ? "true" : "false");
     }
@@ -149,7 +156,7 @@ DocumentMetadata PdfDocument::metadata(const std::vector<std::string>& keys, std
         std::string value;
         bool found = false;
         if (!lookupMetadataValue(m_context, m_document, mupdfKey, value, found, error))
-            return {};
+            return { };
         if (!found)
             continue;
 
@@ -177,7 +184,7 @@ DocumentMetadata PdfDocument::metadata(const std::vector<std::string>& keys, std
         for (int page = 0; page < pagesToScan; ++page) {
             fz_page* nativePage = loadPage(page, error);
             if (!nativePage)
-                return {};
+                return { };
 
             std::size_t volatile pageSignatureCount = 0;
             fz_try(m_context)
@@ -185,14 +192,18 @@ DocumentMetadata PdfDocument::metadata(const std::vector<std::string>& keys, std
                 const fz_rect bounds = fz_bound_page(m_context, nativePage);
                 const auto signatures = extractPageSignatures(nativePage, bounds);
                 pageSignatureCount = static_cast<std::size_t>(
-                    std::count_if(signatures.cbegin(), signatures.cend(),
-                                  [](const SignatureField& field) { return field.signedField; }));
+                    std::count_if(signatures.cbegin(), signatures.cend(), [](const SignatureField& field) {
+                        return field.signedField;
+                    }));
             }
-            fz_always(m_context) { fz_drop_page(m_context, nativePage); }
+            fz_always(m_context)
+            {
+                fz_drop_page(m_context, nativePage);
+            }
             fz_catch(m_context)
             {
                 fail(error, fz_caught_message(m_context));
-                return {};
+                return { };
             }
             signatureCount += pageSignatureCount;
         }

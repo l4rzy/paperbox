@@ -26,17 +26,17 @@ Q_DECLARE_METATYPE(fz_rect)
 class TestOcr : public QObject {
     Q_OBJECT
 
-  public:
+public:
     enum Coverage { NoText, VisibleText, HiddenText, FullHiddenText, WhiteCover, BlackCover, PartialCover };
     Q_ENUM(Coverage)
 
-  private:
+private:
     QTemporaryDir m_tempDir;
     QString m_textPath;
     QString m_scannedPath;
     QString m_encryptedPath;
 
-  private slots:
+private slots:
 
     void initTestCase()
     {
@@ -61,22 +61,22 @@ class TestOcr : public QObject {
         QTest::addColumn<fz_rect>("pageBounds");
         QTest::addColumn<fz_rect>("expected");
         QTest::addColumn<bool>("accepted");
-        const auto quad = fz_quad_from_rect({10, 20, 30, 40});
-        const fz_rect bounds{0, 0, 100, 100};
+        const auto quad = fz_quad_from_rect({ 10, 20, 30, 40 });
+        const fz_rect bounds { 0, 0, 100, 100 };
         QTest::newRow("baseline-correction")
-            << quad << fz_identity << bounds << fz_rect{0.1f, 0.28f, 0.3f, 0.4f} << true;
+            << quad << fz_identity << bounds << fz_rect { 0.1f, 0.28f, 0.3f, 0.4f } << true;
         QTest::newRow("inverse-dpi-scale")
-            << quad << fz_scale(0.5f, 0.5f) << bounds << fz_rect{0.05f, 0.14f, 0.15f, 0.2f} << true;
-        QTest::newRow("shifted-crop") << quad << fz_translate(100, 200) << fz_rect{100, 200, 300, 400}
-                                      << fz_rect{0.05f, 0.14f, 0.15f, 0.2f} << true;
+            << quad << fz_scale(0.5f, 0.5f) << bounds << fz_rect { 0.05f, 0.14f, 0.15f, 0.2f } << true;
+        QTest::newRow("shifted-crop") << quad << fz_translate(100, 200) << fz_rect { 100, 200, 300, 400 }
+                                      << fz_rect { 0.05f, 0.14f, 0.15f, 0.2f } << true;
         QTest::newRow("rotation-after-correction")
-            << quad << fz_matrix{0, 1, -1, 0, 100, 0} << bounds << fz_rect{0.6f, 0.1f, 0.72f, 0.3f} << true;
-        QTest::newRow("all-four-corners") << fz_quad{{20, 10}, {40, 20}, {10, 30}, {30, 40}} << fz_identity << bounds
-                                          << fz_rect{0.1f, 0.22f, 0.4f, 0.4f} << true;
-        QTest::newRow("clamp-to-page") << quad << fz_scale(10, 10) << fz_rect{150, 300, 250, 350} << fz_rect{0, 0, 1, 1}
-                                       << true;
+            << quad << fz_matrix { 0, 1, -1, 0, 100, 0 } << bounds << fz_rect { 0.6f, 0.1f, 0.72f, 0.3f } << true;
+        QTest::newRow("all-four-corners") << fz_quad { { 20, 10 }, { 40, 20 }, { 10, 30 }, { 30, 40 } } << fz_identity
+                                          << bounds << fz_rect { 0.1f, 0.22f, 0.4f, 0.4f } << true;
+        QTest::newRow("clamp-to-page") << quad << fz_scale(10, 10) << fz_rect { 150, 300, 250, 350 }
+                                       << fz_rect { 0, 0, 1, 1 } << true;
         QTest::newRow("fully-outside-page")
-            << quad << fz_translate(200, 0) << bounds << fz_rect{1, 0.28f, 1, 0.4f} << true;
+            << quad << fz_translate(200, 0) << bounds << fz_rect { 1, 0.28f, 1, 0.4f } << true;
         QTest::newRow("infinite-coordinate")
             << quad << fz_translate(std::numeric_limits<float>::infinity(), 0) << bounds << fz_empty_rect << false;
         QTest::newRow("nan-coordinate") << quad << fz_translate(std::numeric_limits<float>::quiet_NaN(), 0) << bounds
@@ -90,11 +90,11 @@ class TestOcr : public QObject {
         QFETCH(fz_rect, pageBounds);
         QFETCH(fz_rect, expected);
         QFETCH(bool, accepted);
-        fz_stext_char character{};
+        fz_stext_char character { };
         character.c = 'A';
-        character.origin = {0, 40};
+        character.origin = { 0, 40 };
         character.quad = quad;
-        const fz_stext_page nativeText{};
+        const fz_stext_page nativeText { };
         const auto box = paperbox::worker::engine::makeOcrTextBox(character, nativeText, ocrToPage, pageBounds);
         QCOMPARE(box.has_value(), accepted);
         if (!box)
@@ -132,12 +132,13 @@ class TestOcr : public QObject {
         QFETCH(int, codepoint);
         QFETCH(QByteArray, utf8);
         QFETCH(bool, accepted);
-        fz_stext_char character{};
+        fz_stext_char character { };
         character.c = codepoint;
-        character.origin = {0, 40};
-        character.quad = fz_quad_from_rect({10, 20, 30, 40});
-        const fz_stext_page nativeText{};
-        const auto box = paperbox::worker::engine::makeOcrTextBox(character, nativeText, fz_identity, {0, 0, 100, 100});
+        character.origin = { 0, 40 };
+        character.quad = fz_quad_from_rect({ 10, 20, 30, 40 });
+        const fz_stext_page nativeText { };
+        const auto box =
+            paperbox::worker::engine::makeOcrTextBox(character, nativeText, fz_identity, { 0, 0, 100, 100 });
         QCOMPARE(box.has_value(), accepted);
         if (box)
             QCOMPARE(QByteArray::fromStdString(box->text), utf8);
@@ -152,23 +153,23 @@ class TestOcr : public QObject {
         QTest::addColumn<bool>("textBlock");
         QTest::addColumn<bool>("hasCharacter");
         QTest::addColumn<bool>("accepted");
-        const fz_rect broadBounds{0, 0, 100, 100};
-        const fz_rect covered{18, 33, 22, 35};
+        const fz_rect broadBounds { 0, 0, 100, 100 };
+        const fz_rect covered { 18, 33, 22, 35 };
         QTest::newRow("corrected-center-covered")
             << covered << broadBounds << broadBounds << fz_identity << true << true << false;
         QTest::newRow("only-edges-overlap")
-            << fz_rect{25, 30, 35, 38} << broadBounds << broadBounds << fz_identity << true << true << true;
+            << fz_rect { 25, 30, 35, 38 } << broadBounds << broadBounds << fz_identity << true << true << true;
         QTest::newRow("bounding-boxes-only")
-            << fz_rect{1, 1, 5, 5} << broadBounds << broadBounds << fz_identity << true << true << true;
+            << fz_rect { 1, 1, 5, 5 } << broadBounds << broadBounds << fz_identity << true << true << true;
         QTest::newRow("non-text-block") << covered << broadBounds << broadBounds << fz_identity << false << true
                                         << true;
         QTest::newRow("no-characters") << covered << broadBounds << broadBounds << fz_identity << true << false << true;
         QTest::newRow("line-bounds-exclude-center")
-            << covered << fz_rect{0, 0, 1, 1} << broadBounds << fz_identity << true << true << true;
+            << covered << fz_rect { 0, 0, 1, 1 } << broadBounds << fz_identity << true << true << true;
         QTest::newRow("block-bounds-exclude-center")
-            << covered << broadBounds << fz_rect{0, 0, 1, 1} << fz_identity << true << true << true;
+            << covered << broadBounds << fz_rect { 0, 0, 1, 1 } << fz_identity << true << true << true;
         QTest::newRow("mapped-center-covered")
-            << fz_rect{68, 33, 72, 35} << broadBounds << broadBounds << fz_translate(50, 0) << true << true << false;
+            << fz_rect { 68, 33, 72, 35 } << broadBounds << broadBounds << fz_translate(50, 0) << true << true << false;
     }
 
     void testOcrTextBoxNativeOverlap()
@@ -180,22 +181,22 @@ class TestOcr : public QObject {
         QFETCH(bool, textBlock);
         QFETCH(bool, hasCharacter);
         QFETCH(bool, accepted);
-        fz_stext_char character{};
+        fz_stext_char character { };
         character.c = 'A';
-        character.origin = {0, 40};
-        character.quad = fz_quad_from_rect({10, 20, 30, 40});
-        fz_stext_char nativeCharacter{};
+        character.origin = { 0, 40 };
+        character.quad = fz_quad_from_rect({ 10, 20, 30, 40 });
+        fz_stext_char nativeCharacter { };
         nativeCharacter.quad = fz_quad_from_rect(nativeBounds);
-        fz_stext_line nativeLine{};
+        fz_stext_line nativeLine { };
         nativeLine.bbox = lineBounds;
         nativeLine.first_char = hasCharacter ? &nativeCharacter : nullptr;
-        fz_stext_block nativeBlock{};
+        fz_stext_block nativeBlock { };
         nativeBlock.type = textBlock ? FZ_STEXT_BLOCK_TEXT : FZ_STEXT_BLOCK_IMAGE;
         nativeBlock.bbox = blockBounds;
         nativeBlock.u.t.first_line = &nativeLine;
-        fz_stext_page nativeText{};
+        fz_stext_page nativeText { };
         nativeText.first_block = &nativeBlock;
-        const auto box = paperbox::worker::engine::makeOcrTextBox(character, nativeText, ocrToPage, {0, 0, 100, 100});
+        const auto box = paperbox::worker::engine::makeOcrTextBox(character, nativeText, ocrToPage, { 0, 0, 100, 100 });
         QCOMPARE(box.has_value(), accepted);
     }
 
@@ -221,16 +222,18 @@ class TestOcr : public QObject {
         QFETCH(QString, selected);
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        for (const QString& model :
-             {QStringLiteral("custom/customocr"), QStringLiteral("custom/eng"), QStringLiteral("custom/script/Latin"),
-              QStringLiteral("default/eng"), QStringLiteral("default/deu")}) {
+        for (const QString& model : { QStringLiteral("custom/customocr"),
+                                      QStringLiteral("custom/eng"),
+                                      QStringLiteral("custom/script/Latin"),
+                                      QStringLiteral("default/eng"),
+                                      QStringLiteral("default/deu") }) {
             const QString path = root.filePath(model + QStringLiteral(".traineddata"));
             QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
             QFile file(path);
             QVERIFY(file.open(QIODevice::WriteOnly));
         }
         const auto result = paperbox::worker::engine::findTessdataDirectory(
-            language.toStdString(), {root.filePath("custom").toStdString(), root.filePath("default").toStdString()});
+            language.toStdString(), { root.filePath("custom").toStdString(), root.filePath("default").toStdString() });
         if (selected.isEmpty())
             QVERIFY(!result);
         else {
@@ -241,7 +244,7 @@ class TestOcr : public QObject {
 
     void testInvalidInputIsRejected()
     {
-        const auto result = paperbox::worker::engine::runOcr(-1, {}, 0, "eng", 225.0f);
+        const auto result = paperbox::worker::engine::runOcr(-1, { }, 0, "eng", 225.0f);
         QCOMPARE(result.status, ::paperbox::model::OcrStatus::Failed);
         QVERIFY(result.boxes.empty());
     }
@@ -267,7 +270,7 @@ class TestOcr : public QObject {
         paperbox::worker::engine::CancellationCookie cookie;
         if (cancelled)
             cookie.cancel();
-        const auto result = paperbox::worker::engine::runOcr(fd, {}, page, "eng_300dpi.traineddata", dpi, &cookie);
+        const auto result = paperbox::worker::engine::runOcr(fd, { }, page, "eng_300dpi.traineddata", dpi, &cookie);
         errno = 0;
         QCOMPARE(::fcntl(fd, F_GETFD), -1);
         QCOMPARE(errno, EBADF);
@@ -280,7 +283,7 @@ class TestOcr : public QObject {
     {
         const int fd = ::open(QFile::encodeName(m_textPath).constData(), O_RDONLY);
         QVERIFY(fd >= 0);
-        const auto result = paperbox::worker::engine::runOcr(fd, {}, 0, "eng", 225.0f);
+        const auto result = paperbox::worker::engine::runOcr(fd, { }, 0, "eng", 225.0f);
         QCOMPARE(result.status, ::paperbox::model::OcrStatus::Success);
         QVERIFY(result.boxes.empty());
     }
@@ -290,7 +293,7 @@ class TestOcr : public QObject {
         QVERIFY(QFile::exists(m_scannedPath));
         const int fd = ::open(QFile::encodeName(m_scannedPath).constData(), O_RDONLY);
         QVERIFY(fd >= 0);
-        const auto result = paperbox::worker::engine::runOcr(fd, {}, 0, "eng", 225.0f);
+        const auto result = paperbox::worker::engine::runOcr(fd, { }, 0, "eng", 225.0f);
         QCOMPARE(result.status, ::paperbox::model::OcrStatus::Success);
         QVERIFY(!result.boxes.empty());
         QString recognized;
@@ -351,8 +354,8 @@ class TestOcr : public QObject {
         pdf_obj* volatile page = nullptr;
         fz_buffer* volatile contents = nullptr;
         volatile bool created = false;
-        fz_rect expectedRegion{};
-        fz_rect displayBounds{};
+        fz_rect expectedRegion { };
+        fz_rect displayBounds { };
         fz_var(expectedRegion);
         fz_var(displayBounds);
         QByteArray stream;
@@ -368,10 +371,10 @@ class TestOcr : public QObject {
             pdf_dict_puts_drop(context, images, "Im0", pdf_add_image(context, document, image));
             font = fz_new_base14_font(context, "Helvetica");
             auto* fonts = pdf_dict_put_dict(context, resources, PDF_NAME(Font), 1);
-            pdf_dict_puts_drop(context, fonts, "F1",
-                               pdf_add_simple_font(context, document, font, PDF_SIMPLE_ENCODING_LATIN));
+            pdf_dict_puts_drop(
+                context, fonts, "F1", pdf_add_simple_font(context, document, font, PDF_SIMPLE_ENCODING_LATIN));
             // Counterrotate the content so /Rotate makes the displayed scan upright.
-            const fz_matrix contentTransform = rotation == 90 ? fz_matrix{0, 1, -1, 0, 792, 0} : fz_identity;
+            const fz_matrix contentTransform = rotation == 90 ? fz_matrix { 0, 1, -1, 0, 792, 0 } : fz_identity;
             stream = rotation == 90 ? "q 0 1 -1 0 792 0 cm q " : "q ";
             if (clipped)
                 stream += "0 630 612 100 re W n ";
@@ -392,19 +395,19 @@ class TestOcr : public QObject {
             }
             if (rotation == 90)
                 stream += "Q\n";
-            contents =
-                fz_new_buffer_from_copied_data(context, reinterpret_cast<const unsigned char*>(stream.constData()),
-                                               static_cast<std::size_t>(stream.size()));
-            const fz_rect mediaBox = rotation == 90 ? fz_rect{0, 0, 792, 612} : fz_rect{0, 0, 612, 792};
+            contents = fz_new_buffer_from_copied_data(context,
+                                                      reinterpret_cast<const unsigned char*>(stream.constData()),
+                                                      static_cast<std::size_t>(stream.size()));
+            const fz_rect mediaBox = rotation == 90 ? fz_rect { 0, 0, 792, 612 } : fz_rect { 0, 0, 612, 792 };
             page = pdf_add_page(context, document, mediaBox, rotation, resources, contents);
             if (shiftedCrop)
-                pdf_dict_put_rect(context, page, PDF_NAME(CropBox), {40, 400, 500, 750});
+                pdf_dict_put_rect(context, page, PDF_NAME(CropBox), { 40, 400, 500, 750 });
             pdf_insert_page(context, document, -1, page);
             target = pdf_load_page(context, document, 0);
             fz_rect mediabox;
             fz_matrix transform;
             pdf_page_transform(context, target, &mediabox, &transform);
-            expectedRegion = fz_transform_rect({60, 560, 300, coverage == NoText ? 700.0f : 640.0f},
+            expectedRegion = fz_transform_rect({ 60, 560, 300, coverage == NoText ? 700.0f : 640.0f },
                                                fz_concat(contentTransform, transform));
             displayBounds = fz_bound_page(context, &target->super);
             pdf_save_document(context, document, QFile::encodeName(path).constData(), &pdf_default_write_options);
@@ -423,22 +426,27 @@ class TestOcr : public QObject {
             fz_drop_page(context, sourcePage);
             fz_drop_document(context, source);
         }
-        fz_catch(context) { qWarning() << fz_caught_message(context); }
+        fz_catch(context)
+        {
+            qWarning() << fz_caught_message(context);
+        }
         fz_drop_context(context);
         QVERIFY(created);
         const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY);
         QVERIFY(fd >= 0);
-        const auto result = paperbox::worker::engine::runOcr(fd, {}, 0, "eng", 225);
+        const auto result = paperbox::worker::engine::runOcr(fd, { }, 0, "eng", 225);
         QCOMPARE(result.status, ::paperbox::model::OcrStatus::Success);
         QString recognized;
         for (const auto& box : result.boxes) {
             recognized += QString::fromStdString(box.text);
             QVERIFY(box.left >= 0 && box.left <= box.right && box.right <= 1);
             QVERIFY(box.top >= 0 && box.top <= box.bottom && box.bottom <= 1);
-            const fz_point center{static_cast<float>(displayBounds.x0 + (box.left + box.right) / 2 *
-                                                                            (displayBounds.x1 - displayBounds.x0)),
-                                  static_cast<float>(displayBounds.y0 + (box.top + box.bottom) / 2 *
-                                                                            (displayBounds.y1 - displayBounds.y0))};
+            const fz_point center {
+                static_cast<float>(displayBounds.x0
+                                   + (box.left + box.right) / 2 * (displayBounds.x1 - displayBounds.x0)),
+                static_cast<float>(displayBounds.y0
+                                   + (box.top + box.bottom) / 2 * (displayBounds.y1 - displayBounds.y0))
+            };
             QVERIFY(fz_is_point_inside_rect(center, expectedRegion));
         }
         recognized.remove(' ');
@@ -451,7 +459,7 @@ class TestOcr : public QObject {
         QVERIFY(fd >= 0);
         paperbox::worker::engine::CancellationCookie cancelled;
         cancelled.cancel();
-        const auto result = paperbox::worker::engine::runOcr(fd, {}, 0, "eng", 225.0f, &cancelled);
+        const auto result = paperbox::worker::engine::runOcr(fd, { }, 0, "eng", 225.0f, &cancelled);
         QCOMPARE(result.status, ::paperbox::model::OcrStatus::Cancelled);
         QVERIFY(result.boxes.empty());
     }

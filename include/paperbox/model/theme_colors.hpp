@@ -41,7 +41,7 @@ constexpr std::uint32_t getBackground(DocumentTheme theme) noexcept
 /// Returns red, green, and blue channels in that order, each in [0, 255].
 constexpr std::array<int, 3> splitRgb(std::uint32_t color) noexcept
 {
-    return {int((color >> 16) & 0xFF), int((color >> 8) & 0xFF), int(color & 0xFF)};
+    return { int((color >> 16) & 0xFF), int((color >> 8) & 0xFF), int(color & 0xFF) };
 }
 
 } // namespace paperbox::model::theme_color

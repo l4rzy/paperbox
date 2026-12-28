@@ -17,18 +17,23 @@ namespace paperbox::worker::engine {
 // Construction, Destruction & Event Descriptor
 // =============================================================================
 
-OcrJobs::OcrJobs(std::size_t limit) : OcrJobs(limit, runOcr, constant::OcrWatchdogTicks) {}
+OcrJobs::OcrJobs(std::size_t limit)
+    : OcrJobs(limit, runOcr, constant::OcrWatchdogTicks)
+{
+}
 
 OcrJobs::OcrJobs(std::size_t limit, decltype(&runOcr) runner, int watchdogTicks)
-    : m_limit(limit), m_runner(runner), m_watchdogTicks(watchdogTicks)
+    : m_limit(limit)
+    , m_runner(runner)
+    , m_watchdogTicks(watchdogTicks)
 {
     // Create Linux eventfd for cross-thread non-blocking poll loop wakeups
     auto event = ::paperbox::worker::sys::createEventFd();
     if (event) {
         m_state->event = std::move(*event);
     } else {
-        PAPERBOX_LOG(warning, "paperbox::worker::Ocr",
-               "eventfd creation failed; asynchronous OCR is disabled for this worker");
+        PAPERBOX_LOG(
+            warning, "paperbox::worker::Ocr", "eventfd creation failed; asynchronous OCR is disabled for this worker");
     }
 }
 
@@ -52,8 +57,8 @@ int OcrJobs::eventFd() const noexcept
 // Spawns an isolated background worker thread per job. Entries move from
 // Queued -> Running or Cancelled under SharedState::mutex; completions still
 // registered in activeJobs are stored before their eventfd notification.
-std::optional<std::uint64_t> OcrJobs::submit(int inputFd, std::string password, int page, std::string language,
-                                             float dpi, std::string tessDataDirectory)
+std::optional<std::uint64_t> OcrJobs::submit(
+    int inputFd, std::string password, int page, std::string language, float dpi, std::string tessDataDirectory)
 {
     sys::FileDescriptor ownedInput(inputFd);
     if (!ownedInput)
@@ -69,7 +74,7 @@ std::optional<std::uint64_t> OcrJobs::submit(int inputFd, std::string password, 
 
         id = m_state->nextId++;
         cookie = std::make_shared<CancellationCookie>();
-        m_state->activeJobs.emplace(id, JobEntry{JobStatus::Queued, cookie});
+        m_state->activeJobs.emplace(id, JobEntry { JobStatus::Queued, cookie });
         ++m_state->executingJobs;
     }
 
@@ -80,18 +85,26 @@ std::optional<std::uint64_t> OcrJobs::submit(int inputFd, std::string password, 
         // of memory can publish a failed completion without allocating.
         decltype(state->completedResults) completion;
         completion.try_emplace(id);
-        worker = std::thread([state, cookie, runner = m_runner, watchdogTicks = m_watchdogTicks, id, page,
-                              input = std::move(ownedInput), completion = completion.extract(id),
-                              notification = std::list<signal::OcrDoneEvent>{{id, page}},
-                              password = std::move(password), language = std::move(language),
-                              tessDataDirectory = std::move(tessDataDirectory), dpi]() mutable {
+        worker = std::thread([state,
+                              cookie,
+                              runner = m_runner,
+                              watchdogTicks = m_watchdogTicks,
+                              id,
+                              page,
+                              input = std::move(ownedInput),
+                              completion = completion.extract(id),
+                              notification = std::list<signal::OcrDoneEvent> { { id, page } },
+                              password = std::move(password),
+                              language = std::move(language),
+                              tessDataDirectory = std::move(tessDataDirectory),
+                              dpi]() mutable {
             const sys::OperationBudget budget;
             // Transition to Running if not cancelled before thread startup
             {
                 std::lock_guard lock(state->mutex);
                 auto it = state->activeJobs.find(id);
-                if (it == state->activeJobs.end() || it->second.status == JobStatus::Cancelled ||
-                    cookie->isCancelled()) {
+                if (it == state->activeJobs.end() || it->second.status == JobStatus::Cancelled
+                    || cookie->isCancelled()) {
                     if (it != state->activeJobs.end())
                         state->activeJobs.erase(it);
                     input.reset();
@@ -114,8 +127,7 @@ std::optional<std::uint64_t> OcrJobs::submit(int inputFd, std::string password, 
                 });
 
                 result = runner(input.release(), password, page, language, dpi, cookie.get(), tessDataDirectory);
-            }
-            catch (...) {
+            } catch (...) {
                 // The reserved result already represents failure.
             }
             input.reset();
@@ -166,8 +178,7 @@ std::vector<signal::OcrDoneEvent> OcrJobs::drainNotifications()
     // eventfd coalesces wakeups, so consume its counter before draining every
     // queued completion notification under the same synchronization boundary.
     eventfd_t value = 0;
-    while (m_state->event.get() >= 0 && ::eventfd_read(m_state->event.get(), &value) == 0) {
-    }
+    while (m_state->event.get() >= 0 && ::eventfd_read(m_state->event.get(), &value) == 0) { }
 
     std::vector<signal::OcrDoneEvent> result(m_state->notifications.begin(), m_state->notifications.end());
     m_state->notifications.clear();

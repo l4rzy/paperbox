@@ -40,7 +40,7 @@ enum class JobStatus : std::uint8_t { Queued, Running, Cancelled };
  *    while executingJobs retains capacity until the runner and watchdog finish.
  */
 class OcrJobs {
-  public:
+public:
     explicit OcrJobs(std::size_t limit = 8);
     /// Allows deterministic execution and a shorter watchdog in runtime tests.
     OcrJobs(std::size_t limit, decltype(&runOcr) runner, int watchdogTicks);
@@ -57,8 +57,12 @@ class OcrJobs {
     /// Submits a background OCR job for a specific document page.
     /// Consumes `inputFd` on every path: rejection and pre-start cancellation
     /// close it here; a started job transfers it to runOcr for closure.
-    [[nodiscard]] std::optional<std::uint64_t> submit(int inputFd, std::string password, int page, std::string language,
-                                                      float dpi, std::string tessDataDirectory = {});
+    [[nodiscard]] std::optional<std::uint64_t> submit(int inputFd,
+                                                      std::string password,
+                                                      int page,
+                                                      std::string language,
+                                                      float dpi,
+                                                      std::string tessDataDirectory = { });
 
     /// Drains all completed OCR job notifications.
     [[nodiscard]] std::vector<signal::OcrDoneEvent> drainNotifications();
@@ -71,7 +75,7 @@ class OcrJobs {
     /// retain their execution capacity until the runner and watchdog finish.
     void cancelAll() noexcept;
 
-  private:
+private:
     struct JobEntry {
         JobStatus status = JobStatus::Queued;
         std::shared_ptr<CancellationCookie> cookie;

@@ -32,7 +32,7 @@ void benchmarkEncoding()
             ::paperbox::host::caching::detail::Writer writer(1024 * 1024);
             for (int character = 0; character < 10000; ++character) {
                 writer.text("A");
-                for (const double coordinate : {.1, .2, .8, .9})
+                for (const double coordinate : { .1, .2, .8, .9 })
                     writer.real(coordinate);
             }
             checksum += writer.data().size() + writer.data().back();
@@ -69,7 +69,7 @@ struct TransportTests {
         ::paperbox::internal::protocol::PageLinksNotification batch;
         batch.generation = 1;
         for (int page = 0; page < 100; ++page) {
-            ::paperbox::model::PageLinks links{page, {}};
+            ::paperbox::model::PageLinks links { page, { } };
             for (int index = 0; index < 100; ++index) {
                 ::paperbox::model::Link link;
                 link.right = link.bottom = 1;
@@ -83,7 +83,7 @@ struct TransportTests {
         session.m_linkGeneration = 1;
         std::vector<double> samples;
         for (int trial = 0; trial < 101; ++trial) {
-            ::paperbox::internal::protocol::NotificationMessage notification{batch};
+            ::paperbox::internal::protocol::NotificationMessage notification { batch };
             const auto started = Clock::now();
             if (!session.handleNotification(std::move(notification)))
                 throw std::runtime_error("benchmark notification rejected");

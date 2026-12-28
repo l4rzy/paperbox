@@ -15,11 +15,13 @@
 #include <string.h>
 
 namespace paperbox::nss {
+
 using namespace model;
+
 namespace {
 
 class Secret {
-  public:
+public:
     explicit Secret(std::string_view password)
     {
         // Reserve room for the terminator before searching or copying the view.
@@ -34,12 +36,13 @@ class Secret {
         if (!m_bytes.empty())
             explicit_bzero(m_bytes.data(), m_bytes.size());
     }
+
     Secret(const Secret&) = delete;
     Secret& operator=(const Secret&) = delete;
 
     const char* data() const { return m_bytes.empty() ? nullptr : m_bytes.data(); }
 
-  private:
+private:
     std::vector<char> m_bytes;
 };
 
@@ -68,29 +71,30 @@ CmsResult signingFailure(const char* operation)
     // NSS stores the detailed failure in thread-local state; capture it before
     // another NSS call replaces the error code.
     const PRErrorCode error = PR_GetError();
-    return {SigningResult::GenericError, std::string(operation) + ": " + nssErrorMessage(error), {}};
+    return { SigningResult::GenericError, std::string(operation) + ": " + nssErrorMessage(error), { } };
 }
 
-CmsResult createDetachedCmsFromDigest(const std::string& certNickname, const char* password,
+CmsResult createDetachedCmsFromDigest(const std::string& certNickname,
+                                      const char* password,
                                       const std::array<std::uint8_t, 32>& digest)
 {
     // Build a detached CMS object around a caller-computed digest. The RAII
     // wrappers below release NSS objects on every construction failure.
     if (initializeNss() != RuntimeMode::ReadWrite)
-        return {SigningResult::GenericError, "A writable NSS certificate database is unavailable", {}};
+        return { SigningResult::GenericError, "A writable NSS certificate database is unavailable", { } };
     const std::lock_guard lock(nssMutex());
     CERTCertDBHandle* certdb = CERT_GetDefaultCertDB();
     if (!certdb)
-        return {SigningResult::GenericError, "NSS certificate database is unavailable", {}};
+        return { SigningResult::GenericError, "NSS certificate database is unavailable", { } };
     NssCertificate cert = findCertificateByNickname(certdb, certNickname);
     if (!cert)
-        return {SigningResult::KeyMissing, "Signing certificate was not found", {}};
+        return { SigningResult::KeyMissing, "Signing certificate was not found", { } };
     if (!authenticateSigningKey(cert.get(), password))
-        return {SigningResult::BadPassphrase, "Signing key authentication failed", {}};
+        return { SigningResult::BadPassphrase, "Signing key authentication failed", { } };
     auto digestCopy = digest;
     // NSS consumes this temporary SECItem during message construction; keep
     // the copied digest alive for the complete operation.
-    SECItem digestItem{siBuffer, digestCopy.data(), static_cast<unsigned int>(digestCopy.size())};
+    SECItem digestItem { siBuffer, digestCopy.data(), static_cast<unsigned int>(digestCopy.size()) };
     NssCmsMessage message(NSS_CMSMessage_Create(nullptr));
     if (!message)
         return signingFailure("Could not create CMS message");
@@ -112,8 +116,8 @@ CmsResult createDetachedCmsFromDigest(const std::string& certNickname, const cha
         return signingFailure("Could not create CMS signer information");
     // NSS's bare-digest path emits raw ECDSA r||s instead of CMS DER.
     // Signed attributes use its DER-encoding path and bind the content digest.
-    if (SECOID_GetAlgorithmTag(&cert->subjectPublicKeyInfo.algorithm) == SEC_OID_ANSIX962_EC_PUBLIC_KEY &&
-        NSS_CMSSignerInfo_AddSigningTime(signer, PR_Now()) != SECSuccess)
+    if (SECOID_GetAlgorithmTag(&cert->subjectPublicKeyInfo.algorithm) == SEC_OID_ANSIX962_EC_PUBLIC_KEY
+        && NSS_CMSSignerInfo_AddSigningTime(signer, PR_Now()) != SECSuccess)
         return signingFailure("Could not add CMS signing attributes");
     if (NSS_CMSSignerInfo_IncludeCerts(signer, NSSCMSCM_CertChain, detail::PdfCmsCertUsage) != SECSuccess)
         return signingFailure("Could not include CMS certificate chain");
@@ -121,12 +125,12 @@ CmsResult createDetachedCmsFromDigest(const std::string& certNickname, const cha
         return signingFailure("Could not add CMS signer information");
     if (NSS_CMSSignedData_SetDigestValue(signedData, SEC_OID_SHA256, &digestItem) != SECSuccess)
         return signingFailure("Could not set CMS digest value");
-    SECItem encoded{siBuffer, nullptr, 0};
+    SECItem encoded { siBuffer, nullptr, 0 };
     NssArena arena(PORT_NewArena(16384));
     if (!arena)
         return signingFailure("Could not allocate CMS encoder arena");
-    NssCmsEncoder encoder(NSS_CMSEncoder_Start(message.get(), nullptr, nullptr, &encoded, arena.get(), nullptr, nullptr,
-                                               nullptr, nullptr, nullptr, nullptr));
+    NssCmsEncoder encoder(NSS_CMSEncoder_Start(
+        message.get(), nullptr, nullptr, &encoded, arena.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr));
     if (!encoder)
         return signingFailure("Could not start CMS encoder");
     const SECStatus finishStatus = NSS_CMSEncoder_Finish(encoder.get());
@@ -135,7 +139,7 @@ CmsResult createDetachedCmsFromDigest(const std::string& certNickname, const cha
         return signingFailure("Could not finish CMS encoder");
     if (!encoded.data || !encoded.len)
         return signingFailure("CMS encoder produced no output");
-    return {SigningResult::Success, {}, {encoded.data, encoded.data + encoded.len}};
+    return { SigningResult::Success, { }, { encoded.data, encoded.data + encoded.len } };
 }
 
 } // namespace
@@ -161,7 +165,7 @@ std::vector<Certificate> signingCertificates()
 {
     // Return copied model data, never NSS-owned certificate handles.
     if (initializeNss() != RuntimeMode::ReadWrite)
-        return {};
+        return { };
     const std::lock_guard lock(nssMutex());
     return detail::listSigningCertificates();
 }
@@ -171,12 +175,12 @@ std::string signingCertificateCommonName(const std::string& certNickname)
     // Prefer the readable Common Name, but retain a useful identity when a
     // certificate has only a subject DN or an incomplete subject.
     if (initializeNss() != RuntimeMode::ReadWrite || certNickname.empty())
-        return {};
+        return { };
     const std::lock_guard lock(nssMutex());
     CERTCertDBHandle* certdb = CERT_GetDefaultCertDB();
     NssCertificate cert = findCertificateByNickname(certdb, certNickname);
     if (!cert)
-        return {};
+        return { };
     auto commonName = extractNssString(cert->subject, CERT_GetCommonName);
     if (!commonName.empty())
         return commonName;

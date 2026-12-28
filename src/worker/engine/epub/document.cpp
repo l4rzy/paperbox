@@ -17,9 +17,9 @@
 #include "engine/constants.hpp"
 #include "engine/mupdf_helpers.hpp"
 #include "internal/logging/logging.hpp"
+#include "internal/model/validation_helpers.hpp"
 #include "runtime/memory_pressure.hpp"
 #include "sys/sys.hpp"
-#include "internal/model/validation_helpers.hpp"
 
 extern "C" int paperbox_epub_convert(int input, int output);
 extern "C" int paperbox_epub_markdown(int input, int output);
@@ -43,10 +43,10 @@ struct ConvertedBookFormat {
     int (*convert)(int, int);
 };
 
-constexpr std::array convertedBookFormats{
-    ConvertedBookFormat{"azw3", "AZW3", paperbox_epub_convert},
-    ConvertedBookFormat{"md", "Markdown", paperbox_epub_markdown},
-    ConvertedBookFormat{"html", "HTML", paperbox_epub_html},
+constexpr std::array convertedBookFormats {
+    ConvertedBookFormat { "azw3", "AZW3", paperbox_epub_convert },
+    ConvertedBookFormat { "md", "Markdown", paperbox_epub_markdown },
+    ConvertedBookFormat { "html", "HTML", paperbox_epub_html },
 };
 
 /// Computes paper dimensions in points (72 DPI) for standard EPUB paper presets.
@@ -54,16 +54,16 @@ constexpr PageDimensions pageDimensions(EpubPageSize pageSize) noexcept
 {
     switch (pageSize) {
     case EpubPageSize::A5:
-        return {148.0f * constant::MillimetersToPoints, 210.0f * constant::MillimetersToPoints};
+        return { 148.0f * constant::MillimetersToPoints, 210.0f * constant::MillimetersToPoints };
     case EpubPageSize::SixByNine:
-        return {152.0f * constant::MillimetersToPoints, 229.0f * constant::MillimetersToPoints};
+        return { 152.0f * constant::MillimetersToPoints, 229.0f * constant::MillimetersToPoints };
     case EpubPageSize::Letter:
-        return {216.0f * constant::MillimetersToPoints, 279.0f * constant::MillimetersToPoints};
+        return { 216.0f * constant::MillimetersToPoints, 279.0f * constant::MillimetersToPoints };
     case EpubPageSize::A3:
-        return {297.0f * constant::MillimetersToPoints, 420.0f * constant::MillimetersToPoints};
+        return { 297.0f * constant::MillimetersToPoints, 420.0f * constant::MillimetersToPoints };
     case EpubPageSize::B5:
     default:
-        return {176.0f * constant::MillimetersToPoints, 250.0f * constant::MillimetersToPoints};
+        return { 176.0f * constant::MillimetersToPoints, 250.0f * constant::MillimetersToPoints };
     }
 }
 
@@ -113,7 +113,10 @@ std::optional<std::string> decodeCustomCss(fz_context* context, std::string_view
         decoded = fz_new_buffer_from_base64(context, encoded.data(), encoded.size());
         decodedSize = fz_buffer_storage(context, decoded, const_cast<unsigned char**>(&decodedData));
     }
-    fz_catch(context) { return std::nullopt; }
+    fz_catch(context)
+    {
+        return std::nullopt;
+    }
 
     // The buffer stays alive while the CSS is copied: only PODs crossed the
     // fz_try boundary, and the copy is guarded so a bad_alloc cannot leak the
@@ -142,12 +145,17 @@ std::string documentCss(const DocumentSettings& settings, std::string_view custo
 
     // Page margins repeat on every page; reset body margins to avoid a second inset.
     // Append user CSS last so specialized books can opt into custom margins.
-    std::array<char, 128> marginRule{};
-    std::snprintf(marginRule.data(), marginRule.size(),
-                  "@page { margin: %.3fpt %.3fpt !important; } body { margin: 0 !important; } ", marginY, marginX);
+    std::array<char, 128> marginRule { };
+    std::snprintf(marginRule.data(),
+                  marginRule.size(),
+                  "@page { margin: %.3fpt %.3fpt !important; } body { margin: 0 !important; } ",
+                  marginY,
+                  marginX);
     std::string css = marginRule.data();
-    std::array<char, 96> lineSpacingRule{};
-    std::snprintf(lineSpacingRule.data(), lineSpacingRule.size(), "body, body * { line-height: %.2f !important; } ",
+    std::array<char, 96> lineSpacingRule { };
+    std::snprintf(lineSpacingRule.data(),
+                  lineSpacingRule.size(),
+                  "body, body * { line-height: %.2f !important; } ",
                   lineHeightMultiplier(settings.epub.lineSpacing));
     css += lineSpacingRule.data();
 
@@ -171,10 +179,14 @@ std::string documentCss(const DocumentSettings& settings, std::string_view custo
 // Construction, Destruction & Context Lifetime
 // =============================================================================
 
-EpubDocument::EpubDocument(std::size_t storeSize) : m_context(createContext(storeSize))
+EpubDocument::EpubDocument(std::size_t storeSize)
+    : m_context(createContext(storeSize))
 {
     if (m_context) {
-        fz_try(m_context) { fz_register_document_handlers(m_context); }
+        fz_try(m_context)
+        {
+            fz_register_document_handlers(m_context);
+        }
         fz_catch(m_context)
         {
             fz_ignore_error(m_context);
@@ -196,14 +208,15 @@ EpubDocument::~EpubDocument()
 
 bool EpubDocument::openFd(int fd, std::string displayName, std::string* error)
 {
-    return openFdWithAccelerator(fd, std::move(displayName), {}, error);
+    return openFdWithAccelerator(fd, std::move(displayName), { }, error);
 }
 
 bool EpubDocument::writeConvertedBook(sys::FileDescriptor output, std::string_view format, std::string* error) const
 {
     if (!m_input)
         return fail(error, "EPUB document is not open");
-    const auto target = std::find_if(convertedBookFormats.begin(), convertedBookFormats.end(),
+    const auto target = std::find_if(convertedBookFormats.begin(),
+                                     convertedBookFormats.end(),
                                      [format](const auto& entry) { return entry.format == format; });
     if (target == convertedBookFormats.end())
         return fail(error, "unsupported book conversion format");
@@ -212,7 +225,9 @@ bool EpubDocument::writeConvertedBook(sys::FileDescriptor output, std::string_vi
     return true;
 }
 
-bool EpubDocument::openFdWithAccelerator(int fd, std::string displayName, const std::vector<std::uint8_t>& accelerator,
+bool EpubDocument::openFdWithAccelerator(int fd,
+                                         std::string displayName,
+                                         const std::vector<std::uint8_t>& accelerator,
                                          std::string* error)
 {
     close();
@@ -233,7 +248,7 @@ bool EpubDocument::openFdWithAccelerator(int fd, std::string displayName, const 
     const auto customCss = decodeCustomCss(m_context, m_settings.epub.customCssBase64);
     const bool hasCustomCss = customCss.has_value() && !customCss->empty();
     const std::string css = documentCss(m_settings, customCss.value_or(std::string()));
-    const std::string fallbackCss = hasCustomCss ? documentCss(m_settings, {}) : std::string();
+    const std::string fallbackCss = hasCustomCss ? documentCss(m_settings, { }) : std::string();
 
     fz_buffer* volatile acceleratorBuffer = nullptr;
     fz_stream* volatile acceleratorStream = nullptr;
@@ -251,7 +266,10 @@ bool EpubDocument::openFdWithAccelerator(int fd, std::string displayName, const 
         }
 
         // Step 2: Inject custom styling rules (margins, font-family, custom CSS)
-        fz_try(m_context) { fz_style_document(m_context, m_document, m_settings.epub.ignoreBuiltinCss ? 0 : 1, css.c_str()); }
+        fz_try(m_context)
+        {
+            fz_style_document(m_context, m_document, m_settings.epub.ignoreBuiltinCss ? 0 : 1, css.c_str());
+        }
         fz_catch(m_context)
         {
             if (!hasCustomCss)
@@ -282,7 +300,7 @@ bool EpubDocument::openFdWithAccelerator(int fd, std::string displayName, const 
 std::vector<std::uint8_t> EpubDocument::exportAccelerator(std::string* error) const
 {
     if (!m_context || !m_document || !fz_document_supports_accelerator(m_context, m_document))
-        return {};
+        return { };
 
     fz_buffer* volatile buffer = nullptr;
     std::vector<std::uint8_t> result;
@@ -296,11 +314,14 @@ std::vector<std::uint8_t> EpubDocument::exportAccelerator(std::string* error) co
             fz_throw(m_context, FZ_ERROR_LIMIT, "EPUB accelerator exceeds limit");
         result.assign(data, data + size);
     }
-    fz_always(m_context) { fz_drop_buffer(m_context, buffer); }
+    fz_always(m_context)
+    {
+        fz_drop_buffer(m_context, buffer);
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     return result;
 }
@@ -352,11 +373,20 @@ void EpubDocument::trimMemoryForIdle() noexcept
                   memory_pressure::idleTrimThresholdsForLevel(m_settings.idleTrimAggressiveness).storePercent);
 }
 
-bool EpubDocument::isOpen() const noexcept { return m_document != nullptr; }
+bool EpubDocument::isOpen() const noexcept
+{
+    return m_document != nullptr;
+}
 
-bool EpubDocument::isLocked() const noexcept { return false; }
+bool EpubDocument::isLocked() const noexcept
+{
+    return false;
+}
 
-int EpubDocument::pageCount() const noexcept { return m_pageCount; }
+int EpubDocument::pageCount() const noexcept
+{
+    return m_pageCount;
+}
 
 // =============================================================================
 // Layout Geometry & Pagination Mechanics
@@ -368,18 +398,18 @@ EpubDocument::LayoutGeometry EpubDocument::layoutGeometry() const noexcept
     // open, report the dimensions used by its current MuPDF layout instead
     // of the pending settings stored for the next document.
     if (m_document && m_layoutWidth > 0.0f && m_layoutHeight > 0.0f)
-        return {m_layoutWidth, m_layoutHeight};
+        return { m_layoutWidth, m_layoutHeight };
 
     const auto dimensions = pageDimensions(m_settings.epub.pageSize);
-    return {dimensions.widthPoints, dimensions.heightPoints};
+    return { dimensions.widthPoints, dimensions.heightPoints };
 }
 
 bool EpubDocument::layoutTo(float widthPoints, float heightPoints, float fontSize) const
 {
     if (!m_document || !m_context)
         return false;
-    if (std::abs(m_layoutWidth - widthPoints) < 1.0f && std::abs(m_layoutHeight - heightPoints) < 1.0f &&
-        std::abs(m_layoutEm - fontSize) < 0.01f)
+    if (std::abs(m_layoutWidth - widthPoints) < 1.0f && std::abs(m_layoutHeight - heightPoints) < 1.0f
+        && std::abs(m_layoutEm - fontSize) < 0.01f)
         return true;
 
     // The caller owns the surrounding fz_try block. Let MuPDF exceptions
@@ -414,13 +444,22 @@ fz_page* EpubDocument::loadPage(int page, std::string* error) const
         result = fz_load_page(m_context, m_document, page);
         m_pageCache.store(m_context, page, result);
     }
-    fz_catch(m_context) { fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        fail(error, fz_caught_message(m_context));
+    }
     return result;
 }
 
-void EpubDocument::clearPageCache() const noexcept { m_pageCache.clear(m_context); }
+void EpubDocument::clearPageCache() const noexcept
+{
+    m_pageCache.clear(m_context);
+}
 
-void EpubDocument::setPageCacheSuspended(bool suspended) noexcept { m_pageCache.setSuspended(suspended); }
+void EpubDocument::setPageCacheSuspended(bool suspended) noexcept
+{
+    m_pageCache.setSuspended(suspended);
+}
 
 fz_page* EpubDocument::loadPageWithBounds(int page, fz_rect* bounds, std::string* error) const
 {
@@ -446,11 +485,17 @@ fz_page* EpubDocument::loadPageWithBounds(int page, fz_rect* bounds, std::string
             result = nullptr;
         }
     }
-    fz_catch(m_context) { fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        fail(error, fz_caught_message(m_context));
+    }
     return result;
 }
 
-DocumentSettings EpubDocument::settings() const noexcept { return m_settings; }
+DocumentSettings EpubDocument::settings() const noexcept
+{
+    return m_settings;
+}
 
 void EpubDocument::setSettings(const DocumentSettings& settings) noexcept
 {

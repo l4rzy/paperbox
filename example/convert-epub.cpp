@@ -12,12 +12,12 @@ int main(int argc, char** argv)
     }
 
     paperbox::WorkerClient client;
-    if (const auto started = client.startSession({.binary = argv[1]}); !started) {
+    if (const auto started = client.startSession({ .binary = argv[1] }); !started) {
         std::cerr << started.error().message << '\n';
         return 1;
     }
     namespace model = paperbox::model;
-    const auto document = client.open(argv[2], {.type = model::DocumentType::Epub});
+    const auto document = client.open(argv[2], { .type = model::DocumentType::Epub });
     if (!document) {
         std::cerr << document.error().message << '\n';
         return 1;
@@ -28,7 +28,9 @@ int main(int argc, char** argv)
         std::cerr << formats.error().message << '\n';
         return 1;
     }
-    const model::ExportOptions options{.formatId = "md", .profileId = model::ExportProfileId::Converted, .pages = {}};
+    const model::ExportOptions options { .formatId = "md",
+                                         .profileId = model::ExportProfileId::Converted,
+                                         .pages = { } };
     std::string error;
     if (!model::findExportProfile(*formats, options, false, static_cast<int>(document->pages.size()), &error)) {
         std::cerr << error << '\n';

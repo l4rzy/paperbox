@@ -13,7 +13,7 @@ using paperbox::worker::runtime::FramePool;
 class TestFramePool : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
 
     void reuseSmallestIdleSlot_data()
     {
@@ -32,7 +32,7 @@ class TestFramePool : public QObject {
         QFETCH(int, expectedSlot);
         FramePool pool;
         std::array<FramePool::Lease, 3> leases;
-        const std::array<std::size_t, 3> sizes{128, 256, 512};
+        const std::array<std::size_t, 3> sizes { 128, 256, 512 };
         for (std::size_t i = 0; i < sizes.size(); ++i) {
             auto frame = pool.acquireFrame(sizes[i]);
             QVERIFY(frame);

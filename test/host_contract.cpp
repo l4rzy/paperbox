@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <iostream>
 #include <paperbox/client.hpp>
 #include <paperbox/limits.hpp>
 #include <paperbox/logging.hpp>
-#include <iostream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -33,13 +33,14 @@ namespace {
 bool checkLogging()
 {
     using paperbox::log::Level;
+
     constexpr struct {
         Level level;
         std::string_view suffix;
     } cases[] = {
-        {Level::Critical, " [critical] [test] message"},
-        {Level::Warning, " [warning] [test] message"},
-        {Level::Debug, " [debug] [test] message"},
+        { Level::Critical, " [critical] [test] message" },
+        { Level::Warning, " [warning] [test] message" },
+        { Level::Debug, " [debug] [test] message" },
     };
 
     std::stringstream output;
@@ -64,9 +65,9 @@ int main()
     if (client.state() != paperbox::State::Stopped || client.isConnected())
         return 1;
     const auto open = client.open("document.pdf");
-    const auto render = client.renderAsync({.width = 72, .height = 72}).takeResult();
-    if (open || open.error().code != paperbox::model::ErrorCode::Unavailable || render ||
-        render.error().code != paperbox::model::ErrorCode::Unavailable)
+    const auto render = client.renderAsync({ .width = 72, .height = 72 }).takeResult();
+    if (open || open.error().code != paperbox::model::ErrorCode::Unavailable || render
+        || render.error().code != paperbox::model::ErrorCode::Unavailable)
         return 5;
     paperbox::RenderedFrame frame;
     auto retained = frame;

@@ -16,7 +16,7 @@ int main(int argc, char** argv)
     }
 
     paperbox::WorkerClient client;
-    if (const auto started = client.startSession({.binary = argv[1]}); !started) {
+    if (const auto started = client.startSession({ .binary = argv[1] }); !started) {
         std::cerr << started.error().message << '\n';
         return 1;
     }
@@ -42,8 +42,8 @@ int main(int argc, char** argv)
     const auto deadline = std::chrono::steady_clock::now() + 70s;
     while (std::chrono::steady_clock::now() < deadline) {
         for (const auto& event : client.takeEvents()) {
-            if (std::holds_alternative<paperbox::signal::WorkerDiedEvent>(event) ||
-                std::holds_alternative<paperbox::signal::WorkerUnavailableEvent>(event)) {
+            if (std::holds_alternative<paperbox::signal::WorkerDiedEvent>(event)
+                || std::holds_alternative<paperbox::signal::WorkerUnavailableEvent>(event)) {
                 std::cerr << "Lost the worker while waiting for OCR\n";
                 return 1;
             }

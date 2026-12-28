@@ -22,12 +22,20 @@ namespace paperbox::worker::sys {
 // Shared Memory Mapping RAII Implementation
 // =============================================================================
 
-Mapping::Mapping(void* address, std::size_t size) noexcept : m_address(address), m_size(size) {}
+Mapping::Mapping(void* address, std::size_t size) noexcept
+    : m_address(address)
+    , m_size(size)
+{
+}
 
-Mapping::~Mapping() { reset(); }
+Mapping::~Mapping()
+{
+    reset();
+}
 
 Mapping::Mapping(Mapping&& other) noexcept
-    : m_address(std::exchange(other.m_address, MAP_FAILED)), m_size(std::exchange(other.m_size, 0))
+    : m_address(std::exchange(other.m_address, MAP_FAILED))
+    , m_size(std::exchange(other.m_size, 0))
 {
 }
 
@@ -41,9 +49,15 @@ Mapping& Mapping::operator=(Mapping&& other) noexcept
     return *this;
 }
 
-void* Mapping::data() const noexcept { return m_address == MAP_FAILED ? nullptr : m_address; }
+void* Mapping::data() const noexcept
+{
+    return m_address == MAP_FAILED ? nullptr : m_address;
+}
 
-Mapping::operator bool() const noexcept { return data() != nullptr; }
+Mapping::operator bool() const noexcept
+{
+    return data() != nullptr;
+}
 
 void Mapping::reset() noexcept
 {
@@ -83,8 +97,8 @@ std::optional<FileDescriptor> createMemfd(std::string_view name, std::size_t siz
     }
     // Invoke memfd_create syscall directly
     const int fd = static_cast<int>(::syscall(SYS_memfd_create, name.data(), MFD_CLOEXEC | MFD_ALLOW_SEALING));
-    if (fd < 0 || ::ftruncate(fd, static_cast<off_t>(size)) != 0 ||
-        ::fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) != 0) {
+    if (fd < 0 || ::ftruncate(fd, static_cast<off_t>(size)) != 0
+        || ::fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) != 0) {
         const int saved = errno;
         if (fd >= 0)
             ::close(fd);

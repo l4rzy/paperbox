@@ -42,10 +42,10 @@ inline bool isValidExportRequest(const ExportRequest& request, std::string_view*
 {
     if (!isValidExportOptions(request.options, reason))
         return false;
-    const bool valid =
-        request.output.transferId != 0 &&
-        (request.asynchronous ? request.input.transferId != 0 && request.input.transferId != request.output.transferId
-                              : request.input.transferId == 0);
+    const bool valid = request.output.transferId != 0
+        && (request.asynchronous
+                ? request.input.transferId != 0 && request.input.transferId != request.output.transferId
+                : request.input.transferId == 0);
     if (!valid && reason)
         *reason = "invalid export descriptor transfers";
     return valid;

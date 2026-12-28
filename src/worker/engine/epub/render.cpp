@@ -23,7 +23,9 @@ using namespace ::paperbox::internal::protocol;
 // Page Rasterization & Tile Rendering
 // =============================================================================
 
-bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, std::size_t dstStride,
+bool EpubDocument::renderToBuffer(const RenderRequest& request,
+                                  void* dstPixels,
+                                  std::size_t dstStride,
                                   std::string* error) const
 {
     // The caller owns dstPixels. This function owns the loaded page and MuPDF
@@ -37,8 +39,9 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
 
     // Validate the tile before deriving the minimum row bytes from its width,
     // so an invalid tile reports the real problem instead of a stride error.
-    if (request.tile && !isValidRenderTile(request.width, request.height, request.tile->x, request.tile->y,
-                                           request.tile->width, request.tile->height))
+    if (request.tile
+        && !isValidRenderTile(
+            request.width, request.height, request.tile->x, request.tile->y, request.tile->width, request.tile->height))
         return fail(error, "render tile is invalid");
 
     const int targetWidth = request.tile ? request.tile->width : request.width;
@@ -48,7 +51,7 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
         return fail(error, "destination stride is too small");
     const bool directBuffer = dstStride <= static_cast<std::size_t>(std::numeric_limits<int>::max());
 
-    fz_rect bounds{};
+    fz_rect bounds { };
     fz_page* page = loadPageWithBounds(request.page, &bounds, error);
     if (!page)
         return false;
@@ -76,7 +79,7 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
         ctm =
             fz_concat(fz_translate(-bounds.x0 + offsetX / scale, -bounds.y0 + offsetY / scale), fz_scale(scale, scale));
 
-        fz_irect bbox{0, 0, request.width, request.height};
+        fz_irect bbox { 0, 0, request.width, request.height };
         if (request.tile) {
             bbox.x0 = request.tile->x;
             bbox.y0 = request.tile->y;
@@ -86,8 +89,14 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
 
         // Preserve direct rendering with inclusive-edge padding in the stride.
         if (directBuffer) {
-            pix = fz_new_pixmap_with_data(m_context, fz_device_rgb(m_context), targetWidth, targetHeight, nullptr, 1,
-                                          static_cast<int>(dstStride), static_cast<unsigned char*>(dstPixels));
+            pix = fz_new_pixmap_with_data(m_context,
+                                          fz_device_rgb(m_context),
+                                          targetWidth,
+                                          targetHeight,
+                                          nullptr,
+                                          1,
+                                          static_cast<int>(dstStride),
+                                          static_cast<unsigned char*>(dstPixels));
             pix->x = bbox.x0;
             pix->y = bbox.y0;
         } else {
@@ -99,12 +108,12 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
         if (inspectPage && request.cookie)
             list = fz_new_display_list_from_page(m_context, page);
         const auto pageTheme =
-            inspectPage ? inspectThemePage(m_context, page, bounds, theme, request.cookie, list) : ThemePageInfo{};
+            inspectPage ? inspectThemePage(m_context, page, bounds, theme, request.cookie, list) : ThemePageInfo { };
         const auto themePlan = planThemeRendering(m_settings, pageTheme);
         const auto paperColor = themePlan.paperColor;
-        float paper[3] = {static_cast<float>((paperColor >> 16) & 0xFF) / 255.0f,
-                          static_cast<float>((paperColor >> 8) & 0xFF) / 255.0f,
-                          static_cast<float>(paperColor & 0xFF) / 255.0f};
+        float paper[3] = { static_cast<float>((paperColor >> 16) & 0xFF) / 255.0f,
+                           static_cast<float>((paperColor >> 8) & 0xFF) / 255.0f,
+                           static_cast<float>(paperColor & 0xFF) / 255.0f };
         fz_fill_pixmap_with_color(m_context, pix, fz_device_rgb(m_context), paper, fz_default_color_params);
         dev = fz_new_draw_device(m_context, ctm, pix);
         if (themePlan.useDevice) {
@@ -163,7 +172,10 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
         fz_drop_display_list(m_context, list);
         fz_drop_page(m_context, page);
     }
-    fz_catch(m_context) { return fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        return fail(error, fz_caught_message(m_context));
+    }
     return true;
 }
 
@@ -171,18 +183,18 @@ bool EpubDocument::renderToBuffer(const RenderRequest& request, void* dstPixels,
 // Text Box Extraction
 // =============================================================================
 
-std::vector<TextBox> EpubDocument::textBoxes(int page, double dpiX, double dpiY, std::size_t maxBoxes, bool,
-                                             std::string* error) const
+std::vector<TextBox>
+EpubDocument::textBoxes(int page, double dpiX, double dpiY, std::size_t maxBoxes, bool, std::string* error) const
 {
     if (!isValidDpi(dpiX, dpiY)) {
         fail(error, "text DPI is invalid");
-        return {};
+        return { };
     }
 
-    fz_rect bounds{};
+    fz_rect bounds { };
     fz_page* pagePtr = loadPageWithBounds(page, &bounds, error);
     if (!pagePtr)
-        return {};
+        return { };
 
     std::vector<TextBox> boxes;
     fz_stext_page* volatile stext = nullptr;
@@ -190,7 +202,7 @@ std::vector<TextBox> EpubDocument::textBoxes(int page, double dpiX, double dpiY,
     {
         const double scaleX = dpiX / constant::PointsPerInch;
         const double scaleY = dpiY / constant::PointsPerInch;
-        fz_stext_options options{};
+        fz_stext_options options { };
         options.flags = FZ_STEXT_CLIP | FZ_STEXT_DEHYPHENATE;
         stext = fz_new_stext_page_from_page(m_context, pagePtr, &options);
 
@@ -207,16 +219,16 @@ std::vector<TextBox> EpubDocument::textBoxes(int page, double dpiX, double dpiY,
                     if (shouldSkipDehyphenatedChar(line, ch))
                         continue;
 
-                    if (ch->c < 0 || ch->c > constant::UnicodeMaxCodePoint ||
-                        (ch->c >= constant::UnicodeSurrogateMin && ch->c <= constant::UnicodeSurrogateMax))
+                    if (ch->c < 0 || ch->c > constant::UnicodeMaxCodePoint
+                        || (ch->c >= constant::UnicodeSurrogateMin && ch->c <= constant::UnicodeSurrogateMax))
                         continue;
 
                     const fz_rect charBox = fz_rect_from_quad(ch->quad);
-                    if (charBox.x1 <= bounds.x0 || charBox.x0 >= bounds.x1 || charBox.y1 <= bounds.y0 ||
-                        charBox.y0 >= bounds.y1)
+                    if (charBox.x1 <= bounds.x0 || charBox.x0 >= bounds.x1 || charBox.y1 <= bounds.y0
+                        || charBox.y0 >= bounds.y1)
                         continue;
 
-                    char utf8[8] = {0};
+                    char utf8[8] = { 0 };
                     const int len = fz_runetochar(utf8, ch->c);
                     if (len <= 0)
                         continue;
@@ -231,8 +243,8 @@ std::vector<TextBox> EpubDocument::textBoxes(int page, double dpiX, double dpiY,
                     const double top = (charBox.y0 - bounds.y0) * scaleY;
                     const double right = (charBox.x1 - bounds.x0) * scaleX;
                     const double bottom = (charBox.y1 - bounds.y0) * scaleY;
-                    boxes.emplace_back(std::string(utf8, static_cast<std::size_t>(len)), left, top, right, bottom,
-                                       false);
+                    boxes.emplace_back(
+                        std::string(utf8, static_cast<std::size_t>(len)), left, top, right, bottom, false);
                 }
                 if (boxes.size() > lineStart && isDehyphenatedLine(line))
                     boxes.back().endOfLine = false;
@@ -249,7 +261,7 @@ std::vector<TextBox> EpubDocument::textBoxes(int page, double dpiX, double dpiY,
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     return boxes;
 }

@@ -20,8 +20,8 @@ bool isValidFileTransfer(const FileTransfer& transfer, std::string_view* reason)
 
 bool isValidResolveLinkRequest(const ResolveLinkRequest& request, std::string_view* reason) noexcept
 {
-    if (request.generation == 0 || request.uri.empty() || request.uri.size() > ::paperbox::limit::MaxLinkStringBytes ||
-        request.uri.find('\0') != std::string::npos) {
+    if (request.generation == 0 || request.uri.empty() || request.uri.size() > ::paperbox::limit::MaxLinkStringBytes
+        || request.uri.find('\0') != std::string::npos) {
         if (reason)
             *reason = "invalid named destination";
         return false;
@@ -37,9 +37,8 @@ bool isValidRenderRequest(const RenderRequest& request, std::string_view* reason
         return failWith("render page index is negative", reason);
     // Tiled canvases are fitted to the engine limit before rendering. Leave
     // room for the inclusive edge below; only the tile becomes an allocation.
-    const bool validDimensions = request.tile ? request.width > 0 && request.height > 0 &&
-                                                    request.width < std::numeric_limits<int>::max() &&
-                                                    request.height < std::numeric_limits<int>::max()
+    const bool validDimensions = request.tile ? request.width > 0 && request.height > 0
+            && request.width < std::numeric_limits<int>::max() && request.height < std::numeric_limits<int>::max()
                                               : isValidRenderDimensions(request.width, request.height, false);
     if (!validDimensions)
         return failWith("render dimensions are invalid", reason);
@@ -47,8 +46,8 @@ bool isValidRenderRequest(const RenderRequest& request, std::string_view* reason
         const auto& tile = *request.tile;
         // Inclusive UI rectangles may include one pixel beyond the page edge.
         // Engine tiles remain strictly in bounds; the command adapter clips them.
-        if (tile.x >= request.width || tile.y >= request.height ||
-            !isValidRenderTile(request.width + 1, request.height + 1, tile.x, tile.y, tile.width, tile.height))
+        if (tile.x >= request.width || tile.y >= request.height
+            || !isValidRenderTile(request.width + 1, request.height + 1, tile.x, tile.y, tile.width, tile.height))
             return failWith("render tile is outside the image", reason);
     }
     return true;
@@ -69,8 +68,11 @@ bool isValidOcrPageRequest(const OcrPageRequest& request, std::string_view* reas
         return failWith("OCR page index is negative", reason);
     if (!isValidOcrDpi(static_cast<float>(request.dpi)))
         return failWith("OCR DPI is invalid", reason);
-    return isValidText(request.language, "OCR language exceeds limit", "OCR language contains invalid UTF-8",
-                       "OCR language contains embedded NUL", reason);
+    return isValidText(request.language,
+                       "OCR language exceeds limit",
+                       "OCR language contains invalid UTF-8",
+                       "OCR language contains embedded NUL",
+                       reason);
 }
 
 bool isValidAnnotationAddRequest(const AnnotationAddRequest& request, std::string_view* reason)
@@ -100,4 +102,5 @@ bool isValidSignRequest(const SignRequest& request, std::string_view* reason)
 {
     return isValidFileTransfer(request.file, reason) && isValidSignOptions(request.options, reason);
 }
+
 } // namespace paperbox::internal::protocol

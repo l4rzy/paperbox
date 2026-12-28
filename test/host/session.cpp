@@ -27,9 +27,10 @@ struct TransportTests {
             ::paperbox::model::Link link;
             link.right = link.bottom = 1;
             link.target.uri = std::string(256, 'a');
-            ::paperbox::internal::protocol::NotificationMessage notification{
-                ::paperbox::internal::protocol::PageLinksNotification{
-                    1, {::paperbox::model::PageLinks{0, {link}}}, false, {}}};
+            ::paperbox::internal::protocol::NotificationMessage notification {
+                ::paperbox::internal::protocol::PageLinksNotification {
+                    1, { ::paperbox::model::PageLinks { 0, { link } } }, false, { } }
+            };
             originalLinks = std::get<::paperbox::internal::protocol::PageLinksNotification>(notification.payload)
                                 .pages.front()
                                 .links.data();
@@ -60,7 +61,7 @@ struct TransportTests {
     static bool validatesPageLinkNotifications()
     {
         enum class Fault { None, Nan, Inverted, UriNul, NegativePage };
-        for (const auto fault : {Fault::None, Fault::Nan, Fault::Inverted, Fault::UriNul, Fault::NegativePage}) {
+        for (const auto fault : { Fault::None, Fault::Nan, Fault::Inverted, Fault::UriNul, Fault::NegativePage }) {
             ::paperbox::model::Link link;
             link.left = link.top = 0;
             link.right = link.bottom = 1;
@@ -73,9 +74,13 @@ struct TransportTests {
             std::vector<Event> events;
             WorkerSession session([&](Event event) { events.push_back(std::move(event)); });
             session.m_linkGeneration = 1;
-            const ::paperbox::internal::protocol::NotificationMessage notification{
-                ::paperbox::internal::protocol::PageLinksNotification{
-                    1, {::paperbox::model::PageLinks{fault == Fault::NegativePage ? -1 : 0, {link}}}, false, {}}};
+            const ::paperbox::internal::protocol::NotificationMessage notification {
+                ::paperbox::internal::protocol::PageLinksNotification {
+                    1,
+                    { ::paperbox::model::PageLinks { fault == Fault::NegativePage ? -1 : 0, { link } } },
+                    false,
+                    { } }
+            };
             std::string error;
             CHECK(session.handleNotification(notification, &error) == (fault == Fault::None));
             CHECK(events.size() == (fault == Fault::None ? 1u : 0u));
@@ -92,11 +97,13 @@ struct TransportTests {
             bool includeLinks;
         };
 
-        for (const auto& row :
-             {Case{-1, 16, 16, {}, false}, Case{0, 0, 16, {}, false}, Case{0, 16, -1, {}, false},
-              Case{0, 16, 16, ::paperbox::model::RenderTile{17, 0, 1, 1}, false}, Case{0, 16, 16, {}, true}}) {
+        for (const auto& row : { Case { -1, 16, 16, { }, false },
+                                 Case { 0, 0, 16, { }, false },
+                                 Case { 0, 16, -1, { }, false },
+                                 Case { 0, 16, 16, ::paperbox::model::RenderTile { 17, 0, 1, 1 }, false },
+                                 Case { 0, 16, 16, { }, true } }) {
             WorkerSession session;
-            CHECK(!session.renderPage({row.page, row.width, row.height, row.tile, row.includeLinks}, 0));
+            CHECK(!session.renderPage({ row.page, row.width, row.height, row.tile, row.includeLinks }, 0));
             CHECK(session.m_nextTransfer == 1 && session.m_nextId == 1);
         }
         return true;
@@ -115,7 +122,7 @@ struct TransportTests {
                 std::error_code error;
                 std::filesystem::remove_all(path, error);
             }
-        } cleanup{pattern};
+        } cleanup { pattern };
 
         std::vector<Event> events;
         WorkerSession session([&](Event event) { events.push_back(std::move(event)); });
@@ -123,13 +130,13 @@ struct TransportTests {
         auto file = OutputFile::create(target);
         CHECK(file);
         const auto staged = file->stagedPath();
-        session.m_export = WorkerSession::PendingExport{std::move(*file), target, 42};
+        session.m_export = WorkerSession::PendingExport { std::move(*file), target, 42 };
         session.m_exportDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         CHECK(!session.close()); // disconnected close still clears local state
         CHECK(!session.m_export && !session.m_exportDeadline);
         CHECK(!std::filesystem::exists(staged) && !std::filesystem::exists(target));
-        CHECK(session.handleNotification(::paperbox::internal::protocol::NotificationMessage{
-            ::paperbox::signal::ExportProgressEvent{42, 0, 0, ::paperbox::model::ExportPhase::Succeeded, {}}}));
+        CHECK(session.handleNotification(::paperbox::internal::protocol::NotificationMessage {
+            ::paperbox::signal::ExportProgressEvent { 42, 0, 0, ::paperbox::model::ExportPhase::Succeeded, { } } }));
         CHECK(events.empty() && !std::filesystem::exists(target));
         return true;
     }
@@ -139,11 +146,11 @@ struct TransportTests {
 
 int main()
 {
-    return ::paperbox::host::TransportTests::invalidRendersDoNotTransferDescriptors() &&
-                   ::paperbox::host::TransportTests::closingDiscardsExportAndStaleCompletion() &&
-                   ::paperbox::host::TransportTests::validatesPageLinkNotifications() &&
-                   ::paperbox::host::TransportTests::pageLinksMoveIntoOwnedEvents() &&
-                   ::paperbox::host::TransportTests::stoppedConnectionsWakeOnCommands()
-               ? 0
-               : 1;
+    return ::paperbox::host::TransportTests::invalidRendersDoNotTransferDescriptors()
+            && ::paperbox::host::TransportTests::closingDiscardsExportAndStaleCompletion()
+            && ::paperbox::host::TransportTests::validatesPageLinkNotifications()
+            && ::paperbox::host::TransportTests::pageLinksMoveIntoOwnedEvents()
+            && ::paperbox::host::TransportTests::stoppedConnectionsWakeOnCommands()
+        ? 0
+        : 1;
 }

@@ -25,7 +25,9 @@
 
 namespace {
 
-bool openDocument(paperbox::worker::engine::PdfDocument& document, QFile& source, const QString& path,
+bool openDocument(paperbox::worker::engine::PdfDocument& document,
+                  QFile& source,
+                  const QString& path,
                   std::string& error)
 {
     if (!source.open(QIODevice::ReadOnly)) {
@@ -38,18 +40,18 @@ bool openDocument(paperbox::worker::engine::PdfDocument& document, QFile& source
 QByteArray rawSignatureGap(QFile& source, const ::paperbox::model::SignatureField& field)
 {
     if (field.byteRange.size() != 4)
-        return {};
+        return { };
     const qint64 gapOffset = field.byteRange[0] + field.byteRange[1];
     const qint64 gapEnd = field.byteRange[2];
     if (gapOffset < 0 || gapEnd < gapOffset || !source.seek(gapOffset))
-        return {};
+        return { };
     return source.read(gapEnd - gapOffset);
 }
 
 QByteArray cmsFromSignatureGap(const QByteArray& gap)
 {
     if (gap.size() < 2 || gap.front() != '<' || gap.back() != '>')
-        return {};
+        return { };
     return QByteArray::fromHex(gap.mid(1, gap.size() - 2));
 }
 
@@ -58,7 +60,7 @@ QByteArray cmsFromSignatureGap(const QByteArray& gap)
 class TestWorkerSignature : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
 
     void extractsSignatureData()
     {
@@ -158,7 +160,7 @@ class TestWorkerSignature : public QObject {
         QVERIFY(!details.signatures.front().signedField);
 
         const auto failingCms = [](const std::array<std::uint8_t, 32>&, const std::string&) {
-            return ::paperbox::CmsResult{::paperbox::model::SigningResult::GenericError, "rejected by test", {}};
+            return ::paperbox::CmsResult { ::paperbox::model::SigningResult::GenericError, "rejected by test", { } };
         };
 
         QTemporaryFile output;
@@ -167,19 +169,22 @@ class TestWorkerSignature : public QObject {
         QVERIFY(outputFd >= 0);
         ::paperbox::model::SigningResult signingResult;
         const bool signedPdf = document.signFd(
-            ::paperbox::model::SignOptions{
+            ::paperbox::model::SignOptions {
                 .page = 0,
-                .rectangle = {.1, .1, .5, .2},
+                .rectangle = { .1, .1, .5, .2 },
                 .certificateNickname = "paperbox-test",
                 .certificateSubjectCommonName = "Paperbox Test Signer",
                 .existingFieldObjectNumber = details.signatures.front().objectNumber,
-                .appearance = {.elements = ::paperbox::model::SignatureElementSimple,
-                               .reason = "Rejected approval",
-                               .location = "Winnipeg",
-                               .signingDisplayDate = customDisplayDate ? std::string(128, 'x') : std::string(),
-                               .backgroundImage = {}},
+                .appearance = { .elements = ::paperbox::model::SignatureElementSimple,
+                                .reason = "Rejected approval",
+                                .location = "Winnipeg",
+                                .signingDisplayDate = customDisplayDate ? std::string(128, 'x') : std::string(),
+                                .backgroundImage = { } },
             },
-            failingCms, outputFd, &signingResult, &error);
+            failingCms,
+            outputFd,
+            &signingResult,
+            &error);
         QVERIFY2(!signedPdf, "signing must fail when the CMS callback is rejected");
         errno = 0;
         QCOMPARE(::fcntl(outputFd, F_GETFD), -1);

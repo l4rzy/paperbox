@@ -29,11 +29,11 @@ std::vector<Font> PdfDocument::fonts(const std::vector<int>& pages, std::string*
 {
     if (!m_document || m_locked) {
         fail(error, "document is unavailable");
-        return {};
+        return { };
     }
     pdf_document* pdf = pdf_specifics(m_context, m_document);
     if (!pdf)
-        return {};
+        return { };
 
     // A font resource can be referenced by many pages. Deduplicate by its PDF
     // name while preserving the first resource classification encountered.
@@ -58,7 +58,7 @@ std::vector<Font> PdfDocument::fonts(const std::vector<int>& pages, std::string*
             pdf_obj* annots = pdf_dict_get(m_context, pageObject, PDF_NAME(Annots));
             for (int index = 0; index < pdf_array_len(m_context, annots); ++index) {
                 pdf_obj* appearance = pdf_dict_get(m_context, pdf_array_get(m_context, annots, index), PDF_NAME(AP));
-                for (pdf_obj* key : {PDF_NAME(N), PDF_NAME(R), PDF_NAME(D)}) {
+                for (pdf_obj* key : { PDF_NAME(N), PDF_NAME(R), PDF_NAME(D) }) {
                     pdf_obj* value = pdf_dict_get(m_context, appearance, key);
                     if (pdf_is_stream(m_context, value))
                         enqueueResources(pdf_dict_get(m_context, value, PDF_NAME(Resources)));
@@ -112,25 +112,27 @@ std::vector<Font> PdfDocument::fonts(const std::vector<int>& pages, std::string*
                     // Check for embedded font streams (/FontFile, /FontFile2,
                     // /FontFile3); Type3 fonts are defined by page content and
                     // are treated as embedded even without a descriptor stream.
-                    const bool embedded = (descriptor && (pdf_dict_gets(m_context, descriptor, "FontFile") ||
-                                                          pdf_dict_gets(m_context, descriptor, "FontFile2") ||
-                                                          pdf_dict_gets(m_context, descriptor, "FontFile3"))) ||
-                                          (subtype && std::strcmp(subtype, "Type3") == 0);
+                    const bool embedded = (descriptor
+                                           && (pdf_dict_gets(m_context, descriptor, "FontFile")
+                                               || pdf_dict_gets(m_context, descriptor, "FontFile2")
+                                               || pdf_dict_gets(m_context, descriptor, "FontFile3")))
+                        || (subtype && std::strcmp(subtype, "Type3") == 0);
 
                     std::string fontName(name);
                     // Detect standard 6-character uppercase subset tag prefix (e.g. ABCDEF+FontName)
-                    const bool subset = fontName.size() > 7 && fontName[6] == '+' &&
-                                        std::all_of(fontName.begin(), fontName.begin() + 6, [](char character) {
+                    const bool subset = fontName.size() > 7 && fontName[6] == '+'
+                        && std::all_of(fontName.begin(), fontName.begin() + 6, [](char character) {
                                             return character >= 'A' && character <= 'Z';
                                         });
 
-                    result.push_back({std::move(fontName),
-                                      {},
-                                      mapFontType(subtype),
-                                      embedded ? (subset ? FontEmbedType::EmbeddedSubset : FontEmbedType::FullyEmbedded)
-                                               : FontEmbedType::NotEmbedded});
+                    result.push_back({ std::move(fontName),
+                                       { },
+                                       mapFontType(subtype),
+                                       embedded
+                                           ? (subset ? FontEmbedType::EmbeddedSubset : FontEmbedType::FullyEmbedded)
+                                           : FontEmbedType::NotEmbedded });
                 }
-                for (pdf_obj* key : {PDF_NAME(XObject), PDF_NAME(Pattern)}) {
+                for (pdf_obj* key : { PDF_NAME(XObject), PDF_NAME(Pattern) }) {
                     pdf_obj* objects = pdf_dict_get(m_context, resources, key);
                     for (int index = 0; index < pdf_dict_len(m_context, objects); ++index)
                         enqueueResources(
@@ -146,7 +148,7 @@ std::vector<Font> PdfDocument::fonts(const std::vector<int>& pages, std::string*
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
 
     return result;

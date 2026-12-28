@@ -38,7 +38,7 @@ enum class ReadStatus {
 };
 
 class CtrlChannel {
-  public:
+public:
     CtrlChannel() = default;
     explicit CtrlChannel(int fd);
     ~CtrlChannel();
@@ -56,15 +56,17 @@ class CtrlChannel {
     /// Creates a nonblocking owner-only Unix stream listener at `path`.
     bool listen(const std::string& path, std::string* error = nullptr);
     /// Connects with a bounded nonblocking handshake, then authenticates the peer.
-    bool connect(const std::string& path, std::int64_t expectedPeerPid, std::string* error = nullptr,
+    bool connect(const std::string& path,
+                 std::int64_t expectedPeerPid,
+                 std::string* error = nullptr,
                  int timeoutMs = timeout::HandshakeMs);
     /// Waits for and authenticates one client, returning the connected channel.
-    [[nodiscard]] CtrlChannel accept(std::int64_t expectedPeerPid, int timeoutMs, std::string* error = nullptr,
-                                     IoResult* result = nullptr);
+    [[nodiscard]] CtrlChannel
+    accept(std::int64_t expectedPeerPid, int timeoutMs, std::string* error = nullptr, IoResult* result = nullptr);
     /// Closes the socket and discards any partially buffered receive state.
     void close();
 
-  private:
+private:
     // Parses at most one frame. peerClosed applies only after pending socket
     // bytes have been drained; partial input otherwise remains buffered.
     ReadStatus consumeBufferedFrame(std::vector<std::byte>* payload, bool peerClosed, std::string* error);

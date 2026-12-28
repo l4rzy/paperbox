@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include <utility>
 
+#include "internal/model/validation_helpers.hpp"
 #include "internal/protocol/compat.hpp"
 #include "internal/protocol/ipc_debug.hpp"
 #include "internal/protocol/limits.hpp"
@@ -28,12 +29,11 @@
 #include "internal/transport/ctrl_channel.hpp"
 #include "internal/transport/fd_channel.hpp"
 #include "internal/transport/frame_buffer.hpp"
-#include "internal/model/validation_helpers.hpp"
 
 class TestTransport : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
 
     void renderCancellationRoundTrip_data()
     {
@@ -48,8 +48,8 @@ class TestTransport : public QObject {
         using namespace paperbox;
         std::string error;
         const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::RequestMessage{
-                17, ::paperbox::internal::protocol::RenderRequest{0, 100, 100, std::nullopt, transfer}},
+            ::paperbox::internal::protocol::RequestMessage {
+                17, ::paperbox::internal::protocol::RenderRequest { 0, 100, 100, std::nullopt, transfer } },
             &error);
         QVERIFY2(bytes.has_value(), error.c_str());
         ::paperbox::internal::protocol::RequestMessage decoded;
@@ -58,7 +58,7 @@ class TestTransport : public QObject {
         QVERIFY(render);
         QCOMPARE(render->cancelTransferId, transfer);
         auto oldVersion = *bytes;
-        oldVersion[4] = std::byte{10};
+        oldVersion[4] = std::byte { 10 };
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(oldVersion, &decoded, &error));
     }
 
@@ -74,7 +74,7 @@ class TestTransport : public QObject {
         QFETCH(bool, enabled);
         ::paperbox::internal::protocol::SettingsRequest payload;
         payload.settings.overprintSimulation = enabled;
-        const ::paperbox::internal::protocol::RequestMessage request{1, payload};
+        const ::paperbox::internal::protocol::RequestMessage request { 1, payload };
         std::string error;
         auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(request, &error);
         QVERIFY2(bytes.has_value(), error.c_str());
@@ -84,7 +84,7 @@ class TestTransport : public QObject {
         QVERIFY(settings);
         QCOMPARE(settings->settings.overprintSimulation, enabled);
         // The little-endian version follows the four-byte wire magic.
-        (*bytes)[4] = std::byte{2};
+        (*bytes)[4] = std::byte { 2 };
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*bytes, &decoded, &error));
     }
 
@@ -93,10 +93,10 @@ class TestTransport : public QObject {
         using namespace ::paperbox;
         std::string error;
         for (const ::paperbox::internal::protocol::RequestPayload& payload :
-             {::paperbox::internal::protocol::RequestPayload{::paperbox::internal::protocol::LayersRequest{}},
-              ::paperbox::internal::protocol::RequestPayload{::paperbox::model::SetLayerRequest{7, 1, true}}}) {
+             { ::paperbox::internal::protocol::RequestPayload { ::paperbox::internal::protocol::LayersRequest { } },
+               ::paperbox::internal::protocol::RequestPayload { ::paperbox::model::SetLayerRequest { 7, 1, true } } }) {
             const auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(
-                ::paperbox::internal::protocol::RequestMessage{1, payload}, &error);
+                ::paperbox::internal::protocol::RequestMessage { 1, payload }, &error);
             QVERIFY2(bytes.has_value(), error.c_str());
             ::paperbox::internal::protocol::RequestMessage decoded;
             QVERIFY2(::paperbox::internal::ipc::zpp_codec::decode(*bytes, &decoded, &error), error.c_str());
@@ -107,12 +107,13 @@ class TestTransport : public QObject {
                 QVERIFY(change->selected);
             }
         }
-        const ::paperbox::model::LayersResponse layers{
+        const ::paperbox::model::LayersResponse layers {
             7,
-            {{0, 0, "Group", ::paperbox::model::LayerType::Label, false, false},
-             {1, 1, "Layer", ::paperbox::model::LayerType::RadioButton, true, true}}};
+            { { 0, 0, "Group", ::paperbox::model::LayerType::Label, false, false },
+              { 1, 1, "Layer", ::paperbox::model::LayerType::RadioButton, true, true } }
+        };
         auto bytes = ::paperbox::internal::ipc::zpp_codec::encode(
-            ::paperbox::internal::protocol::ResponseMessage{1, layers, std::nullopt}, &error);
+            ::paperbox::internal::protocol::ResponseMessage { 1, layers, std::nullopt }, &error);
         QVERIFY2(bytes.has_value(), error.c_str());
         ::paperbox::internal::protocol::ResponseMessage decoded;
         QVERIFY2(::paperbox::internal::ipc::zpp_codec::decode(*bytes, &decoded, &error), error.c_str());
@@ -127,7 +128,7 @@ class TestTransport : public QObject {
         QCOMPARE(entry.type, ::paperbox::model::LayerType::RadioButton);
         QVERIFY(entry.selected);
         QVERIFY(entry.locked);
-        (*bytes)[4] = std::byte{3};
+        (*bytes)[4] = std::byte { 3 };
         QVERIFY(!::paperbox::internal::ipc::zpp_codec::decode(*bytes, &decoded, &error));
     }
 
@@ -138,17 +139,12 @@ class TestTransport : public QObject {
         QVERIFY(uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)) + uint64_t(4096) * (4096 * 4) > 64);
         QCOMPARE(uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)) + uint64_t(UINT32_MAX) * UINT32_MAX,
                  uint64_t(64) + uint64_t(UINT32_MAX) * UINT32_MAX);
-        ::paperbox::internal::ipc::FrameBufferHeader header{::paperbox::internal::ipc::FRAME_SHM_MAGIC,
-                                                            ::paperbox::internal::ipc::FRAME_SHM_VERSION,
-                                                            7,
-                                                            2,
-                                                            3,
-                                                            8,
-                                                            1,
-                                                            {}};
+        ::paperbox::internal::ipc::FrameBufferHeader header {
+            ::paperbox::internal::ipc::FRAME_SHM_MAGIC, ::paperbox::internal::ipc::FRAME_SHM_VERSION, 7, 2, 3, 8, 1, { }
+        };
         QCOMPARE(header.magic, ::paperbox::internal::ipc::FRAME_SHM_MAGIC);
-        QCOMPARE(static_cast<const char*>(::paperbox::internal::ipc::framePixelData(&header)) -
-                     reinterpret_cast<const char*>(&header),
+        QCOMPARE(static_cast<const char*>(::paperbox::internal::ipc::framePixelData(&header))
+                     - reinterpret_cast<const char*>(&header),
                  ptrdiff_t(64));
         QVERIFY(::paperbox::internal::ipc::validateFrameHeader(
             &header, 2, 3, 8, 1, 7, uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)) + uint64_t(3) * 8));
@@ -163,29 +159,34 @@ class TestTransport : public QObject {
         QCOMPARE(maxDataBytes + sizeof(::paperbox::internal::ipc::FrameBufferHeader),
                  std::uint64_t(::paperbox::limit::MaxSharedFrameBytes));
         const std::uint32_t maxWidth = static_cast<std::uint32_t>(maxDataBytes / 4U);
-        ::paperbox::internal::ipc::FrameBufferHeader maximumHeader{::paperbox::internal::ipc::FRAME_SHM_MAGIC,
-                                                                   ::paperbox::internal::ipc::FRAME_SHM_VERSION,
-                                                                   9,
-                                                                   maxWidth,
-                                                                   1,
-                                                                   maxWidth * 4U,
-                                                                   1,
-                                                                   {}};
-        QVERIFY(::paperbox::internal::ipc::validateFrameHeader(&maximumHeader, maxWidth, 1, maxWidth * 4U, 1, 9,
-                                                               ::paperbox::limit::MaxSharedFrameBytes));
+        ::paperbox::internal::ipc::FrameBufferHeader maximumHeader { ::paperbox::internal::ipc::FRAME_SHM_MAGIC,
+                                                                     ::paperbox::internal::ipc::FRAME_SHM_VERSION,
+                                                                     9,
+                                                                     maxWidth,
+                                                                     1,
+                                                                     maxWidth * 4U,
+                                                                     1,
+                                                                     { } };
+        QVERIFY(::paperbox::internal::ipc::validateFrameHeader(
+            &maximumHeader, maxWidth, 1, maxWidth * 4U, 1, 9, ::paperbox::limit::MaxSharedFrameBytes));
         QVERIFY(
-            !::paperbox::internal::ipc::validateFrameHeader(&maximumHeader, maxWidth, 1, maxWidth * 4U, 1, 9,
+            !::paperbox::internal::ipc::validateFrameHeader(&maximumHeader,
+                                                            maxWidth,
+                                                            1,
+                                                            maxWidth * 4U,
+                                                            1,
+                                                            9,
                                                             std::uint64_t(::paperbox::limit::MaxSharedFrameBytes) + 1));
         // A mapping smaller than the header itself must be rejected without
         // reading the header fields beyond the mapped region.
         QVERIFY(!::paperbox::internal::ipc::validateFrameHeader(
             &header, 2, 3, 8, 1, 7, uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)) - 1));
 
-        const std::array<std::pair<std::uint64_t, bool>, 4> mappingSizes{
-            std::pair{uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)) - 1, false},
-            std::pair{uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)), true},
-            std::pair{uint64_t(::paperbox::limit::MaxSharedFrameBytes), true},
-            std::pair{uint64_t(::paperbox::limit::MaxSharedFrameBytes) + 1, false},
+        const std::array<std::pair<std::uint64_t, bool>, 4> mappingSizes {
+            std::pair { uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)) - 1, false },
+            std::pair { uint64_t(sizeof(::paperbox::internal::ipc::FrameBufferHeader)), true },
+            std::pair { uint64_t(::paperbox::limit::MaxSharedFrameBytes), true },
+            std::pair { uint64_t(::paperbox::limit::MaxSharedFrameBytes) + 1, false },
         };
         for (const auto& [size, valid] : mappingSizes)
             QCOMPARE(::paperbox::internal::ipc::checkedFrameMappingSize(size).has_value(), valid);
@@ -210,19 +211,21 @@ class TestTransport : public QObject {
             if (!::paperbox::internal::ipc::readFrame(peer, &frame, 1000, &peerError))
                 return;
             requestDecoded = ::paperbox::internal::ipc::zpp_codec::decode(frame, &request, &peerError);
-            const ::paperbox::internal::protocol::ResponseMessage response{
+            const ::paperbox::internal::protocol::ResponseMessage response {
                 9,
-                ::paperbox::internal::protocol::PingResponse{
-                    std::string(::paperbox::internal::ipc::COMPAT), ::getpid(), {}, {}},
-                std::nullopt};
+                ::paperbox::internal::protocol::PingResponse {
+                    std::string(::paperbox::internal::ipc::COMPAT), ::getpid(), { }, { } },
+                std::nullopt
+            };
             const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(response, &peerError);
             if (encoded)
                 ::paperbox::internal::ipc::writeFrame(peer, *encoded, 1000, &peerError);
         });
         ::paperbox::internal::ipc::CtrlChannel client;
         QVERIFY(client.connect(QFile::encodeName(name).toStdString(), ::getpid(), &error));
-        const ::paperbox::internal::protocol::RequestMessage requestMessage{
-            9, ::paperbox::internal::protocol::PingRequest{std::string(::paperbox::internal::ipc::COMPAT)}};
+        const ::paperbox::internal::protocol::RequestMessage requestMessage {
+            9, ::paperbox::internal::protocol::PingRequest { std::string(::paperbox::internal::ipc::COMPAT) }
+        };
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(requestMessage, &error);
         QVERIFY(encoded);
         QVERIFY(::paperbox::internal::ipc::writeFrame(client, *encoded, 1000, &error));
@@ -277,7 +280,7 @@ class TestTransport : public QObject {
 
     void nativeControlTransportRejectsMalformedAndTimedOutFrames()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
@@ -286,7 +289,7 @@ class TestTransport : public QObject {
 
         // A zero-length frame is invalid even though its fixed-size header is
         // complete. This is distinct from a peer that sends no bytes at all.
-        const std::array<std::byte, 4> zeroHeader{};
+        const std::array<std::byte, 4> zeroHeader { };
         QCOMPARE(::write(writer.fd(), zeroHeader.data(), zeroHeader.size()), ssize_t(zeroHeader.size()));
         QVERIFY(!::paperbox::internal::ipc::readFrame(reader, &frame, 100, &error));
         QVERIFY(error.find("invalid length") != std::string::npos);
@@ -298,13 +301,15 @@ class TestTransport : public QObject {
 
     void controlFrameSupportsInfiniteWaitAndRejectsNullOutput()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
         std::string error;
-        const std::array<std::byte, 5> encoded{std::byte(0), std::byte(0), std::byte(0), std::byte(1), std::byte(0x7f)};
-        std::atomic<ssize_t> written{-1};
+        const std::array<std::byte, 5> encoded {
+            std::byte(0), std::byte(0), std::byte(0), std::byte(1), std::byte(0x7f)
+        };
+        std::atomic<ssize_t> written { -1 };
         std::jthread delayedWriter([&] {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             written.store(::write(writer.fd(), encoded.data(), encoded.size()));
@@ -313,7 +318,7 @@ class TestTransport : public QObject {
         QVERIFY(::paperbox::internal::ipc::readFrame(reader, &frame, -1, &error));
         delayedWriter.join();
         QCOMPARE(written.load(), ssize_t(encoded.size()));
-        QCOMPARE(frame, std::vector<std::byte>{std::byte(0x7f)});
+        QCOMPARE(frame, std::vector<std::byte> { std::byte(0x7f) });
 
         QVERIFY(!::paperbox::internal::ipc::readFrame(reader, nullptr, 0, &error));
         QVERIFY(error.find("output is null") != std::string::npos);
@@ -324,11 +329,11 @@ class TestTransport : public QObject {
 
     void partialFrameFailurePoisonsTheChannel()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
-        const std::array<std::byte, 2> partialHeader{std::byte(0), std::byte(0)};
+        const std::array<std::byte, 2> partialHeader { std::byte(0), std::byte(0) };
         QCOMPARE(::write(writer.fd(), partialHeader.data(), partialHeader.size()), ssize_t(partialHeader.size()));
 
         std::vector<std::byte> frame;
@@ -342,11 +347,11 @@ class TestTransport : public QObject {
 
     void nonBlockingReaderDetectsPeerCloseDuringFrame()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
-        const std::array<std::byte, 2> partialHeader{std::byte(0), std::byte(0)};
+        const std::array<std::byte, 2> partialHeader { std::byte(0), std::byte(0) };
         QCOMPARE(::write(writer.fd(), partialHeader.data(), partialHeader.size()), ssize_t(partialHeader.size()));
         writer.close();
 
@@ -360,12 +365,14 @@ class TestTransport : public QObject {
 
     void nonBlockingReaderDrainsFrameBeforePeerClose()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
 
-        const std::array<std::byte, 5> encoded{std::byte(0), std::byte(0), std::byte(0), std::byte(1), std::byte(0x7f)};
+        const std::array<std::byte, 5> encoded {
+            std::byte(0), std::byte(0), std::byte(0), std::byte(1), std::byte(0x7f)
+        };
         QCOMPARE(::write(writer.fd(), encoded.data(), encoded.size()), ssize_t(encoded.size()));
         writer.close();
 
@@ -373,7 +380,7 @@ class TestTransport : public QObject {
         std::string error;
         QCOMPARE(::paperbox::internal::ipc::tryReadFrame(reader, &frame, &error),
                  ::paperbox::internal::ipc::ReadStatus::Complete);
-        QCOMPARE(frame, std::vector<std::byte>{std::byte(0x7f)});
+        QCOMPARE(frame, std::vector<std::byte> { std::byte(0x7f) });
         QCOMPARE(::paperbox::internal::ipc::tryReadFrame(reader, &frame, &error),
                  ::paperbox::internal::ipc::ReadStatus::Closed);
     }
@@ -392,15 +399,17 @@ class TestTransport : public QObject {
     {
         QFETCH(int, payloadSize);
         QFETCH(int, tailSize);
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
         const std::vector<std::byte> expected(static_cast<std::size_t>(payloadSize), std::byte(0x7f));
-        std::vector<std::byte> encoded{std::byte((payloadSize >> 24) & 0xff), std::byte((payloadSize >> 16) & 0xff),
-                                       std::byte((payloadSize >> 8) & 0xff), std::byte(payloadSize & 0xff)};
+        std::vector<std::byte> encoded { std::byte((payloadSize >> 24) & 0xff),
+                                         std::byte((payloadSize >> 16) & 0xff),
+                                         std::byte((payloadSize >> 8) & 0xff),
+                                         std::byte(payloadSize & 0xff) };
         encoded.insert(encoded.end(), expected.begin(), expected.end());
-        const std::array<std::byte, 5> tail{std::byte(0), std::byte(0), std::byte(0), std::byte(4), std::byte('x')};
+        const std::array<std::byte, 5> tail { std::byte(0), std::byte(0), std::byte(0), std::byte(4), std::byte('x') };
         encoded.insert(encoded.end(), tail.begin(), tail.begin() + tailSize);
         QCOMPARE(::write(writer.fd(), encoded.data(), encoded.size()), ssize_t(encoded.size()));
         writer.close();
@@ -420,12 +429,13 @@ class TestTransport : public QObject {
 
     void payloadTimeoutUsesTheWholeFrameDeadline()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
-        const std::array<std::byte, 5> partialFrame{std::byte(0), std::byte(0), std::byte(0), std::byte(4),
-                                                    std::byte('x')};
+        const std::array<std::byte, 5> partialFrame {
+            std::byte(0), std::byte(0), std::byte(0), std::byte(4), std::byte('x')
+        };
         QCOMPARE(::write(writer.fd(), partialFrame.data(), partialFrame.size()), ssize_t(partialFrame.size()));
 
         std::vector<std::byte> frame;
@@ -437,7 +447,7 @@ class TestTransport : public QObject {
 
     void nonBlockingFrameReaderReportsStreamState()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QVERIFY(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
@@ -450,14 +460,14 @@ class TestTransport : public QObject {
         // A header announcing a payload that has not yet arrived must not have
         // its bytes consumed, so the stream stays synchronised.
         constexpr std::size_t PayloadSize = 16;
-        const std::array<std::byte, 4> header{
+        const std::array<std::byte, 4> header {
             std::byte((PayloadSize >> 24) & 0xff),
             std::byte((PayloadSize >> 16) & 0xff),
             std::byte((PayloadSize >> 8) & 0xff),
             std::byte(PayloadSize & 0xff),
         };
         QCOMPARE(::write(writer.fd(), header.data(), header.size()), ssize_t(header.size()));
-        std::array<std::byte, 8> partialPayload{};
+        std::array<std::byte, 8> partialPayload { };
         partialPayload.fill(std::byte(0xab));
         QCOMPARE(::write(writer.fd(), partialPayload.data(), partialPayload.size()), ssize_t(partialPayload.size()));
         QCOMPARE(::paperbox::internal::ipc::tryReadFrame(reader, &frame, nullptr),
@@ -465,7 +475,7 @@ class TestTransport : public QObject {
         QVERIFY(frame.empty());
 
         // Once the remainder arrives the full frame becomes available.
-        std::array<std::byte, 8> rest{};
+        std::array<std::byte, 8> rest { };
         rest.fill(std::byte(0xcd));
         QCOMPARE(::write(writer.fd(), rest.data(), rest.size()), ssize_t(rest.size()));
         QCOMPARE(::paperbox::internal::ipc::tryReadFrame(reader, &frame, nullptr),
@@ -475,7 +485,7 @@ class TestTransport : public QObject {
         QCOMPARE(frame[PayloadSize - 1], std::byte(0xcd));
 
         // A malformed (zero-length) header is rejected without blocking.
-        const std::array<std::byte, 4> zeroHeader{};
+        const std::array<std::byte, 4> zeroHeader { };
         QCOMPARE(::write(writer.fd(), zeroHeader.data(), zeroHeader.size()), ssize_t(zeroHeader.size()));
         std::string error;
         QCOMPARE(::paperbox::internal::ipc::tryReadFrame(reader, &frame, &error),
@@ -504,7 +514,7 @@ class TestTransport : public QObject {
     {
         QFETCH(QByteArray, bytes);
         QFETCH(QByteArray, diagnostic);
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
@@ -512,7 +522,7 @@ class TestTransport : public QObject {
         QCOMPARE(::write(writer.fd(), bytes.constData(), static_cast<std::size_t>(bytes.size())),
                  ssize_t(bytes.size()));
         writer.close();
-        std::vector<std::byte> frame{std::byte{42}};
+        std::vector<std::byte> frame { std::byte { 42 } };
         std::string error;
         QVERIFY(!::paperbox::internal::ipc::readFrame(reader, &frame, 0, &error));
         QVERIFY2(error.find(diagnostic.constData()) != std::string::npos, error.c_str());
@@ -528,14 +538,14 @@ class TestTransport : public QObject {
 
     void blockingWriterRejectsClosedPeer()
     {
-        int fds[2]{-1, -1};
+        int fds[2] { -1, -1 };
         QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
         ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
         ::paperbox::internal::ipc::CtrlChannel peer(fds[1]);
         const int ownedFd = writer.fd();
         peer.close();
         std::string error;
-        const std::array payload{std::byte{42}};
+        const std::array payload { std::byte { 42 } };
         QVERIFY(!::paperbox::internal::ipc::writeFrame(writer, payload, 0, &error));
         QVERIFY(!error.empty());
         QVERIFY(!writer.valid());
@@ -573,7 +583,7 @@ class TestTransport : public QObject {
         QVERIFY2(receiver.accept(&error, ::getpid()), error.c_str());
         QVERIFY(receiver.valid());
         QVERIFY(sender.valid());
-        int pipeFds[2]{-1, -1};
+        int pipeFds[2] { -1, -1 };
         QCOMPARE(::pipe2(pipeFds, O_CLOEXEC | O_NONBLOCK), 0);
         const auto closePipe = qScopeGuard([&] {
             ::close(pipeFds[0]);
@@ -581,12 +591,12 @@ class TestTransport : public QObject {
                 ::close(pipeFds[1]);
         });
         const std::uint64_t transferId = 7;
-        std::array<std::byte, 9> payload{};
+        std::array<std::byte, 9> payload { };
         QVERIFY(payloadSize >= 0 && static_cast<std::size_t>(payloadSize) <= payload.size());
         std::memcpy(payload.data(), &transferId, sizeof(transferId));
-        iovec iov{payload.data(), static_cast<std::size_t>(payloadSize)};
-        alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int) * MaxDescriptors)> control{};
-        msghdr message{};
+        iovec iov { payload.data(), static_cast<std::size_t>(payloadSize) };
+        alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int) * MaxDescriptors)> control { };
+        msghdr message { };
         message.msg_iov = &iov;
         message.msg_iovlen = 1;
         if (descriptorCount > 0) {
@@ -599,8 +609,8 @@ class TestTransport : public QObject {
             header->cmsg_type = SCM_RIGHTS;
             header->cmsg_len = CMSG_LEN(descriptorBytes);
             for (int index = 0; index < descriptorCount; ++index)
-                std::memcpy(CMSG_DATA(header) + sizeof(int) * static_cast<std::size_t>(index), &pipeFds[1],
-                            sizeof(int));
+                std::memcpy(
+                    CMSG_DATA(header) + sizeof(int) * static_cast<std::size_t>(index), &pipeFds[1], sizeof(int));
         }
         QCOMPARE(::sendmsg(sender.fd(), &message, MSG_NOSIGNAL), ssize_t(payloadSize));
         const int writeFd = std::exchange(pipeFds[1], -1);
@@ -634,7 +644,7 @@ class TestTransport : public QObject {
         QVERIFY2(receiver.listen(path, &error), error.c_str());
         QVERIFY2(sender.connect(path, &error, ::getpid()), error.c_str());
         QVERIFY2(receiver.accept(&error, ::getpid()), error.c_str());
-        int pipeFds[2]{-1, -1};
+        int pipeFds[2] { -1, -1 };
         QCOMPARE(::pipe2(pipeFds, O_CLOEXEC | O_NONBLOCK), 0);
         const auto closePipe = qScopeGuard([&] {
             ::close(pipeFds[0]);
@@ -672,7 +682,7 @@ class TestTransport : public QObject {
         std::string error;
         QVERIFY2(listener.listen(QFile::encodeName(path).toStdString(), &error), error.c_str());
 
-        std::atomic_bool accepted{false};
+        std::atomic_bool accepted { false };
         std::string acceptError;
         std::jthread acceptThread([&] { accepted = listener.accept(&acceptError); });
         ::paperbox::internal::ipc::FdChannel peer;
@@ -802,7 +812,7 @@ class TestTransport : public QObject {
         field.uiName = "Select Country";
         field.fullyQualifiedName = "User.Profile.Country";
         field.groupName = "User.Profile";
-        field.rectangle = {0.1, 0.2, 0.6, 0.4};
+        field.rectangle = { 0.1, 0.2, 0.6, 0.4 };
         field.readOnly = false;
         field.visible = true;
         field.printable = true;
@@ -814,9 +824,9 @@ class TestTransport : public QObject {
         field.checked = false;
         field.onState = "Yes";
         field.radiosInUnison = true;
-        field.choices = {"United States", "Canada", "Mexico"};
-        field.exportValues = {"US", "CA", "MX"};
-        field.currentChoices = {1};
+        field.choices = { "United States", "Canada", "Mexico" };
+        field.exportValues = { "US", "CA", "MX" };
+        field.currentChoices = { 1 };
         field.editableCombo = true;
         field.multiSelect = false;
 
@@ -827,8 +837,9 @@ class TestTransport : public QObject {
         pageInfo.formFields.push_back(field);
 
         std::string error;
-        const ::paperbox::internal::protocol::ResponseMessage responseMsg{
-            101, ::paperbox::internal::protocol::OpenResponse{{pageInfo}, 0, {}}, std::nullopt};
+        const ::paperbox::internal::protocol::ResponseMessage responseMsg {
+            101, ::paperbox::internal::protocol::OpenResponse { { pageInfo }, 0, { } }, std::nullopt
+        };
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(responseMsg, &error);
         QVERIFY(encoded.has_value());
 
@@ -871,7 +882,7 @@ class TestTransport : public QObject {
         QTest::addColumn<QString>("failure");
         QTest::newRow("valid") << QByteArray("widget-1") << QString();
         QTest::newRow("maximum-length") << QByteArray(
-                                               static_cast<qsizetype>(::paperbox::limit::MaxFormFieldHandleBytes), 'h')
+            static_cast<qsizetype>(::paperbox::limit::MaxFormFieldHandleBytes), 'h')
                                         << QString();
         QTest::newRow("empty") << QByteArray() << QStringLiteral("length");
         QTest::newRow("oversized") << QByteArray(static_cast<qsizetype>(::paperbox::limit::MaxFormFieldHandleBytes + 1),
@@ -895,11 +906,14 @@ class TestTransport : public QObject {
             QCOMPARE(QString::fromUtf8(reason.data(), static_cast<qsizetype>(reason.size())), expected);
             QCOMPARE(validate(request, nullptr), accepted);
         };
-        check(::paperbox::model::FormUpdateRequest{value, ::paperbox::model::FormTextValue{"text"}},
-              ::paperbox::model::isValidFormUpdateRequest, QStringLiteral("update"));
-        check(::paperbox::model::FormResetRequest{value}, ::paperbox::model::isValidFormResetRequest,
+        check(::paperbox::model::FormUpdateRequest { value, ::paperbox::model::FormTextValue { "text" } },
+              ::paperbox::model::isValidFormUpdateRequest,
+              QStringLiteral("update"));
+        check(::paperbox::model::FormResetRequest { value },
+              ::paperbox::model::isValidFormResetRequest,
               QStringLiteral("reset"));
-        check(::paperbox::model::FormButtonClickRequest{value}, ::paperbox::model::isValidFormButtonClickRequest,
+        check(::paperbox::model::FormButtonClickRequest { value },
+              ::paperbox::model::isValidFormButtonClickRequest,
               QStringLiteral("button"));
     }
 
@@ -910,7 +924,7 @@ class TestTransport : public QObject {
             ::paperbox::model::FormField field;
             field.handle = "g1-f0-o1";
             field.page = 0;
-            field.rectangle = {0.0, 0.0, 1.0, 1.0};
+            field.rectangle = { 0.0, 0.0, 1.0, 1.0 };
             field.partialName = std::string("\xFF\xFE", 2); // Invalid UTF-8
 
             std::string_view reason;
@@ -923,7 +937,7 @@ class TestTransport : public QObject {
             ::paperbox::model::FormField field;
             field.handle = "g1-f0-o1";
             field.page = 0;
-            field.rectangle = {0.0, 0.0, 1.0, 1.0};
+            field.rectangle = { 0.0, 0.0, 1.0, 1.0 };
             field.text = std::string("test\0injection", 14);
 
             std::string_view reason;
@@ -936,13 +950,13 @@ class TestTransport : public QObject {
             ::paperbox::model::FormField field;
             field.handle = "g1-f0-o1";
             field.page = 0;
-            field.rectangle = {0.8, 0.1, 0.2, 0.9}; // Inverted (left > right)
+            field.rectangle = { 0.8, 0.1, 0.2, 0.9 }; // Inverted (left > right)
             QVERIFY(!::paperbox::model::isValidFormField(field));
 
-            field.rectangle = {0.0, 0.0, std::numeric_limits<double>::quiet_NaN(), 1.0};
+            field.rectangle = { 0.0, 0.0, std::numeric_limits<double>::quiet_NaN(), 1.0 };
             QVERIFY(!::paperbox::model::isValidFormField(field));
 
-            field.rectangle = {-0.1, 0.0, 1.0, 1.0}; // Out of normalized range
+            field.rectangle = { -0.1, 0.0, 1.0, 1.0 }; // Out of normalized range
             QVERIFY(!::paperbox::model::isValidFormField(field));
         }
 
@@ -952,14 +966,14 @@ class TestTransport : public QObject {
             field.handle = "g1-f0-o1";
             field.page = 0;
             field.type = ::paperbox::model::FormFieldType::ListBox;
-            field.rectangle = {0.0, 0.0, 1.0, 1.0};
-            field.choices = {"OptionA", "OptionB"};
-            field.currentChoices = {2}; // Out of bounds
+            field.rectangle = { 0.0, 0.0, 1.0, 1.0 };
+            field.choices = { "OptionA", "OptionB" };
+            field.currentChoices = { 2 }; // Out of bounds
 
             QVERIFY(!::paperbox::model::isValidFormField(field));
 
             // Multiple choices on non-multiSelect
-            field.currentChoices = {0, 1};
+            field.currentChoices = { 0, 1 };
             field.multiSelect = false;
             QVERIFY(!::paperbox::model::isValidFormField(field));
 
@@ -986,7 +1000,7 @@ class TestTransport : public QObject {
         ::paperbox::model::FormField field;
         field.handle = "g1-f0-o1";
         field.page = 0;
-        field.rectangle = {0.0, 0.0, 1.0, 1.0};
+        field.rectangle = { 0.0, 0.0, 1.0, 1.0 };
         field.uiName.assign(static_cast<std::size_t>(bytes), 'X');
         QCOMPARE(::paperbox::model::isValidFormField(field), accepted);
     }
@@ -1011,7 +1025,7 @@ class TestTransport : public QObject {
         ::paperbox::model::FormField field;
         field.handle = "g1-f0-o1";
         field.page = 0;
-        field.rectangle = {0.0, 0.0, 1.0, 1.0};
+        field.rectangle = { 0.0, 0.0, 1.0, 1.0 };
         field.formatHint = format.toStdString();
         QCOMPARE(::paperbox::model::isValidFormField(field), accepted);
     }
@@ -1019,8 +1033,9 @@ class TestTransport : public QObject {
     void formChoiceSelectionAndCustomTextRoundTrip()
     {
         std::string error;
-        const ::paperbox::internal::protocol::RequestMessage selectReq{
-            10, ::paperbox::model::FormUpdateRequest{"h1", ::paperbox::model::FormChoiceSelection{{0, 2}}}};
+        const ::paperbox::internal::protocol::RequestMessage selectReq {
+            10, ::paperbox::model::FormUpdateRequest { "h1", ::paperbox::model::FormChoiceSelection { { 0, 2 } } }
+        };
         const auto encodedSelect = ::paperbox::internal::ipc::zpp_codec::encode(selectReq, &error);
         QVERIFY(encodedSelect.has_value());
 
@@ -1030,10 +1045,12 @@ class TestTransport : public QObject {
         QVERIFY(updateReq1 != nullptr);
         const auto* selVal = std::get_if<::paperbox::model::FormChoiceSelection>(&updateReq1->value);
         QVERIFY(selVal != nullptr);
-        QCOMPARE(selVal->selectedIndices, std::vector<int>({0, 2}));
+        QCOMPARE(selVal->selectedIndices, std::vector<int>({ 0, 2 }));
 
-        const ::paperbox::internal::protocol::RequestMessage customReq{
-            11, ::paperbox::model::FormUpdateRequest{"h2", ::paperbox::model::FormChoiceCustomText{"CustomString"}}};
+        const ::paperbox::internal::protocol::RequestMessage customReq {
+            11,
+            ::paperbox::model::FormUpdateRequest { "h2", ::paperbox::model::FormChoiceCustomText { "CustomString" } }
+        };
         const auto encodedCustom = ::paperbox::internal::ipc::zpp_codec::encode(customReq, &error);
         QVERIFY(encodedCustom.has_value());
 
@@ -1049,8 +1066,9 @@ class TestTransport : public QObject {
     void formButtonClickRoundTrip()
     {
         std::string error;
-        const ::paperbox::internal::protocol::RequestMessage request{
-            12, ::paperbox::model::FormButtonClickRequest{"button-42"}};
+        const ::paperbox::internal::protocol::RequestMessage request {
+            12, ::paperbox::model::FormButtonClickRequest { "button-42" }
+        };
         const auto encoded = ::paperbox::internal::ipc::zpp_codec::encode(request, &error);
         QVERIFY2(encoded.has_value(), error.c_str());
 
@@ -1064,8 +1082,8 @@ class TestTransport : public QObject {
 #ifdef PAPERBOX_DEBUG_ENABLED
     void signingPayloadDoesNotExposeSecrets()
     {
-        const ::paperbox::internal::protocol::SignInput payload{1, "nonce", {"cert", {1, 2, 3}}};
-        const QString formatted = QString::fromStdString(::paperbox::internal::ipc::debug::notification({payload}));
+        const ::paperbox::internal::protocol::SignInput payload { 1, "nonce", { "cert", { 1, 2, 3 } } };
+        const QString formatted = QString::fromStdString(::paperbox::internal::ipc::debug::notification({ payload }));
         QVERIFY(formatted.contains(QStringLiteral("cert")));
         QVERIFY(!formatted.contains(QStringLiteral("0x010203")));
     }
@@ -1075,7 +1093,7 @@ class TestTransport : public QObject {
         ::paperbox::model::FormField field;
         field.handle = "h-secret";
         field.fullyQualifiedName = "User.Password";
-        field.rectangle = {0.1, 0.1, 0.9, 0.9};
+        field.rectangle = { 0.1, 0.1, 0.9, 0.9 };
         field.text = "UltraSecretPassword999";
 
         ::paperbox::model::PageInfo pageInfo;
@@ -1088,9 +1106,11 @@ class TestTransport : public QObject {
         QVERIFY(!pageFormatted.contains(QStringLiteral("UltraSecretPassword999")));
         QVERIFY(pageFormatted.contains(QStringLiteral("[redacted]")));
 
-        const ::paperbox::internal::protocol::RequestMessage updateReq{
+        const ::paperbox::internal::protocol::RequestMessage updateReq {
             5,
-            ::paperbox::model::FormUpdateRequest{"h-secret", ::paperbox::model::FormTextValue{"CreditCardNumber1234"}}};
+            ::paperbox::model::FormUpdateRequest { "h-secret",
+                                                   ::paperbox::model::FormTextValue { "CreditCardNumber1234" } }
+        };
         const QString updateFormatted = QString::fromStdString(::paperbox::internal::ipc::debug::request(updateReq));
         QVERIFY(!updateFormatted.contains(QStringLiteral("CreditCardNumber1234")));
         QVERIFY(updateFormatted.contains(QStringLiteral("[redacted]")));

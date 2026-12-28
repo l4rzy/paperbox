@@ -8,8 +8,10 @@
 
 namespace paperbox::worker::engine {
 
-bool XpsDocument::writeExport(sys::FileDescriptor outputFd, const ::paperbox::model::ExportOptions& options,
-                              std::string* error, const ExportProgressCallback&)
+bool XpsDocument::writeExport(sys::FileDescriptor outputFd,
+                              const ::paperbox::model::ExportOptions& options,
+                              std::string* error,
+                              const ExportProgressCallback&)
 {
     std::vector<int> targetPages = options.pages;
     if (targetPages.empty()) {

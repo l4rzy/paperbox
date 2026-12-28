@@ -31,7 +31,7 @@ template <typename T> void checkDecode(std::span<const std::byte> bytes, T desti
         return;
     }
     const auto encoded = paperbox::internal::ipc::zpp_codec::encode(destination);
-    T roundTrip{};
+    T roundTrip { };
     if (!encoded || !paperbox::internal::ipc::zpp_codec::decode(*encoded, &roundTrip))
         std::abort();
     if (paperbox::internal::ipc::zpp_codec::encode(roundTrip) != encoded)
@@ -45,17 +45,22 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 {
     const auto bytes = std::as_bytes(std::span(data, size));
     checkDecode(bytes,
-                ::paperbox::internal::protocol::RequestMessage{
-                    42, ::paperbox::internal::protocol::OpenRequest{
-                            {7}, "document.epub", "password", ::paperbox::model::DocumentType::Epub, {1, 2, 3}}});
+                ::paperbox::internal::protocol::RequestMessage {
+                    42,
+                    ::paperbox::internal::protocol::OpenRequest {
+                        { 7 }, "document.epub", "password", ::paperbox::model::DocumentType::Epub, { 1, 2, 3 } } });
+    checkDecode(
+        bytes,
+        ::paperbox::internal::protocol::ResponseMessage {
+            42,
+            std::monostate { },
+            ::paperbox::internal::protocol::Error { ::paperbox::model::ErrorCode::Internal, "open", "failure" } });
     checkDecode(bytes,
-                ::paperbox::internal::protocol::ResponseMessage{
-                    42, std::monostate{},
-                    ::paperbox::internal::protocol::Error{::paperbox::model::ErrorCode::Internal, "open", "failure"}});
-    checkDecode(bytes, ::paperbox::internal::protocol::NotificationMessage{::paperbox::signal::ExportProgressEvent{
-                           42, 0, 0, ::paperbox::model::ExportPhase::Failed, "failure"}});
-    checkDecode(bytes, ::paperbox::internal::protocol::NotificationMessage{::paperbox::signal::ExportProgressEvent{
-                           42, 2, 10, ::paperbox::model::ExportPhase::CreatingPages, {}}});
+                ::paperbox::internal::protocol::NotificationMessage { ::paperbox::signal::ExportProgressEvent {
+                    42, 0, 0, ::paperbox::model::ExportPhase::Failed, "failure" } });
+    checkDecode(bytes,
+                ::paperbox::internal::protocol::NotificationMessage { ::paperbox::signal::ExportProgressEvent {
+                    42, 2, 10, ::paperbox::model::ExportPhase::CreatingPages, { } } });
     return 0;
 }
 #else
@@ -64,7 +69,7 @@ namespace {
 template <typename Message> bool writeSeed(const std::filesystem::path& path, const Message& message)
 {
     const auto encoded = paperbox::internal::ipc::zpp_codec::encode(message);
-    Message decoded{};
+    Message decoded { };
     if (!encoded || !paperbox::internal::ipc::zpp_codec::decode(*encoded, &decoded))
         return false;
     std::ofstream file(path, std::ios::binary);
@@ -80,9 +85,9 @@ bool writeSeeds(const std::filesystem::path& directory, const char* prefix, std:
         success = writeSeed(directory / (std::string(prefix) + std::to_string(index)), message) && success;
     };
     if constexpr (std::is_same_v<Message, ::paperbox::internal::protocol::NotificationMessage>)
-        (write(I, Message{Variant{std::in_place_index<I>}}), ...);
+        (write(I, Message { Variant { std::in_place_index<I> } }), ...);
     else
-        (write(I, Message{1, Variant{std::in_place_index<I>}}), ...);
+        (write(I, Message { 1, Variant { std::in_place_index<I> } }), ...);
     return success;
 }
 
@@ -96,26 +101,26 @@ int main(int argc, char** argv)
     std::filesystem::create_directories(directory);
     using namespace paperbox::model;
     using namespace ::paperbox::internal::protocol;
-    const OpenRequest open{{42}, "book.epub", "password", DocumentType::Epub, {1, 2, 3, 4}};
-    const RenderRequest render{2, 800, 600, RenderTile{10, 20, 200, 300}, 9, true, 5};
+    const OpenRequest open { { 42 }, "book.epub", "password", DocumentType::Epub, { 1, 2, 3, 4 } };
+    const RenderRequest render { 2, 800, 600, RenderTile { 10, 20, 200, 300 }, 9, true, 5 };
     OpenResponse opened;
     opened.pages.resize(2);
     opened.pages[0].number = 1;
-    opened.epubAccelerator = {1, 2, 3, 4};
-    const PageLinksNotification links{3, {PageLinks{0, {}}, PageLinks{2, {}}}, true, "partial"};
+    opened.epubAccelerator = { 1, 2, 3, 4 };
+    const PageLinksNotification links { 3, { PageLinks { 0, { } }, PageLinks { 2, { } } }, true, "partial" };
     return !(writeSeeds<RequestMessage, RequestPayload>(
-                 directory, "request-", std::make_index_sequence<std::variant_size_v<RequestPayload>>{}) &&
-             writeSeeds<ResponseMessage, ResponsePayload>(
-                 directory, "response-", std::make_index_sequence<std::variant_size_v<ResponsePayload>>{}) &&
-             writeSeeds<NotificationMessage, NotificationPayload>(
-                 directory, "notification-", std::make_index_sequence<std::variant_size_v<NotificationPayload>>{}) &&
-             writeSeed(directory / "request-open-populated", RequestMessage{42, open}) &&
-             writeSeed(directory / "request-render-tile", RequestMessage{43, render}) &&
-             writeSeed(directory / "response-open-populated", ResponseMessage{42, opened, std::nullopt}) &&
-             writeSeed(directory / "response-error",
-                       ResponseMessage{43, std::monostate{}, Error{ErrorCode::Internal, "open", "failure"}}) &&
-             writeSeed(directory / "notification-page-links", NotificationMessage{links}) &&
-             writeSeed(directory / "notification-sign-input",
-                       NotificationMessage{SignInput{42, "nonce", {"certificate", {1, 2, 3}}}}));
+                 directory, "request-", std::make_index_sequence<std::variant_size_v<RequestPayload>> { })
+             && writeSeeds<ResponseMessage, ResponsePayload>(
+                 directory, "response-", std::make_index_sequence<std::variant_size_v<ResponsePayload>> { })
+             && writeSeeds<NotificationMessage, NotificationPayload>(
+                 directory, "notification-", std::make_index_sequence<std::variant_size_v<NotificationPayload>> { })
+             && writeSeed(directory / "request-open-populated", RequestMessage { 42, open })
+             && writeSeed(directory / "request-render-tile", RequestMessage { 43, render })
+             && writeSeed(directory / "response-open-populated", ResponseMessage { 42, opened, std::nullopt })
+             && writeSeed(directory / "response-error",
+                          ResponseMessage { 43, std::monostate { }, Error { ErrorCode::Internal, "open", "failure" } })
+             && writeSeed(directory / "notification-page-links", NotificationMessage { links })
+             && writeSeed(directory / "notification-sign-input",
+                          NotificationMessage { SignInput { 42, "nonce", { "certificate", { 1, 2, 3 } } } }));
 }
 #endif

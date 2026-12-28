@@ -29,7 +29,7 @@ bool isAsciiAlphanumeric(unsigned char c)
 std::string normalizeComponent(std::string_view input)
 {
     if (!::paperbox::model::isValidUtf8(input))
-        return {};
+        return { };
     std::string result;
     result.reserve(input.size());
     for (const char value : input) {
@@ -46,16 +46,16 @@ std::string normalizeComponent(std::string_view input)
     }
     const auto begin = result.find_first_not_of("_.");
     if (begin == std::string::npos)
-        return {};
+        return { };
     const auto end = result.find_last_not_of("_.") + 1;
     return result.substr(begin, end - begin);
 }
 
 bool validBox(const model::TextBox& box)
 {
-    return std::isfinite(box.left) && std::isfinite(box.top) && std::isfinite(box.right) && std::isfinite(box.bottom) &&
-           box.left >= 0 && box.top >= 0 && box.right <= 1 && box.bottom <= 1 && box.left <= box.right &&
-           box.top <= box.bottom && model::isValidUtf8(box.text);
+    return std::isfinite(box.left) && std::isfinite(box.top) && std::isfinite(box.right) && std::isfinite(box.bottom)
+        && box.left >= 0 && box.top >= 0 && box.right <= 1 && box.bottom <= 1 && box.left <= box.right
+        && box.top <= box.bottom && model::isValidUtf8(box.text);
 }
 
 std::optional<Bytes> decompressItems(std::span<const std::uint8_t> compressed, std::uint32_t rawSize)
@@ -94,8 +94,8 @@ bool readLegacyText(Reader& stream, std::string& text)
     return true;
 }
 
-std::optional<std::vector<model::TextBox>> decodeBoxes(std::span<const std::uint8_t> raw, std::uint32_t count,
-                                                       bool legacy)
+std::optional<std::vector<model::TextBox>>
+decodeBoxes(std::span<const std::uint8_t> raw, std::uint32_t count, bool legacy)
 {
     Reader stream(raw);
     std::vector<model::TextBox> boxes;
@@ -104,8 +104,8 @@ std::optional<std::vector<model::TextBox>> decodeBoxes(std::span<const std::uint
         model::TextBox box;
         const bool textRead =
             legacy ? readLegacyText(stream, box.text) : stream.text(box.text, constant::MAX_CACHE_RAW_BYTES);
-        if (!textRead || !stream.real(box.left) || !stream.real(box.top) || !stream.real(box.right) ||
-            !stream.real(box.bottom) || !validBox(box))
+        if (!textRead || !stream.real(box.left) || !stream.real(box.top) || !stream.real(box.right)
+            || !stream.real(box.bottom) || !validBox(box))
             return std::nullopt;
         boxes.push_back(std::move(box));
     }
@@ -117,7 +117,7 @@ std::optional<std::vector<model::TextBox>> decodeBoxes(std::span<const std::uint
 std::optional<std::vector<model::TextBox>> loadFile(const std::filesystem::path& path, bool legacy = false)
 {
     if (path.empty())
-        return {};
+        return { };
     const auto discardInvalidFile = [&] {
         removeInvalid(path);
         return std::nullopt;
@@ -128,19 +128,19 @@ std::optional<std::vector<model::TextBox>> loadFile(const std::filesystem::path&
 
     Reader header(*data);
     std::uint32_t magic = 0, count = 0;
-    if (!header.integer(magic) || !header.integer(count) ||
-        magic != (legacy ? LegacyCacheMagic : constant::CACHE_MAGIC) || count > constant::MAX_ITEMS_PER_PAGE)
+    if (!header.integer(magic) || !header.integer(count) || magic != (legacy ? LegacyCacheMagic : constant::CACHE_MAGIC)
+        || count > constant::MAX_ITEMS_PER_PAGE)
         return discardInvalidFile();
     if (count == 0) {
         if (!header.finished())
             return discardInvalidFile();
-        return std::vector<model::TextBox>{};
+        return std::vector<model::TextBox> { };
     }
 
     // Reject impossible counts before reserving the item vector.
     std::uint32_t rawSize = 0;
-    if (!header.integer(rawSize) || rawSize == 0 || rawSize > constant::MAX_CACHE_RAW_BYTES ||
-        count > rawSize / MinItemBytes)
+    if (!header.integer(rawSize) || rawSize == 0 || rawSize > constant::MAX_CACHE_RAW_BYTES
+        || count > rawSize / MinItemBytes)
         return discardInvalidFile();
 
     constexpr auto payloadOffset = constant::CACHE_HEADER_BYTES + sizeof(rawSize);
@@ -190,7 +190,7 @@ std::optional<CacheKey> Cache::normalizeKey(std::string_view documentHash, std::
             const auto digits = base.substr(separator + 1, base.size() - separator - 4);
             int parsed = 0;
             const auto result = std::from_chars(digits.data(), digits.data() + digits.size(), parsed);
-            if (result.ec != std::errc{} || result.ptr != digits.data() + digits.size() || parsed < 0)
+            if (result.ec != std::errc { } || result.ptr != digits.data() + digits.size() || parsed < 0)
                 break;
             if (!suffixDpi)
                 suffixDpi = parsed;
@@ -201,16 +201,16 @@ std::optional<CacheKey> Cache::normalizeKey(std::string_view documentHash, std::
     }
     if (base.empty())
         return std::nullopt;
-    return CacheKey{std::move(hash), std::string(base), dpi > 0 ? dpi : suffixDpi.value_or(0)};
+    return CacheKey { std::move(hash), std::string(base), dpi > 0 ? dpi : suffixDpi.value_or(0) };
 }
 
 std::filesystem::path Cache::getCacheFilePath(const std::filesystem::path& root, const CacheKey& key, int page)
 {
     if (root.empty() || page < 0)
-        return {};
+        return { };
     const auto canonical = normalizeKey(key.documentHash, key.language, key.dpi);
     if (!canonical || *canonical != key)
-        return {};
+        return { };
     const auto language = key.dpi > 0 ? key.language + '_' + std::to_string(key.dpi) + "dpi" : key.language;
     return root / OcrDirectory / key.documentHash / ("p" + std::to_string(page) + '_' + language + "v2.bin");
 }
@@ -219,21 +219,23 @@ std::optional<std::vector<model::TextBox>> Cache::load(const std::filesystem::pa
 {
     const auto path = getCacheFilePath(root, key, page);
     if (path.empty())
-        return {};
+        return { };
     auto result = loadPage(path);
     if (result || key.dpi <= 0)
         return result;
-    for (const int dpi : {::paperbox::ocr::AccuracyDpi, ::paperbox::ocr::BalancedDpi}) {
+    for (const int dpi : { ::paperbox::ocr::AccuracyDpi, ::paperbox::ocr::BalancedDpi }) {
         if (dpi <= key.dpi)
             continue;
-        result = loadPage(getCacheFilePath(root, CacheKey{key.documentHash, key.language, dpi}, page));
+        result = loadPage(getCacheFilePath(root, CacheKey { key.documentHash, key.language, dpi }, page));
         if (result)
             return result;
     }
-    return {};
+    return { };
 }
 
-bool Cache::save(const std::filesystem::path& root, const CacheKey& key, int page,
+bool Cache::save(const std::filesystem::path& root,
+                 const CacheKey& key,
+                 int page,
                  std::span<const model::TextBox> boxes)
 {
     const auto path = getCacheFilePath(root, key, page);
@@ -261,8 +263,8 @@ bool Cache::save(const std::filesystem::path& root, const CacheKey& key, int pag
         std::min<std::size_t>(static_cast<std::size_t>(::compressBound(static_cast<uLong>(raw.data().size()))),
                               constant::MAX_CACHE_COMPRESSED_BYTES - 4));
     uLongf size = static_cast<uLongf>(compressed.size());
-    if (::compress2(compressed.data(), &size, raw.data().data(), static_cast<uLong>(raw.data().size()), 1) != Z_OK ||
-        size > constant::MAX_CACHE_COMPRESSED_BYTES - 4)
+    if (::compress2(compressed.data(), &size, raw.data().data(), static_cast<uLong>(raw.data().size()), 1) != Z_OK
+        || size > constant::MAX_CACHE_COMPRESSED_BYTES - 4)
         return false;
     file.integer(static_cast<std::uint32_t>(raw.data().size()));
     file.raw(std::span(compressed).first(static_cast<std::size_t>(size)));
@@ -273,9 +275,8 @@ bool Cache::save(const std::filesystem::path& root, const CacheKey& key, int pag
 
 namespace paperbox {
 
-std::optional<std::vector<model::TextBox>> loadCachedOcr(const std::filesystem::path& root,
-                                                         std::string_view documentHash, int page,
-                                                         std::string_view language, int dpi)
+std::optional<std::vector<model::TextBox>> loadCachedOcr(
+    const std::filesystem::path& root, std::string_view documentHash, int page, std::string_view language, int dpi)
 {
     using host::caching::ocr::Cache;
     const auto key = Cache::normalizeKey(documentHash, language, dpi);
@@ -284,8 +285,12 @@ std::optional<std::vector<model::TextBox>> loadCachedOcr(const std::filesystem::
     return Cache::load(root, *key, page);
 }
 
-bool storeCachedOcr(const std::filesystem::path& root, std::string_view documentHash, int page,
-                    std::string_view language, int dpi, std::span<const model::TextBox> boxes)
+bool storeCachedOcr(const std::filesystem::path& root,
+                    std::string_view documentHash,
+                    int page,
+                    std::string_view language,
+                    int dpi,
+                    std::span<const model::TextBox> boxes)
 {
     using host::caching::ocr::Cache;
     const auto key = Cache::normalizeKey(documentHash, language, dpi);

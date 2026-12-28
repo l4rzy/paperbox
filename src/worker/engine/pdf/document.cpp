@@ -31,10 +31,14 @@ using namespace ::paperbox::internal::protocol;
 // Construction, Destruction & Context Lifetime
 // =============================================================================
 
-PdfDocument::PdfDocument(std::size_t storeSize) : m_context(createContext(storeSize))
+PdfDocument::PdfDocument(std::size_t storeSize)
+    : m_context(createContext(storeSize))
 {
     if (m_context) {
-        fz_try(m_context) { fz_register_document_handlers(m_context); }
+        fz_try(m_context)
+        {
+            fz_register_document_handlers(m_context);
+        }
         fz_catch(m_context)
         {
             fz_ignore_error(m_context);
@@ -76,7 +80,7 @@ bool PdfDocument::openFd(int fd, std::string displayName, std::string* error)
     }
 
     // Query source file size for diagnostic reporting
-    struct stat inputStat{};
+    struct stat inputStat { };
     if (::fstat(::fileno(m_input), &inputStat) == 0)
         m_sourceSize = static_cast<std::int64_t>(inputStat.st_size);
 
@@ -127,7 +131,10 @@ bool PdfDocument::unlock(const std::string& password, std::string* error)
         m_locked = false;
         applyFormJavaScriptSetting();
     }
-    fz_catch(m_context) { failureMessage = fz_caught_message(m_context); }
+    fz_catch(m_context)
+    {
+        failureMessage = fz_caught_message(m_context);
+    }
 
     if (!failureMessage.empty()) {
         close();
@@ -145,14 +152,24 @@ void PdfDocument::close() noexcept
     // fz_open_file_ptr_no_close leaves FILE* ownership here. Drop MuPDF objects
     // first, then close the stream and its underlying descriptor exactly once.
     if (m_context) {
-        fz_try(m_context) { fz_drop_document(m_context, m_document); }
-        fz_catch(m_context) {}
+        fz_try(m_context)
+        {
+            fz_drop_document(m_context, m_document);
+        }
+        fz_catch(m_context)
+        {
+        }
     }
     m_document = nullptr;
 
     if (m_context) {
-        fz_try(m_context) { fz_drop_stream(m_context, m_stream); }
-        fz_catch(m_context) {}
+        fz_try(m_context)
+        {
+            fz_drop_stream(m_context, m_stream);
+        }
+        fz_catch(m_context)
+        {
+        }
     }
     m_stream = nullptr;
 
@@ -205,8 +222,9 @@ void PdfDocument::applyFormJavaScriptSetting()
     }
     fz_catch(m_context)
     {
-        PAPERBOX_LOG(warning, "paperbox::worker::Pdf",
-               std::string("PDF form JavaScript initialization failed: ") + fz_caught_message(m_context));
+        PAPERBOX_LOG(warning,
+                     "paperbox::worker::Pdf",
+                     std::string("PDF form JavaScript initialization failed: ") + fz_caught_message(m_context));
         return;
     }
 
@@ -224,22 +242,34 @@ void PdfDocument::discardResolvedLinkCache() noexcept
     m_resolvedLinkCacheEnabled = false;
 }
 
-bool PdfDocument::isOpen() const noexcept { return m_document != nullptr; }
+bool PdfDocument::isOpen() const noexcept
+{
+    return m_document != nullptr;
+}
 
-bool PdfDocument::isLocked() const noexcept { return m_locked; }
+bool PdfDocument::isLocked() const noexcept
+{
+    return m_locked;
+}
 
 DocumentCapabilities PdfDocument::capabilities() const
 {
     if (!isOpen() || isLocked())
-        return {};
-    return {.editAnnotations = true,
-            .sign = pdf_can_be_saved_incrementally(m_context, pdf_specifics(m_context, m_document)) != 0,
-            .layers = true};
+        return { };
+    return { .editAnnotations = true,
+             .sign = pdf_can_be_saved_incrementally(m_context, pdf_specifics(m_context, m_document)) != 0,
+             .layers = true };
 }
 
-int PdfDocument::pageCount() const noexcept { return m_pageCount; }
+int PdfDocument::pageCount() const noexcept
+{
+    return m_pageCount;
+}
 
-DocumentSettings PdfDocument::settings() const noexcept { return m_settings; }
+DocumentSettings PdfDocument::settings() const noexcept
+{
+    return m_settings;
+}
 
 void PdfDocument::setSettings(const DocumentSettings& settings) noexcept
 {
@@ -273,13 +303,22 @@ fz_page* PdfDocument::loadPage(int page, std::string* error) const
         result = fz_load_page(m_context, m_document, page);
         m_pageCache.store(m_context, page, result);
     }
-    fz_catch(m_context) { fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        fail(error, fz_caught_message(m_context));
+    }
 
     return result;
 }
 
-void PdfDocument::clearPageCache() const noexcept { m_pageCache.clear(m_context); }
+void PdfDocument::clearPageCache() const noexcept
+{
+    m_pageCache.clear(m_context);
+}
 
-void PdfDocument::setPageCacheSuspended(bool suspended) noexcept { m_pageCache.setSuspended(suspended); }
+void PdfDocument::setPageCacheSuspended(bool suspended) noexcept
+{
+    m_pageCache.setSuspended(suspended);
+}
 
 } // namespace paperbox::worker::engine

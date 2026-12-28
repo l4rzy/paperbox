@@ -35,7 +35,7 @@ using NssCmsEncoder = std::unique_ptr<NSSCMSEncoderContext, CmsEncoderDeleter>;
 inline std::string takeNssString(char* value)
 {
     if (!value)
-        return {};
+        return { };
     std::string result = value;
     PORT_Free(value);
     return result;

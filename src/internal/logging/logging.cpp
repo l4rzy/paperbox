@@ -30,7 +30,7 @@ void writeTimestamp(std::ostream& out)
     const auto now = system_clock::now();
     const auto ms = duration_cast<milliseconds>(now.time_since_epoch()) % 1000;
     const auto timer = system_clock::to_time_t(now);
-    std::tm tm_info{};
+    std::tm tm_info { };
     ::localtime_r(&timer, &tm_info);
 
     out << '[' << std::setfill('0') << std::setw(2) << tm_info.tm_hour << ':' << std::setw(2) << tm_info.tm_min << ':'

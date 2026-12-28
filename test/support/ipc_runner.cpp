@@ -42,7 +42,7 @@ int main(int argc, char** argv)
     if (fd < 0)
         result = unavailable("socket", errno);
     else {
-        sockaddr_un address {};
+        sockaddr_un address { };
         address.sun_family = AF_UNIX;
         std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
         if (::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0)

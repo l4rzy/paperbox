@@ -14,7 +14,7 @@ int main(int argc, char** argv)
     }
 
     paperbox::WorkerClient client;
-    if (const auto started = client.startSession({.binary = argv[1]}); !started) {
+    if (const auto started = client.startSession({ .binary = argv[1] }); !started) {
         std::cerr << started.error().message << '\n';
         return 1;
     }
@@ -35,17 +35,17 @@ int main(int argc, char** argv)
         const auto field = std::ranges::find_if(page.formFields, isWritableTextField);
         if (field == page.formFields.end())
             continue;
-        const auto updated = client.updateForm({field->handle, model::FormTextValue{argv[5]}});
+        const auto updated = client.updateForm({ field->handle, model::FormTextValue { argv[5] } });
         if (!updated) {
             std::cerr << "Could not update " << fieldName << '\n';
             return 1;
         }
 
         // The native export profile preserves the filled form in an editable PDF.
-        const model::ExportOptions options{
+        const model::ExportOptions options {
             .formatId = "pdf",
             .profileId = model::ExportProfileId::Native,
-            .pages = {},
+            .pages = { },
         };
         if (const auto saved = client.exportToFile(argv[3], options); !saved) {
             std::cerr << saved.error().message << '\n';

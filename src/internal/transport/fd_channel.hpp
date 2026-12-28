@@ -27,7 +27,7 @@
 namespace paperbox::internal::ipc {
 
 class FdChannel {
-  public:
+public:
     FdChannel() = default;
 
     ~FdChannel();
@@ -40,7 +40,8 @@ class FdChannel {
 
     /// Accepts and authenticates a peer, rejecting connections from another UID
     /// or an unexpected process. The timeout applies across EINTR/retry loops.
-    bool accept(std::string* error = nullptr, std::int64_t expectedPeerPid = -1,
+    bool accept(std::string* error = nullptr,
+                std::int64_t expectedPeerPid = -1,
                 int timeoutMs = timeout::FdChannelTimeoutMs);
 
     /// Connects to a Unix socket and verifies the server's UID and optional PID.
@@ -51,13 +52,16 @@ class FdChannel {
     /// Sends one transfer ID with exactly one descriptor through SCM_RIGHTS.
     /// SOCK_SEQPACKET preserves packet boundaries; the source descriptor is
     /// borrowed and remains open for the caller to manage.
-    bool send(std::uint64_t transferId, int descriptor, std::string* error = nullptr,
+    bool send(std::uint64_t transferId,
+              int descriptor,
+              std::string* error = nullptr,
               int timeoutMs = timeout::FdChannelTimeoutMs) const;
 
     /// Receives one packet and returns its descriptor to the caller. The packet
     /// is accepted only when it has one descriptor, no truncation flags, and
     /// the expected transfer ID; all descriptors in a rejected packet close.
-    int receive(std::uint64_t expectedTransferId, std::string* error = nullptr,
+    int receive(std::uint64_t expectedTransferId,
+                std::string* error = nullptr,
                 int timeoutMs = timeout::FdChannelTimeoutMs) const;
 
     /// Closes the connected/listening socket and removes any listening path.
@@ -69,7 +73,7 @@ class FdChannel {
     /// Returns the owned socket descriptor without transferring ownership.
     [[nodiscard]] int fd() const noexcept;
 
-  private:
+private:
     /// Validates that ancillary data contains exactly one SCM_RIGHTS descriptor.
     /// Returns that descriptor without closing it; the caller decides whether to
     /// retain or close it after packet validation.

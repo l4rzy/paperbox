@@ -21,18 +21,22 @@ namespace paperbox::worker::engine {
 // =============================================================================
 
 ExportJobs::ExportJobs()
-    : ExportJobs(::paperbox::worker::sys::createEventFd().value_or(::paperbox::worker::sys::FileDescriptor{}))
+    : ExportJobs(::paperbox::worker::sys::createEventFd().value_or(::paperbox::worker::sys::FileDescriptor { }))
 {
 }
 
-ExportJobs::ExportJobs(::paperbox::worker::sys::FileDescriptor event) : ExportJobs(std::move(event), createDocument) {}
+ExportJobs::ExportJobs(::paperbox::worker::sys::FileDescriptor event)
+    : ExportJobs(std::move(event), createDocument)
+{
+}
 
-ExportJobs::ExportJobs(::paperbox::worker::sys::FileDescriptor event, DocumentFactory factory) : m_factory(factory)
+ExportJobs::ExportJobs(::paperbox::worker::sys::FileDescriptor event, DocumentFactory factory)
+    : m_factory(factory)
 {
     m_state->event = std::move(event);
     if (m_state->event.get() < 0)
-        PAPERBOX_LOG(warning, "paperbox::worker::Export",
-                     "eventfd creation failed; PDF export is disabled for this worker");
+        PAPERBOX_LOG(
+            warning, "paperbox::worker::Export", "eventfd creation failed; PDF export is disabled for this worker");
 }
 
 int ExportJobs::eventFd() const noexcept
@@ -41,7 +45,8 @@ int ExportJobs::eventFd() const noexcept
     return m_state->event.get();
 }
 
-std::optional<std::uint64_t> ExportJobs::submit(int inputFd, int outputFd,
+std::optional<std::uint64_t> ExportJobs::submit(int inputFd,
+                                                int outputFd,
                                                 const ::paperbox::model::DocumentSettings& settings,
                                                 ::paperbox::model::ExportOptions options,
                                                 ::paperbox::model::DocumentType type)
@@ -49,8 +54,8 @@ std::optional<std::uint64_t> ExportJobs::submit(int inputFd, int outputFd,
     // Both descriptors are consumed on every path below, including rejection.
     sys::FileDescriptor ownedInput(inputFd);
     sys::FileDescriptor ownedOutput(outputFd);
-    if (!::paperbox::model::findExportProfile(outputFormatsFor(type), options, true,
-                                              std::numeric_limits<std::int32_t>::max()))
+    if (!::paperbox::model::findExportProfile(
+            outputFormatsFor(type), options, true, std::numeric_limits<std::int32_t>::max()))
         return std::nullopt;
 
     // Prepare the failure message before starting the job so reporting an
@@ -73,8 +78,14 @@ std::optional<std::uint64_t> ExportJobs::submit(int inputFd, int outputFd,
     auto state = m_state;
     std::thread worker;
     try {
-        worker = std::thread([state, id, type, settings = std::move(settingsCopy), options = std::move(options),
-                              factory = m_factory, input = std::move(ownedInput), output = std::move(ownedOutput),
+        worker = std::thread([state,
+                              id,
+                              type,
+                              settings = std::move(settingsCopy),
+                              options = std::move(options),
+                              factory = m_factory,
+                              input = std::move(ownedInput),
+                              output = std::move(ownedOutput),
                               exceptionError = std::move(exceptionError)]() mutable {
             const sys::OperationBudget budget;
             std::string error;
@@ -111,10 +122,13 @@ std::optional<std::uint64_t> ExportJobs::submit(int inputFd, int outputFd,
             {
                 std::lock_guard lock(state->mutex);
                 state->active = false;
-                state->completion = ::paperbox::signal::ExportProgressEvent{
-                    id, 0, 0,
-                    success ? ::paperbox::model::ExportPhase::Succeeded : ::paperbox::model::ExportPhase::Failed,
-                    std::move(error)};
+                state->completion =
+                    ::paperbox::signal::ExportProgressEvent { id,
+                                                              0,
+                                                              0,
+                                                              success ? ::paperbox::model::ExportPhase::Succeeded
+                                                                      : ::paperbox::model::ExportPhase::Failed,
+                                                              std::move(error) };
             }
             if (state->event.get() >= 0)
                 (void)::eventfd_write(state->event.get(), 1);
@@ -140,8 +154,7 @@ std::vector<::paperbox::signal::ExportProgressEvent> ExportJobs::drainNotificati
     // A single lock orders finalization before completion, including when the
     // export finishes between eventfd wakeup and sampling.
     eventfd_t value = 0;
-    while (m_state->event.get() >= 0 && ::eventfd_read(m_state->event.get(), &value) == 0) {
-    }
+    while (m_state->event.get() >= 0 && ::eventfd_read(m_state->event.get(), &value) == 0) { }
 
     std::vector<::paperbox::signal::ExportProgressEvent> result;
     if (m_state->progress) {

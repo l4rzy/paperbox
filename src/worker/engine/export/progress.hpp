@@ -13,23 +13,24 @@ namespace paperbox::worker::engine {
 
 /// Latest-only mailbox, sampled every two seconds. Callers synchronize access.
 class ExportProgress {
-  public:
+public:
     using Clock = std::chrono::steady_clock;
 
     explicit ExportProgress(std::uint64_t id, Clock::time_point now = Clock::now())
-        : m_id(id), m_nextProbe(now + std::chrono::seconds(2))
+        : m_id(id)
+        , m_nextProbe(now + std::chrono::seconds(2))
     {
     }
 
     void update(int completed, int total)
     {
-        m_pending =
-            ::paperbox::signal::ExportProgressEvent{m_id,
-                                                    completed,
-                                                    total,
-                                                    completed == total ? ::paperbox::model::ExportPhase::Finalizing
-                                                                       : ::paperbox::model::ExportPhase::CreatingPages,
-                                                    {}};
+        m_pending = ::paperbox::signal::ExportProgressEvent { m_id,
+                                                              completed,
+                                                              total,
+                                                              completed == total
+                                                                  ? ::paperbox::model::ExportPhase::Finalizing
+                                                                  : ::paperbox::model::ExportPhase::CreatingPages,
+                                                              { } };
     }
 
     std::optional<::paperbox::signal::ExportProgressEvent> take(Clock::time_point now = Clock::now())
@@ -40,7 +41,7 @@ class ExportProgress {
         return std::exchange(m_pending, std::nullopt);
     }
 
-  private:
+private:
     std::uint64_t m_id;
     Clock::time_point m_nextProbe;
     std::optional<::paperbox::signal::ExportProgressEvent> m_pending;

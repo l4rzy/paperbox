@@ -13,15 +13,18 @@ namespace protocol = ::paperbox::internal::protocol;
 
 template <typename T> protocol::ResponseMessage success(std::uint64_t id, T payload)
 {
-    return {id, protocol::ResponsePayload{std::move(payload)}, std::nullopt};
+    return { id, protocol::ResponsePayload { std::move(payload) }, std::nullopt };
 }
 
-inline protocol::ResponseMessage success(std::uint64_t id) noexcept { return {id, std::monostate{}, std::nullopt}; }
-
-inline protocol::ResponseMessage failure(std::uint64_t id, model::ErrorCode code, std::string operation,
-                                         std::string message)
+inline protocol::ResponseMessage success(std::uint64_t id) noexcept
 {
-    return {id, std::monostate{}, protocol::Error{code, std::move(operation), std::move(message)}};
+    return { id, std::monostate { }, std::nullopt };
+}
+
+inline protocol::ResponseMessage
+failure(std::uint64_t id, model::ErrorCode code, std::string operation, std::string message)
+{
+    return { id, std::monostate { }, protocol::Error { code, std::move(operation), std::move(message) } };
 }
 
 } // namespace paperbox::worker::runtime

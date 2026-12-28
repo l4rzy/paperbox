@@ -16,21 +16,21 @@ int main()
 {
     using namespace paperbox;
     const auto valid = ::paperbox::internal::ipc::zpp_codec::encode(
-        ::paperbox::internal::protocol::RequestMessage{1, ::paperbox::internal::protocol::PingRequest{}});
+        ::paperbox::internal::protocol::RequestMessage { 1, ::paperbox::internal::protocol::PingRequest { } });
     if (!valid || valid->size() < 17)
         return 1;
 
     auto badMagic = *valid;
-    badMagic[0] ^= std::byte{1};
+    badMagic[0] ^= std::byte { 1 };
     auto badVersion = *valid;
-    badVersion[4] ^= std::byte{1};
+    badVersion[4] ^= std::byte { 1 };
     auto badKind = *valid;
-    badKind[8] = std::byte{2};
+    badKind[8] = std::byte { 2 };
     auto zeroId = *valid;
     for (std::size_t i = 9; i < 17; ++i)
-        zeroId[i] = std::byte{0};
+        zeroId[i] = std::byte { 0 };
     auto trailing = *valid;
-    trailing.push_back(std::byte{0});
+    trailing.push_back(std::byte { 0 });
     auto truncated = *valid;
     truncated.pop_back();
 
@@ -40,10 +40,10 @@ int main()
         bool accepted;
     };
 
-    const std::array cases{Case{"valid", *valid, true},       Case{"empty", {}, false},
-                           Case{"magic", badMagic, false},    Case{"version", badVersion, false},
-                           Case{"kind", badKind, false},      Case{"zero id", zeroId, false},
-                           Case{"trailing", trailing, false}, Case{"truncated", truncated, false}};
+    const std::array cases { Case { "valid", *valid, true },       Case { "empty", { }, false },
+                             Case { "magic", badMagic, false },    Case { "version", badVersion, false },
+                             Case { "kind", badKind, false },      Case { "zero id", zeroId, false },
+                             Case { "trailing", trailing, false }, Case { "truncated", truncated, false } };
     for (const auto& test : cases) {
         ::paperbox::internal::protocol::RequestMessage decoded;
         if (::paperbox::internal::ipc::zpp_codec::decode(test.input, &decoded) != test.accepted) {

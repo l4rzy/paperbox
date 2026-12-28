@@ -19,7 +19,7 @@ using namespace ::paperbox::internal::protocol;
 
 std::vector<OutputFormatInfo> CommandService::outputFormats() const
 {
-    auto formats = hasOpenDocument() ? m_document->outputFormats() : std::vector<OutputFormatInfo>{};
+    auto formats = hasOpenDocument() ? m_document->outputFormats() : std::vector<OutputFormatInfo> { };
     if (m_exportJobs.eventFd() < 0) {
         for (auto& format : formats)
             std::erase_if(format.profiles, [](const auto& p) { return p.asynchronous && !p.synchronous; });
@@ -28,8 +28,8 @@ std::vector<OutputFormatInfo> CommandService::outputFormats() const
     return formats;
 }
 
-ResponseMessage CommandService::exportResponse(std::uint64_t id, const ExportRequest& payload, int outputFd,
-                                               int inputFd)
+ResponseMessage
+CommandService::exportResponse(std::uint64_t id, const ExportRequest& payload, int outputFd, int inputFd)
 {
     sys::FileDescriptor output(outputFd), input(inputFd);
     if (!hasOpenDocument())
@@ -46,10 +46,13 @@ ResponseMessage CommandService::exportResponse(std::uint64_t id, const ExportReq
     auto job = m_exportJobs.submit(input.release(), output.release(), m_settings, payload.options, m_document->type());
     if (!job)
         return failure(id, ErrorCode::ResourceLimit, "export", "export capacity is unavailable");
-    return success(id, JobResponse{*job});
+    return success(id, JobResponse { *job });
 }
 
-int CommandService::exportCompletionFd() const noexcept { return m_exportJobs.eventFd(); }
+int CommandService::exportCompletionFd() const noexcept
+{
+    return m_exportJobs.eventFd();
+}
 
 std::vector<::paperbox::signal::ExportProgressEvent> CommandService::drainExportNotifications()
 {

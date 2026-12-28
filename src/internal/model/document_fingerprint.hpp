@@ -15,7 +15,7 @@ namespace paperbox::internal {
 
 // Non-cryptographic XXH3-128 identity for caches and document recovery.
 class DocumentFingerprint {
-  public:
+public:
     DocumentFingerprint() { XXH3_128bits_reset(&m_hash); }
 
     void addData(std::string_view data) { XXH3_128bits_update(&m_hash, data.data(), data.size()); }
@@ -42,7 +42,7 @@ class DocumentFingerprint {
         return result;
     }
 
-  private:
+private:
     XXH3_state_t m_hash;
 };
 

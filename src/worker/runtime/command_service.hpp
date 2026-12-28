@@ -78,7 +78,7 @@ struct SessionContext {
     sandbox::Status sandbox;
     FdChannel* fdChannel = nullptr;
     CtrlChannel* controlChannel = nullptr;
-    std::vector<std::string> tessDataDirectories{};
+    std::vector<std::string> tessDataDirectories { };
 };
 
 /**
@@ -95,8 +95,8 @@ struct SessionContext {
  * WorkerServer owns the control-channel transport and performs the actual teardown.
  */
 class CommandService {
-  public:
-    explicit CommandService(SessionContext session = {});
+public:
+    explicit CommandService(SessionContext session = { });
     ~CommandService() = default;
 
     CommandService(const CommandService&) = delete;
@@ -152,22 +152,27 @@ class CommandService {
 
     /// Opens the sole document engine instance from an inherited open file
     /// descriptor. DocumentBase::openFd owns fd regardless of success/failure.
-    [[nodiscard]] bool openFd(int fd, std::string displayName, DocumentType type = DocumentType::Pdf,
-                              std::string* error = nullptr, const std::vector<std::uint8_t>& epubAccelerator = {});
+    [[nodiscard]] bool openFd(int fd,
+                              std::string displayName,
+                              DocumentType type = DocumentType::Pdf,
+                              std::string* error = nullptr,
+                              const std::vector<std::uint8_t>& epubAccelerator = { });
 
     /// Processes an OpenFd request and returns a ResponseMessage containing OpenResponse page geometries.
-    [[nodiscard]] ResponseMessage openFdResponse(std::uint64_t requestId, int fd, std::string displayName,
-                                                 const std::string& password = {},
+    [[nodiscard]] ResponseMessage openFdResponse(std::uint64_t requestId,
+                                                 int fd,
+                                                 std::string displayName,
+                                                 const std::string& password = { },
                                                  DocumentType type = DocumentType::Pdf,
-                                                 const std::vector<std::uint8_t>& epubAccelerator = {});
+                                                 const std::vector<std::uint8_t>& epubAccelerator = { });
 
-    [[nodiscard]] ResponseMessage openRequestResponse(std::uint64_t requestId, int fd,
-                                                      const ::paperbox::internal::protocol::OpenRequest& request);
+    [[nodiscard]] ResponseMessage
+    openRequestResponse(std::uint64_t requestId, int fd, const ::paperbox::internal::protocol::OpenRequest& request);
 
     [[nodiscard]] std::vector<::paperbox::model::OutputFormatInfo> outputFormats() const;
     /// Consumes both transferred descriptors, including rejection paths.
-    [[nodiscard]] ResponseMessage exportResponse(std::uint64_t id, const ExportRequest& payload, int outputFd,
-                                                 int inputFd);
+    [[nodiscard]] ResponseMessage
+    exportResponse(std::uint64_t id, const ExportRequest& payload, int outputFd, int inputFd);
 
     /// Performs digital signature signing on a document page field.
     [[nodiscard]] ResponseMessage signFdResponse(const RequestMessage& request, const SignRequest& sign, int fd);
@@ -208,7 +213,7 @@ class CommandService {
     /// Reports whether a nested protocol failure requires the server to end this session.
     [[nodiscard]] bool disconnectRequested() const noexcept { return m_disconnectRequested; }
 
-  private:
+private:
     struct HandleLocation {
         int page = -1;
         std::int32_t objectNumber = -1;
@@ -232,8 +237,8 @@ class CommandService {
     [[nodiscard]] std::string formFieldHandle(int page, std::int32_t objectNumber);
     [[nodiscard]] bool hasOpenDocument() const noexcept;
     /// Receives and initializes the cookie, leaving mapping ownership with the render handler.
-    [[nodiscard]] std::optional<ResponseMessage> receiveRenderCookie(std::uint64_t requestId, std::uint64_t transferId,
-                                                                     sys::Mapping& mapping);
+    [[nodiscard]] std::optional<ResponseMessage>
+    receiveRenderCookie(std::uint64_t requestId, std::uint64_t transferId, sys::Mapping& mapping);
     [[nodiscard]] ResponseMessage ping(std::uint64_t id) const;
     [[nodiscard]] ResponseMessage annotationAdd(const RequestMessage& request, const AnnotationAddRequest& add);
     [[nodiscard]] ResponseMessage annotationModify(const RequestMessage& request,
@@ -256,8 +261,8 @@ class CommandService {
     /// Performs the synchronous CMS reply exchange used by the MuPDF signer.
     [[nodiscard]] CmsResult requestCmsSignature(const SignInput& input);
     /// Receives ownership of a transferred descriptor or writes an error response.
-    [[nodiscard]] int receiveFd(std::uint64_t requestId, const char* method, std::uint64_t transferId,
-                                ResponseMessage* failureResponse);
+    [[nodiscard]] int
+    receiveFd(std::uint64_t requestId, const char* method, std::uint64_t transferId, ResponseMessage* failureResponse);
     // Session context (borrowed channels & sandbox status); channel teardown belongs to WorkerServer.
     SessionContext m_session;
 

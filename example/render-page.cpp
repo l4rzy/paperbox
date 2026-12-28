@@ -19,7 +19,7 @@ int main(int argc, char** argv)
     }
 
     paperbox::WorkerClient client;
-    if (const auto started = client.startSession({.binary = argv[1]}); !started) {
+    if (const auto started = client.startSession({ .binary = argv[1] }); !started) {
         std::cerr << started.error().message << '\n';
         return 1;
     }
@@ -47,8 +47,9 @@ int main(int argc, char** argv)
     // Tile coordinates are measured from the top left of the full render in pixels.
     std::optional<paperbox::model::RenderTile> tile;
     if (renderTile)
-        tile = paperbox::model::RenderTile{fullWidth / 4, fullHeight / 4, std::max(1, fullWidth / 2),
-                                           std::max(1, fullHeight / 2)};
+        tile = paperbox::model::RenderTile {
+            fullWidth / 4, fullHeight / 4, std::max(1, fullWidth / 2), std::max(1, fullHeight / 2)
+        };
     auto job = client.renderAsync({
         .page = page.number,
         .width = fullWidth,

@@ -5,8 +5,8 @@
 
 namespace paperbox::worker::engine {
 
-bool lookupMetadataValue(fz_context* context, fz_document* document, const char* key, std::string& value, bool& found,
-                         std::string* error)
+bool lookupMetadataValue(
+    fz_context* context, fz_document* document, const char* key, std::string& value, bool& found, std::string* error)
 {
     char* volatile buffer = nullptr;
     volatile int required = 0;

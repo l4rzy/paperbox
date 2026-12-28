@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/caching/epub_cache.hpp"
 #include "host/caching/encoding.hpp"
+#include "internal/model/validation_helpers.hpp"
 #include "internal/protocol/compat.hpp"
 #include "internal/protocol/limits.hpp"
-#include "internal/model/validation_helpers.hpp"
 
 #include "internal/model/limits.hpp"
 #include <algorithm>
@@ -33,13 +33,15 @@ constexpr std::size_t MaxOutlineDepth = 64, MaxOutlineNodes = 50'000;
 bool isValidNode(const ::paperbox::model::OutlineNode& node)
 {
     const auto& viewport = node.link.viewport;
-    return node.title.size() <= ::paperbox::limit::MaxTextBytes &&
-           node.link.uri.size() <= ::paperbox::limit::MaxTextBytes && ::paperbox::model::isValidUtf8(node.title) &&
-           ::paperbox::model::isValidUtf8(node.link.uri) && viewport.page >= -1 &&
-           std::isfinite(viewport.normalizedX) && std::isfinite(viewport.normalizedY);
+    return node.title.size() <= ::paperbox::limit::MaxTextBytes
+        && node.link.uri.size() <= ::paperbox::limit::MaxTextBytes && ::paperbox::model::isValidUtf8(node.title)
+        && ::paperbox::model::isValidUtf8(node.link.uri) && viewport.page >= -1 && std::isfinite(viewport.normalizedX)
+        && std::isfinite(viewport.normalizedY);
 }
 
-bool writeNodes(Writer& stream, const std::vector<::paperbox::model::OutlineNode>& nodes, std::size_t depth,
+bool writeNodes(Writer& stream,
+                const std::vector<::paperbox::model::OutlineNode>& nodes,
+                std::size_t depth,
                 std::size_t& total)
 {
     if ((!nodes.empty() && depth > MaxOutlineDepth) || nodes.size() > MaxOutlineNodes - total)
@@ -64,7 +66,9 @@ bool writeNodes(Writer& stream, const std::vector<::paperbox::model::OutlineNode
     return stream.valid();
 }
 
-bool readNodes(Reader& stream, std::vector<::paperbox::model::OutlineNode>& nodes, std::size_t depth,
+bool readNodes(Reader& stream,
+               std::vector<::paperbox::model::OutlineNode>& nodes,
+               std::size_t depth,
                std::size_t& total)
 {
     std::uint32_t count = 0;
@@ -75,12 +79,12 @@ bool readNodes(Reader& stream, std::vector<::paperbox::model::OutlineNode>& node
     for (std::uint32_t i = 0; i < count; ++i) {
         ::paperbox::model::OutlineNode node;
         std::uint8_t open = 0, external = 0, valid = 0;
-        if (!stream.text(node.title, ::paperbox::limit::MaxTextBytes) || !stream.integer(open) ||
-            !stream.integer(external) || open > 1 || external > 1 ||
-            !stream.text(node.link.uri, ::paperbox::limit::MaxTextBytes) || !stream.integer(node.link.viewport.page) ||
-            !stream.real(node.link.viewport.normalizedX) || !stream.real(node.link.viewport.normalizedY) ||
-            !stream.integer(node.link.viewport.coordinateMask) || !stream.integer(valid) || valid > 1 ||
-            !isValidNode(node))
+        if (!stream.text(node.title, ::paperbox::limit::MaxTextBytes) || !stream.integer(open)
+            || !stream.integer(external) || open > 1 || external > 1
+            || !stream.text(node.link.uri, ::paperbox::limit::MaxTextBytes) || !stream.integer(node.link.viewport.page)
+            || !stream.real(node.link.viewport.normalizedX) || !stream.real(node.link.viewport.normalizedY)
+            || !stream.integer(node.link.viewport.coordinateMask) || !stream.integer(valid) || valid > 1
+            || !isValidNode(node))
             return false;
         node.open = open != 0;
         node.link.external = external != 0;
@@ -100,12 +104,12 @@ std::optional<Bytes> serializeOutline(const std::vector<::paperbox::model::Outli
         return std::nullopt;
     // Preserve qCompress's four-byte big-endian raw-size prefix and level 1 zlib stream.
     Bytes compressed(
-        4 + std::min<std::size_t>(static_cast<std::size_t>(::compressBound(static_cast<uLong>(raw.data().size()))),
-                                  MaxOutlineCompressedBytes - 4));
+        4
+        + std::min<std::size_t>(static_cast<std::size_t>(::compressBound(static_cast<uLong>(raw.data().size()))),
+                                MaxOutlineCompressedBytes - 4));
     uLongf length = static_cast<uLongf>(compressed.size() - 4);
-    if (::compress2(compressed.data() + 4, &length, raw.data().data(), static_cast<uLong>(raw.data().size()), 1) !=
-            Z_OK ||
-        length + 4 > MaxOutlineCompressedBytes)
+    if (::compress2(compressed.data() + 4, &length, raw.data().data(), static_cast<uLong>(raw.data().size()), 1) != Z_OK
+        || length + 4 > MaxOutlineCompressedBytes)
         return std::nullopt;
     Writer header(4);
     header.integer(static_cast<std::uint32_t>(raw.data().size()));
@@ -125,8 +129,8 @@ std::optional<std::vector<::paperbox::model::OutlineNode>> deserializeOutline(st
     Bytes raw(size);
     uLongf length = size;
     uLong inputSize = static_cast<uLong>(compressed.size() - 4);
-    if (::uncompress2(raw.data(), &length, compressed.data() + 4, &inputSize) != Z_OK || length != size ||
-        inputSize != compressed.size() - 4)
+    if (::uncompress2(raw.data(), &length, compressed.data() + 4, &inputSize) != Z_OK || length != size
+        || inputSize != compressed.size() - 4)
         return std::nullopt;
     Reader stream(raw);
     std::vector<::paperbox::model::OutlineNode> nodes;
@@ -140,9 +144,9 @@ bool readV3(std::span<const std::uint8_t> data, CacheEntry& entry)
 {
     Reader stream(data);
     std::uint32_t magic = 0, version = 0, count = 0, payloadSize = 0;
-    if (!stream.integer(magic) || !stream.integer(version) || !stream.integer(count) || !stream.integer(payloadSize) ||
-        magic != V3Magic || version != V3Version || count == 0 || count > 2 ||
-        payloadSize > MaxCacheBytes - V3HeaderBytes || data.size() != V3HeaderBytes + payloadSize)
+    if (!stream.integer(magic) || !stream.integer(version) || !stream.integer(count) || !stream.integer(payloadSize)
+        || magic != V3Magic || version != V3Version || count == 0 || count > 2
+        || payloadSize > MaxCacheBytes - V3HeaderBytes || data.size() != V3HeaderBytes + payloadSize)
         return false;
     for (std::uint32_t i = 0; i < count; ++i) {
         std::uint32_t type = 0, size = 0;
@@ -191,8 +195,8 @@ bool saveEntry(const std::filesystem::path& path, const CacheEntry& entry)
     Writer data(MaxCacheBytes);
     data.integer(V3Magic);
     data.integer(V3Version);
-    data.integer(static_cast<std::uint32_t>(entry.accelerator.has_value()) +
-                 static_cast<std::uint32_t>(entry.outline.has_value()));
+    data.integer(static_cast<std::uint32_t>(entry.accelerator.has_value())
+                 + static_cast<std::uint32_t>(entry.outline.has_value()));
     data.bytes(sections.data());
     return data.valid() && writeAtomically(path, data.data());
 }
@@ -219,25 +223,26 @@ Bytes Cache::layoutKey(const ::paperbox::model::DocumentSettings& settings)
     return key.take();
 }
 
-std::filesystem::path Cache::cacheFilePath(const std::filesystem::path& root, const std::filesystem::path& path,
+std::filesystem::path Cache::cacheFilePath(const std::filesystem::path& root,
+                                           const std::filesystem::path& path,
                                            const ::paperbox::model::DocumentSettings& settings)
 {
     if (root.empty() || path.empty() || path.native().find('\0') != std::filesystem::path::string_type::npos)
-        return {};
+        return { };
     std::error_code error;
     const auto canonicalPath = std::filesystem::canonical(path, error);
-    struct stat info{};
+    struct stat info { };
     if (error || ::stat(canonicalPath.c_str(), &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0)
-        return {};
+        return { };
 
     std::u16string utf16Path;
     try {
         utf16Path = canonicalPath.u16string();
     } catch (const std::filesystem::filesystem_error&) {
-        return {};
+        return { };
     }
     if (utf16Path.size() > std::numeric_limits<std::uint32_t>::max() / sizeof(char16_t))
-        return {};
+        return { };
 
     // The upstream stream encodes a QString as its byte length and UTF-16 code units.
     Writer key(std::numeric_limits<std::uint32_t>::max());
@@ -248,7 +253,7 @@ std::filesystem::path Cache::cacheFilePath(const std::filesystem::path& root, co
     key.integer(static_cast<std::uint64_t>(info.st_size));
     key.bytes(layoutKey(settings));
     if (!key.valid())
-        return {};
+        return { };
 
     std::array<char, SHA256_DIGEST_STRING_LENGTH> digest;
     SHA256_Data(key.data().data(), key.data().size(), digest.data());
@@ -272,7 +277,7 @@ bool Cache::saveAcceleratorAt(const std::filesystem::path& path, std::span<const
 {
     if (path.empty() || bytes.empty() || bytes.size() > MaxAcceleratorBytes)
         return false;
-    auto entry = loadAt(path).value_or(CacheEntry{});
+    auto entry = loadAt(path).value_or(CacheEntry { });
     if (entry.accelerator && std::ranges::equal(*entry.accelerator, bytes))
         return true;
     entry.accelerator = Bytes(bytes.begin(), bytes.end());
@@ -283,7 +288,7 @@ bool Cache::saveOutlineAt(const std::filesystem::path& path, const std::vector<:
 {
     if (path.empty())
         return false;
-    auto entry = loadAt(path).value_or(CacheEntry{});
+    auto entry = loadAt(path).value_or(CacheEntry { });
     entry.outline = nodes;
     return saveEntry(path, entry);
 }

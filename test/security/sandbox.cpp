@@ -47,7 +47,7 @@ struct ProbeContext {
 };
 
 struct ProbeResult {
-    char reason[512] = {};
+    char reason[512] = { };
     std::uint8_t landlockActive = 0;
     std::uint8_t seccompActive = 0;
     std::uint8_t linuxNamespaceActive = 0;
@@ -129,7 +129,7 @@ bool runSandboxProbe(const ProbeContext& context, ProbeResult* result)
         ::close(launcherPipe[1]);
         ProbeResult probe;
         const auto status = ::paperbox::worker::sandbox::activate(
-            {context.requiredDirectory, context.optionalDirectory}, {pipeFds[1], context.inheritedFd});
+            { context.requiredDirectory, context.optionalDirectory }, { pipeFds[1], context.inheritedFd });
         if (!status.diagnostics.empty())
             std::strncpy(probe.reason, status.diagnostics.front().c_str(), sizeof(probe.reason) - 1);
         probe.landlockActive = isEnforced(status, "linux.landlock");
@@ -178,7 +178,7 @@ bool runSandboxProbe(const ProbeContext& context, ProbeResult* result)
         // then verify both the probe result and the expected signal.
         if (isEnforced(status, "linux.seccomp")) {
             try {
-                std::atomic_bool ran{false};
+                std::atomic_bool ran { false };
                 std::thread thread([&ran] { ran.store(true, std::memory_order_release); });
                 thread.join();
                 probe.threadAllowed = ran.load(std::memory_order_acquire);
@@ -216,7 +216,7 @@ bool forbiddenOperationIsKilled(const std::string& allowedDirectory, ForbiddenOp
     if (pid < 0)
         return false;
     if (pid == 0) {
-        const auto status = ::paperbox::worker::sandbox::activate({allowedDirectory});
+        const auto status = ::paperbox::worker::sandbox::activate({ allowedDirectory });
         if (!isEnforced(status, "linux.seccomp"))
             _exit(2);
 
@@ -233,8 +233,8 @@ bool forbiddenOperationIsKilled(const std::string& allowedDirectory, ForbiddenOp
             if (path.size() >= static_cast<int>(sizeof(executablePath)))
                 _exit(3);
             std::memcpy(executablePath, path.constData(), static_cast<std::size_t>(path.size()) + 1);
-            char* arguments[] = {executablePath, nullptr};
-            char* environment[] = {nullptr};
+            char* arguments[] = { executablePath, nullptr };
+            char* environment[] = { nullptr };
             ::execve(executablePath, arguments, environment);
         } else if (operation == ForbiddenOperation::InternetSocket) {
             const int socket = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -269,7 +269,7 @@ enum class BudgetProbe {
 
 std::chrono::nanoseconds threadCpuTime()
 {
-    timespec time{};
+    timespec time { };
     if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) != 0)
         _exit(2);
     return std::chrono::seconds(time.tv_sec) + std::chrono::nanoseconds(time.tv_nsec);
@@ -278,8 +278,7 @@ std::chrono::nanoseconds threadCpuTime()
 void consumeCpu(std::chrono::milliseconds duration)
 {
     const auto end = threadCpuTime() + duration;
-    while (threadCpuTime() < end) {
-    }
+    while (threadCpuTime() < end) { }
 }
 
 int runBudgetProbe(BudgetProbe probe)
@@ -291,7 +290,7 @@ int runBudgetProbe(BudgetProbe probe)
         return -1;
     if (pid == 0) {
         if constexpr (!PAPERBOX_DISABLE_WORKER_SANDBOX) {
-            const auto status = paperbox::worker::sandbox::activate({});
+            const auto status = paperbox::worker::sandbox::activate({ });
             if (!isEnforced(status, "linux.resource_limits"))
                 _exit(3);
 #ifdef PAPERBOX_HAVE_LIBSECCOMP
@@ -348,7 +347,7 @@ int runBudgetProbe(BudgetProbe probe)
             _exit(5);
         }
         case BudgetProbe::UnavailableTimer: {
-            const rlimit limit{0, 0};
+            const rlimit limit { 0, 0 };
             if (::setrlimit(RLIMIT_SIGPENDING, &limit) != 0)
                 _exit(6);
             const OperationBudget budget(1s, 1s);
@@ -384,7 +383,7 @@ int runBudgetProbe(BudgetProbe probe)
 class TestSandbox : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
     void testOperationBudgets_data();
     void testOperationBudgets();
     void testFilesystemAndNetworkRestrictions();
@@ -455,7 +454,7 @@ void TestSandbox::testFilesystemAndNetworkRestrictions()
     QVERIFY(inheritedFd >= 0);
     const int unpreservedFd = ::dup(inheritedFd);
     QVERIFY(unpreservedFd >= 0);
-    const ProbeContext context{
+    const ProbeContext context {
         allowedDir.path().toStdString(),
         allowedFile.toStdString(),
         outsideFile.toStdString(),
@@ -534,8 +533,11 @@ void TestSandbox::testMissingDirectoryKeepsLandlock()
     file.write("ok");
     file.close();
 
-    ProbeContext context{directory.path().toStdString(), allowedFile.toStdString(), allowedFile.toStdString(),
-                         directory.path().toStdString(), directory.path().toStdString()};
+    ProbeContext context { directory.path().toStdString(),
+                           allowedFile.toStdString(),
+                           allowedFile.toStdString(),
+                           directory.path().toStdString(),
+                           directory.path().toStdString() };
     ProbeResult baseline;
     QVERIFY(runSandboxProbe(context, &baseline));
     QVERIFY2(baseline.landlockActive, baseline.reason);

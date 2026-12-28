@@ -17,7 +17,7 @@ namespace {
 
 struct Signer {
     pdf_pkcs7_signer base;
-    std::atomic<int> refs{1};
+    std::atomic<int> refs { 1 };
     std::string nickname, subjectCommonName;
     CmsCallback callback;
     CmsResult result;
@@ -67,20 +67,28 @@ pdf_pkcs7_signer* createSigner(std::string nickname, std::string subjectCommonNa
                 fz_free(context, result);
             }
         }
-        fz_catch(context) { fz_rethrow(context); }
+        fz_catch(context)
+        {
+            fz_rethrow(context);
+        }
         return result;
     };
 
     // Maximum expected PKCS#7 / CMS blob size (64 KiB buffer)
-    auto maxSize = [](fz_context*, pdf_pkcs7_signer*) -> size_t { return constant::MaxPkcs7SignatureBufferBytes; };
+    auto maxSize = [](fz_context*, pdf_pkcs7_signer*) -> size_t {
+        return constant::MaxPkcs7SignatureBufferBytes;
+    };
 
     // Digest creation callback: streams signed byte ranges through MuPDF SHA-256
-    auto create = [](fz_context* context, pdf_pkcs7_signer* value, fz_stream* input, unsigned char* output,
+    auto create = [](fz_context* context,
+                     pdf_pkcs7_signer* value,
+                     fz_stream* input,
+                     unsigned char* output,
                      size_t outputSize) -> int {
         auto* signer = reinterpret_cast<Signer*>(value);
         std::uint8_t buffer[constant::DigestStreamingChunkBytes];
-        std::array<std::uint8_t, 32> digest{};
-        fz_sha256 hash{};
+        std::array<std::uint8_t, 32> digest { };
+        fz_sha256 hash { };
         fz_sha256_init(&hash);
 
         // Step 1: Stream bytes from input fz_stream through MuPDF SHA-256
@@ -90,7 +98,10 @@ pdf_pkcs7_signer* createSigner(std::string nickname, std::string subjectCommonNa
             while ((count = fz_read(context, input, buffer, sizeof(buffer))) > 0)
                 fz_sha256_update(&hash, buffer, count);
         }
-        fz_catch(context) { return 0; }
+        fz_catch(context)
+        {
+            return 0;
+        }
         // Fitz may turn a read error into EOF instead of throwing.
         if (input->error)
             return 0;
@@ -103,11 +114,11 @@ pdf_pkcs7_signer* createSigner(std::string nickname, std::string subjectCommonNa
         try {
             signer->result = signer->callback(digest, signer->nickname);
         } catch (...) {
-            signer->result = {};
+            signer->result = { };
             return 0;
         }
-        if (signer->result.result != ::paperbox::model::SigningResult::Success || signer->result.cms.empty() ||
-            signer->result.cms.size() > outputSize)
+        if (signer->result.result != ::paperbox::model::SigningResult::Success || signer->result.cms.empty()
+            || signer->result.cms.size() > outputSize)
             return 0;
 
         // Step 3: Copy CMS signature into output buffer for PDF embedding
@@ -130,7 +141,7 @@ pdf_pkcs7_signer* createSigner(std::string nickname, std::string subjectCommonNa
 CmsResult signerResult(const pdf_pkcs7_signer* value)
 {
     if (!value)
-        return {};
+        return { };
     return reinterpret_cast<const Signer*>(value)->result;
 }
 

@@ -130,9 +130,8 @@ void toC(const std::vector<int>& source, paperbox_i32_list& out)
 
 void toC(const std::vector<std::int64_t>& source, paperbox_i64_list& out)
 {
-    convertList<paperbox_i64_list, std::int64_t>(out, source, [](std::int64_t value, std::int64_t& item) {
-        item = value;
-    });
+    convertList<paperbox_i64_list, std::int64_t>(
+        out, source, [](std::int64_t value, std::int64_t& item) { item = value; });
 }
 
 void toC(const model::Point& value, paperbox_point& out)
@@ -877,8 +876,9 @@ model::OutputFormatInfo fromC(const paperbox_output_format_info& value)
     result.id = fromCString(value.id);
     result.mimeType = fromCString(value.mime_type);
     result.extensions = convertInputList<paperbox_string, std::string>(
-        value.extensions.items, value.extensions.length,
-        [](const paperbox_string& extension) { return fromCString(extension); });
+        value.extensions.items, value.extensions.length, [](const paperbox_string& extension) {
+            return fromCString(extension);
+        });
     result.profiles = convertInputList<paperbox_export_profile, model::ExportProfile>(
         value.profiles.items, value.profiles.length, [](const paperbox_export_profile& profile) {
             return fromC(profile);
@@ -1046,8 +1046,9 @@ LaunchOptions fromC(const paperbox_launch_options& value)
     LaunchOptions result;
     result.binary = pathFromC(value.binary);
     result.tessDataDirectories = convertInputList<paperbox_string, std::filesystem::path>(
-        value.tess_data_directories.items, value.tess_data_directories.length,
-        [](const paperbox_string& directory) { return pathFromC(directory); });
+        value.tess_data_directories.items, value.tess_data_directories.length, [](const paperbox_string& directory) {
+            return pathFromC(directory);
+        });
     result.cacheRoot = pathFromC(value.cache_root);
     result.bubblewrap = pathFromC(value.bubblewrap);
     return result;

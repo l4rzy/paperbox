@@ -20,8 +20,11 @@ static_assert(std::endian::native == std::endian::little || std::endian::native 
 // The persisted Qt 6.0 cache contract uses big-endian integers, IEEE doubles,
 // and explicit uint32 byte lengths. Keep this codec local to cache persistence.
 class Writer {
-  public:
-    explicit Writer(std::size_t limit) : m_limit(limit) {}
+public:
+    explicit Writer(std::size_t limit)
+        : m_limit(limit)
+    {
+    }
 
     template <std::integral T> void integer(T value)
     {
@@ -29,7 +32,7 @@ class Writer {
         U bits = static_cast<U>(value);
         if constexpr (std::endian::native == std::endian::little)
             bits = std::byteswap(bits);
-        raw({reinterpret_cast<const std::uint8_t*>(&bits), sizeof(bits)});
+        raw({ reinterpret_cast<const std::uint8_t*>(&bits), sizeof(bits) });
     }
 
     void real(double value) { integer(std::bit_cast<std::uint64_t>(value)); }
@@ -53,7 +56,7 @@ class Writer {
         raw(value);
     }
 
-    void text(std::string_view value) { bytes({reinterpret_cast<const std::uint8_t*>(value.data()), value.size()}); }
+    void text(std::string_view value) { bytes({ reinterpret_cast<const std::uint8_t*>(value.data()), value.size() }); }
 
     bool valid() const { return m_valid; }
 
@@ -61,15 +64,18 @@ class Writer {
 
     Bytes take() { return std::move(m_bytes); }
 
-  private:
+private:
     std::size_t m_limit;
     bool m_valid = true;
     Bytes m_bytes;
 };
 
 class Reader {
-  public:
-    explicit Reader(std::span<const std::uint8_t> bytes) : m_bytes(bytes) {}
+public:
+    explicit Reader(std::span<const std::uint8_t> bytes)
+        : m_bytes(bytes)
+    {
+    }
 
     template <std::integral T> bool integer(T& value)
     {
@@ -98,7 +104,7 @@ class Reader {
     {
         if (count > m_bytes.size()) {
             m_valid = false;
-            return {};
+            return { };
         }
         auto result = m_bytes.first(count);
         m_bytes = m_bytes.subspan(count);
@@ -124,7 +130,7 @@ class Reader {
 
     bool finished() const { return m_valid && m_bytes.empty(); }
 
-  private:
+private:
     std::span<const std::uint8_t> m_bytes;
     bool m_valid = true;
 };

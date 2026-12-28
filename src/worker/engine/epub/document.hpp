@@ -36,7 +36,7 @@ namespace paperbox::worker::engine {
  * 4. Paginated document layout via `fz_layout_document` at target page dimensions (A3, A5, B5, Letter, 6x9).
  */
 class EpubDocument : public DocumentBase {
-  public:
+public:
     [[nodiscard]] ::paperbox::model::DocumentType type() const noexcept override
     {
         return ::paperbox::model::DocumentType::Epub;
@@ -55,7 +55,8 @@ class EpubDocument : public DocumentBase {
     // -------------------------------------------------------------------------
 
     [[nodiscard]] bool openFd(int fd, std::string displayName, std::string* error = nullptr) override;
-    [[nodiscard]] bool openFdWithAccelerator(int fd, std::string displayName,
+    [[nodiscard]] bool openFdWithAccelerator(int fd,
+                                             std::string displayName,
                                              const std::vector<std::uint8_t>& accelerator,
                                              std::string* error = nullptr);
     [[nodiscard]] std::vector<std::uint8_t> exportAccelerator(std::string* error = nullptr) const;
@@ -81,36 +82,49 @@ class EpubDocument : public DocumentBase {
 
     [[nodiscard]] PageGeometry pageGeometry(int page, std::string* error = nullptr) const override;
     [[nodiscard]] std::vector<Annotation> extractAnnotations(int page, std::string* error = nullptr) const override;
-    [[nodiscard]] PageDetails pageDetails(int page, std::string* error = nullptr, bool includeLinks = true,
+    [[nodiscard]] PageDetails pageDetails(int page,
+                                          std::string* error = nullptr,
+                                          bool includeLinks = true,
                                           ExtractionBudgets* budgets = nullptr) const override;
-    [[nodiscard]] bool renderToBuffer(const RenderRequest& request, void* dstPixels, std::size_t dstStride,
+    [[nodiscard]] bool renderToBuffer(const RenderRequest& request,
+                                      void* dstPixels,
+                                      std::size_t dstStride,
                                       std::string* error = nullptr) const override;
-    [[nodiscard]] std::vector<TextBox> textBoxes(int page, double dpiX, double dpiY, std::size_t maxBoxes,
-                                                 bool skipAnnots = false, std::string* error = nullptr) const override;
+    [[nodiscard]] std::vector<TextBox> textBoxes(int page,
+                                                 double dpiX,
+                                                 double dpiY,
+                                                 std::size_t maxBoxes,
+                                                 bool skipAnnots = false,
+                                                 std::string* error = nullptr) const override;
     [[nodiscard]] DocumentSettings settings() const noexcept override;
     void setSettings(const DocumentSettings& settings) noexcept override;
-    [[nodiscard]] std::vector<Link> extractLinkUris(int page, std::string* error,
-                                                    ExtractionBudgets* budgets = nullptr) const;
+    [[nodiscard]] std::vector<Link>
+    extractLinkUris(int page, std::string* error, ExtractionBudgets* budgets = nullptr) const;
 
     [[nodiscard]] ResolvedLink resolveLink(const std::string& uri, std::string* error = nullptr) const override;
-    [[nodiscard]] std::vector<Link> extractLinks(int page, std::string* error = nullptr,
-                                                 ExtractionBudgets* budgets = nullptr) const override;
+    [[nodiscard]] std::vector<Link>
+    extractLinks(int page, std::string* error = nullptr, ExtractionBudgets* budgets = nullptr) const override;
     void discardResolvedLinkCache() noexcept override;
     [[nodiscard]] std::vector<OutlineNode> outline(std::string* error = nullptr) const override;
     [[nodiscard]] std::vector<Font> fonts(const std::vector<int>& pages, std::string* error = nullptr) const override;
     [[nodiscard]] DocumentMetadata metadata(const std::vector<std::string>& keys,
                                             std::string* error = nullptr) const override;
 
-  protected:
-    [[nodiscard]] bool writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                                   std::string* error, const ExportProgressCallback& progress) override;
+protected:
+    [[nodiscard]] bool writeExport(sys::FileDescriptor output,
+                                   const ::paperbox::model::ExportOptions& options,
+                                   std::string* error,
+                                   const ExportProgressCallback& progress) override;
 
-  private:
-    [[nodiscard]] bool writeConvertedBook(sys::FileDescriptor output, std::string_view format,
-                                          std::string* error) const;
+private:
+    [[nodiscard]] bool
+    writeConvertedBook(sys::FileDescriptor output, std::string_view format, std::string* error) const;
 
-    [[nodiscard]] bool writePdf(sys::FileDescriptor output, const std::vector<int>& pages, bool withReferences,
-                                std::string* error, const ExportProgressCallback& progress);
+    [[nodiscard]] bool writePdf(sys::FileDescriptor output,
+                                const std::vector<int>& pages,
+                                bool withReferences,
+                                std::string* error,
+                                const ExportProgressCallback& progress);
 
     struct LayoutGeometry {
         float paperWidth = 0;
@@ -136,16 +150,16 @@ class EpubDocument : public DocumentBase {
     /// and must drop it in the operation's fz_always cleanup block.
     [[nodiscard]] fz_page* loadPageWithBounds(int page, fz_rect* bounds, std::string* error) const;
 
-    [[nodiscard]] std::vector<Link> extractLinksImpl(int page, std::string* error, ExtractionBudgets* budgets,
-                                                     bool resolve) const;
+    [[nodiscard]] std::vector<Link>
+    extractLinksImpl(int page, std::string* error, ExtractionBudgets* budgets, bool resolve) const;
 
     /// Extracts links from an already-loaded EPUB page.
-    [[nodiscard]] std::vector<Link> extractPageLinks(fz_page* page, const fz_rect& bounds, std::string* error,
-                                                     ByteBudget& budget, bool resolve = true) const;
+    [[nodiscard]] std::vector<Link> extractPageLinks(
+        fz_page* page, const fz_rect& bounds, std::string* error, ByteBudget& budget, bool resolve = true) const;
 
     /// Recursively copies MuPDF outline nodes into OutlineNode model vector.
-    [[nodiscard]] std::vector<OutlineNode> copyOutline(const fz_outline* source, std::size_t depth, std::size_t* count,
-                                                       std::string* error) const;
+    [[nodiscard]] std::vector<OutlineNode>
+    copyOutline(const fz_outline* source, std::size_t depth, std::size_t* count, std::string* error) const;
 
     // MuPDF context state
     fz_context* m_context = nullptr;

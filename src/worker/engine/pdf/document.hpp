@@ -40,7 +40,7 @@ namespace paperbox::worker::engine {
  * - Manages link resolution caches and memory trimming across open/close cycles.
  */
 class PdfDocument : public DocumentBase {
-  public:
+public:
     [[nodiscard]] ::paperbox::model::DocumentType type() const noexcept override
     {
         return ::paperbox::model::DocumentType::Pdf;
@@ -81,12 +81,20 @@ class PdfDocument : public DocumentBase {
 
     [[nodiscard]] PageGeometry pageGeometry(int page, std::string* error = nullptr) const override;
     [[nodiscard]] std::vector<Annotation> extractAnnotations(int page, std::string* error = nullptr) const override;
-    [[nodiscard]] PageDetails pageDetails(int page, std::string* error = nullptr, bool includeLinks = true,
+    [[nodiscard]] PageDetails pageDetails(int page,
+                                          std::string* error = nullptr,
+                                          bool includeLinks = true,
                                           ExtractionBudgets* budgets = nullptr) const override;
-    [[nodiscard]] bool renderToBuffer(const RenderRequest& request, void* dstPixels, std::size_t dstStride,
+    [[nodiscard]] bool renderToBuffer(const RenderRequest& request,
+                                      void* dstPixels,
+                                      std::size_t dstStride,
                                       std::string* error = nullptr) const override;
-    [[nodiscard]] std::vector<TextBox> textBoxes(int page, double dpiX, double dpiY, std::size_t maxBoxes,
-                                                 bool skipAnnots = false, std::string* error = nullptr) const override;
+    [[nodiscard]] std::vector<TextBox> textBoxes(int page,
+                                                 double dpiX,
+                                                 double dpiY,
+                                                 std::size_t maxBoxes,
+                                                 bool skipAnnots = false,
+                                                 std::string* error = nullptr) const override;
     [[nodiscard]] DocumentSettings settings() const noexcept override;
     void setSettings(const DocumentSettings& settings) noexcept override;
     [[nodiscard]] ResolvedLink resolveLink(const std::string& uri, std::string* error = nullptr) const override;
@@ -95,8 +103,8 @@ class PdfDocument : public DocumentBase {
     /// Discards the temporary link resolution cache used during incremental page-link aggregation.
     void discardResolvedLinkCache() noexcept override;
     [[nodiscard]] bool pageMayHaveLinks(int page) const noexcept override;
-    [[nodiscard]] std::vector<Link> extractLinks(int page, std::string* error = nullptr,
-                                                 ExtractionBudgets* budgets = nullptr) const override;
+    [[nodiscard]] std::vector<Link>
+    extractLinks(int page, std::string* error = nullptr, ExtractionBudgets* budgets = nullptr) const override;
     [[nodiscard]] std::vector<OutlineNode> outline(std::string* error = nullptr) const override;
     [[nodiscard]] std::vector<OutlineNode> generateOutline(std::string* error = nullptr) const;
     [[nodiscard]] DocumentMetadata metadata(const std::vector<std::string>& keys,
@@ -106,30 +114,48 @@ class PdfDocument : public DocumentBase {
     // PDF Annotations, Signatures & Attachments
     // -------------------------------------------------------------------------
 
-    [[nodiscard]] bool addAnnotation(int page, const Annotation& annotation, std::int32_t* objectNumber,
+    [[nodiscard]] bool addAnnotation(int page,
+                                     const Annotation& annotation,
+                                     std::int32_t* objectNumber,
                                      std::string* error = nullptr) override;
-    [[nodiscard]] bool modifyAnnotation(int page, std::int32_t objectNumber, const Annotation& annotation,
-                                        bool appearanceChanged, std::string* error = nullptr) override;
+    [[nodiscard]] bool modifyAnnotation(int page,
+                                        std::int32_t objectNumber,
+                                        const Annotation& annotation,
+                                        bool appearanceChanged,
+                                        std::string* error = nullptr) override;
     [[nodiscard]] bool removeAnnotation(int page, std::int32_t objectNumber, std::string* error = nullptr) override;
 
-    [[nodiscard]] bool signFd(const ::paperbox::model::SignOptions& request, CmsCallback callback, int outputFd,
-                              SigningResult* signingResult = nullptr, std::string* error = nullptr) override;
-    [[nodiscard]] bool updateFormField(int page, std::int32_t objectNumber, const ::paperbox::model::FormValue& value,
-                                       std::vector<FieldMutation>* mutations, std::string* error = nullptr) override;
-    [[nodiscard]] bool resetForm(int page, std::int32_t objectNumber, std::vector<FieldMutation>* mutations,
+    [[nodiscard]] bool signFd(const ::paperbox::model::SignOptions& request,
+                              CmsCallback callback,
+                              int outputFd,
+                              SigningResult* signingResult = nullptr,
+                              std::string* error = nullptr) override;
+    [[nodiscard]] bool updateFormField(int page,
+                                       std::int32_t objectNumber,
+                                       const ::paperbox::model::FormValue& value,
+                                       std::vector<FieldMutation>* mutations,
+                                       std::string* error = nullptr) override;
+    [[nodiscard]] bool resetForm(int page,
+                                 std::int32_t objectNumber,
+                                 std::vector<FieldMutation>* mutations,
                                  std::string* error = nullptr) override;
-    [[nodiscard]] bool clickFormButton(int page, std::int32_t objectNumber, std::vector<FieldMutation>* mutations,
+    [[nodiscard]] bool clickFormButton(int page,
+                                       std::int32_t objectNumber,
+                                       std::vector<FieldMutation>* mutations,
                                        std::string* error = nullptr) override;
     [[nodiscard]] std::vector<Font> fonts(const std::vector<int>& pages, std::string* error = nullptr) const override;
-    [[nodiscard]] std::vector<EmbeddedFile> embeddedFiles(std::size_t maxBytes, std::size_t maxFiles,
+    [[nodiscard]] std::vector<EmbeddedFile> embeddedFiles(std::size_t maxBytes,
+                                                          std::size_t maxFiles,
                                                           bool* resourceLimit,
                                                           std::string* error = nullptr) const override;
 
-  protected:
-    [[nodiscard]] bool writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                                   std::string* error, const ExportProgressCallback& progress) override;
+protected:
+    [[nodiscard]] bool writeExport(sys::FileDescriptor output,
+                                   const ::paperbox::model::ExportOptions& options,
+                                   std::string* error,
+                                   const ExportProgressCallback& progress) override;
 
-  private:
+private:
     /// Saves live PDF edits, preserving source bytes and signatures when incremental
     /// saving is available. Consumes the output descriptor on every path.
     [[nodiscard]] bool writeNativePdf(sys::FileDescriptor output, std::string* error);
@@ -139,8 +165,8 @@ class PdfDocument : public DocumentBase {
     bool withAnnotation(int page, std::int32_t objectNumber, std::string* error, Callback&& callback);
 
     /// Recursively copies MuPDF outline nodes into OutlineNode model vector.
-    [[nodiscard]] std::vector<OutlineNode> copyOutline(const fz_outline* source, std::size_t depth, std::size_t* count,
-                                                       std::string* error) const;
+    [[nodiscard]] std::vector<OutlineNode>
+    copyOutline(const fz_outline* source, std::size_t depth, std::size_t* count, std::string* error) const;
 
     /// Loads a page handle with exception protection.
     [[nodiscard]] fz_page* loadPage(int page, std::string* error) const;
@@ -164,17 +190,18 @@ class PdfDocument : public DocumentBase {
     [[nodiscard]] PageGeometry geometryFromPage(fz_page* page, const fz_rect& bounds) const;
 
     /// Parses annotations from a MuPDF page handle.
-    [[nodiscard]] std::vector<Annotation> extractPageAnnotations(fz_page* page, const fz_rect& bounds,
-                                                                 std::string* error, ByteBudget& budget) const;
+    [[nodiscard]] std::vector<Annotation>
+    extractPageAnnotations(fz_page* page, const fz_rect& bounds, std::string* error, ByteBudget& budget) const;
 
     /// Parses signature fields from a MuPDF page handle.
-    [[nodiscard]] std::vector<SignatureField> extractPageSignatures(fz_page* page, const fz_rect& bounds,
+    [[nodiscard]] std::vector<SignatureField> extractPageSignatures(fz_page* page,
+                                                                    const fz_rect& bounds,
                                                                     std::string* error = nullptr,
                                                                     ByteBudget* budget = nullptr) const;
 
     /// Parses interactive form fields (text, checkbox, radio, choice) from a MuPDF page handle.
-    [[nodiscard]] std::vector<FormField> extractPageFormFields(fz_page* page, const fz_rect& bounds, int pageIndex,
-                                                               ByteBudget& budget, std::string* error) const;
+    [[nodiscard]] std::vector<FormField> extractPageFormFields(
+        fz_page* page, const fz_rect& bounds, int pageIndex, ByteBudget& budget, std::string* error) const;
 
     /// Collects canonical values across all pages after a form mutation.
     bool collectFormMutations(std::vector<FieldMutation>* mutations, std::string* error);
@@ -183,16 +210,20 @@ class PdfDocument : public DocumentBase {
     [[nodiscard]] pdf_document* requireFormDocument(std::string* error) const;
 
     /// Refreshes appearances, consumes a retained choice-field reference, and collects values.
-    bool finishFormMutation(std::vector<FieldMutation>* mutations, std::string* error,
+    bool finishFormMutation(std::vector<FieldMutation>* mutations,
+                            std::string* error,
                             pdf_obj* changedChoiceField = nullptr);
 
     /// Parses links from a MuPDF page handle.
-    [[nodiscard]] std::vector<Link> extractPageLinks(fz_page* page, const fz_rect& bounds, std::string* error,
-                                                     ByteBudget& budget) const;
+    [[nodiscard]] std::vector<Link>
+    extractPageLinks(fz_page* page, const fz_rect& bounds, std::string* error, ByteBudget& budget) const;
 
     /// Applies properties to a MuPDF target annotation.
-    static void applyAnnotation(fz_context* context, pdf_annot* target, const Annotation& annotation,
-                                const fz_rect& pageBounds, bool updateAppearance);
+    static void applyAnnotation(fz_context* context,
+                                pdf_annot* target,
+                                const Annotation& annotation,
+                                const fz_rect& pageBounds,
+                                bool updateAppearance);
 
     /// Parses a PDF date string object into Timestamp model.
     static Timestamp parsePdfDate(fz_context* context, pdf_obj* object);
@@ -201,9 +232,15 @@ class PdfDocument : public DocumentBase {
     static EmbeddedFile parseFilespec(fz_context* context, pdf_obj* object, std::size_t remainingBytes);
 
     /// Collects embedded attachment tree nodes recursively.
-    static void collectEmbeddedTree(fz_context* context, pdf_obj* node, std::vector<EmbeddedFile>& output, int depth,
-                                    std::unordered_set<pdf_obj*>& visited, std::size_t& remainingEntries,
-                                    std::size_t& remainingBytes, std::size_t& remainingFiles, bool* resourceLimit);
+    static void collectEmbeddedTree(fz_context* context,
+                                    pdf_obj* node,
+                                    std::vector<EmbeddedFile>& output,
+                                    int depth,
+                                    std::unordered_set<pdf_obj*>& visited,
+                                    std::size_t& remainingEntries,
+                                    std::size_t& remainingBytes,
+                                    std::size_t& remainingFiles,
+                                    bool* resourceLimit);
 
     /// Calculates device scale transformation matrix.
     [[nodiscard]] static fz_matrix pageToDevice(const fz_rect& bounds, float scaleX, float scaleY) noexcept;

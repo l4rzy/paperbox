@@ -25,17 +25,19 @@ namespace paperbox::worker::engine {
 
 /// Reads a bounded metadata value through a MuPDF-owned temporary buffer.
 /// Missing, empty, and oversized values succeed with found=false; errors fail.
-bool lookupMetadataValue(fz_context* context, fz_document* document, const char* key, std::string& value, bool& found,
-                         std::string* error);
+bool lookupMetadataValue(
+    fz_context* context, fz_document* document, const char* key, std::string& value, bool& found, std::string* error);
 
 /// Independent documents still share MuPDF's process-wide HarfBuzz state.
 /// Every context, including background export and OCR, must use these locks.
 inline fz_context* createContext(std::size_t storeSize)
 {
     static std::mutex mutexes[FZ_LOCK_MAX];
-    static const fz_locks_context locks{mutexes,
-                                        [](void* user, int index) { static_cast<std::mutex*>(user)[index].lock(); },
-                                        [](void* user, int index) { static_cast<std::mutex*>(user)[index].unlock(); }};
+    static const fz_locks_context locks { mutexes,
+                                          [](void* user, int index) { static_cast<std::mutex*>(user)[index].lock(); },
+                                          [](void* user, int index) {
+                                              static_cast<std::mutex*>(user)[index].unlock();
+                                          } };
     return fz_new_context(nullptr, &locks, storeSize);
 }
 
@@ -54,12 +56,12 @@ inline fz_output* takeOutputFile(fz_context* context, FILE* volatile& file)
 inline std::string formatSignatureDate(std::int64_t epochSeconds)
 {
     const std::time_t time = static_cast<std::time_t>(epochSeconds);
-    std::tm broken{};
+    std::tm broken { };
     ::localtime_r(&time, &broken);
-    char formatted[64]{};
+    char formatted[64] { };
     const std::size_t length = std::strftime(formatted, sizeof formatted, "%b %d, %Y %H:%M %Z", &broken);
     if (length == 0)
-        return {};
+        return { };
     std::string result(formatted, length);
     // Strip the leading zero of single-digit days: "Sep 07" -> "Sep 7".
     if (result.size() > 4 && result[3] == ' ' && result[4] == '0')
@@ -120,8 +122,13 @@ inline void trimProcessMemory(fz_context* context) noexcept
 inline void trimIdleStore(fz_context* context, unsigned int storePercent) noexcept
 {
     if (context) {
-        fz_try(context) { (void)fz_shrink_store(context, storePercent); }
-        fz_catch(context) {}
+        fz_try(context)
+        {
+            (void)fz_shrink_store(context, storePercent);
+        }
+        fz_catch(context)
+        {
+        }
     }
 #if defined(__linux__) && defined(__GLIBC__)
     malloc_trim(0);

@@ -10,7 +10,7 @@ namespace paperbox::worker::engine {
 
 // Legacy MOBI uses MuPDF's HTML reflow engine and the existing EPUB settings.
 class MobiDocument final : public EpubDocument {
-  public:
+public:
     [[nodiscard]] ::paperbox::model::DocumentType type() const noexcept override
     {
         return ::paperbox::model::DocumentType::Mobi;

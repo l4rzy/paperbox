@@ -56,7 +56,10 @@ void writePdfSnapshot(fz_context* context, pdf_document* document, fz_output* ou
     const int pendingSections = document->num_incremental_sections;
     const int xrefBase = document->xref_base;
     const int disallowNewIncrements = document->disallow_new_increments;
-    fz_try(context) { pdf_write_snapshot(context, document, output); }
+    fz_try(context)
+    {
+        pdf_write_snapshot(context, document, output);
+    }
     fz_always(context)
     {
         document->num_incremental_sections = pendingSections;
@@ -64,7 +67,10 @@ void writePdfSnapshot(fz_context* context, pdf_document* document, fz_output* ou
         document->xref_base = xrefBase;
         document->disallow_new_increments = disallowNewIncrements;
     }
-    fz_catch(context) { fz_rethrow(context); }
+    fz_catch(context)
+    {
+        fz_rethrow(context);
+    }
 }
 
 /// Helper to safely close and release Fitz output stream without leaking file descriptors.
@@ -72,8 +78,13 @@ void closeAndDropOutput(fz_context* context, fz_output* volatile& output, FILE* 
 {
     // This helper is used only after a failed write. Closing output is best
     // effort; the original MuPDF/write error remains the caller's diagnostic.
-    fz_try(context) { fz_close_output(context, output); }
-    fz_catch(context) {}
+    fz_try(context)
+    {
+        fz_close_output(context, output);
+    }
+    fz_catch(context)
+    {
+    }
     fz_drop_output(context, output);
     output = nullptr;
     if (file) {
@@ -93,8 +104,9 @@ bool shouldPrintAnnotation(fz_context* context, pdf_document* document, pdf_anno
     if (type == PDF_ANNOT_POPUP || type == PDF_ANNOT_FILE_ATTACHMENT)
         return false;
     pdf_obj* object = pdf_annot_obj(context, annotation);
-    if (type == PDF_ANNOT_WIDGET && (!pdf_dict_get_inheritable(context, object, PDF_NAME(FT)) ||
-                                     !pdf_dict_get_inheritable(context, object, PDF_NAME(T))))
+    if (type == PDF_ANNOT_WIDGET
+        && (!pdf_dict_get_inheritable(context, object, PDF_NAME(FT))
+            || !pdf_dict_get_inheritable(context, object, PDF_NAME(T))))
         return false;
     return !pdf_is_ocg_hidden(context, document, nullptr, "Print", pdf_dict_get(context, object, PDF_NAME(OC)));
 }
@@ -135,16 +147,18 @@ void preparePrintablePages(fz_context* context, pdf_document* document)
                     pdf_dict_put_int(context, object, PDF_NAME(F), PDF_ANNOT_IS_HIDDEN);
             }
             page = pdf_load_page(context, document, index);
-            for (bool widgets : {false, true}) {
+            for (bool widgets : { false, true }) {
                 for (pdf_annot* annot = widgets ? pdf_first_widget(context, page) : pdf_first_annot(context, page);
-                     annot; annot = widgets ? pdf_next_widget(context, annot) : pdf_next_annot(context, annot)) {
+                     annot;
+                     annot = widgets ? pdf_next_widget(context, annot) : pdf_next_annot(context, annot)) {
                     pdf_annot_request_synthesis(context, annot);
                 }
             }
             pdf_update_page(context, page);
-            for (bool widgets : {false, true}) {
+            for (bool widgets : { false, true }) {
                 for (pdf_annot* annot = widgets ? pdf_first_widget(context, page) : pdf_first_annot(context, page);
-                     annot; annot = widgets ? pdf_next_widget(context, annot) : pdf_next_annot(context, annot)) {
+                     annot;
+                     annot = widgets ? pdf_next_widget(context, annot) : pdf_next_annot(context, annot)) {
                     pdf_obj* object = pdf_annot_obj(context, annot);
                     const int flags = pdf_annot_flags(context, annot);
                     if (!shouldPrintAnnotation(context, document, annot)) {
@@ -163,8 +177,8 @@ void preparePrintablePages(fz_context* context, pdf_document* document)
                     pdf_dict_put_matrix(context, dictionary, PDF_NAME(Matrix), matrix);
                     buffer = pdf_load_raw_stream(context, appearance);
                     appearanceCopy = pdf_add_stream(context, document, buffer, dictionary, 1);
-                    pdf_dict_put(context, pdf_dict_put_dict(context, object, PDF_NAME(AP), 1), PDF_NAME(N),
-                                 appearanceCopy);
+                    pdf_dict_put(
+                        context, pdf_dict_put_dict(context, object, PDF_NAME(AP), 1), PDF_NAME(N), appearanceCopy);
                     pdf_dict_put_rect(context, object, PDF_NAME(Rect), bounds);
                     pdf_drop_obj(context, appearanceCopy);
                     appearanceCopy = nullptr;
@@ -206,7 +220,10 @@ void preparePrintablePages(fz_context* context, pdf_document* document)
         pdf_drop_obj(context, prefix);
         pdf_drop_obj(context, suffix);
     }
-    fz_catch(context) { fz_rethrow(context); }
+    fz_catch(context)
+    {
+        fz_rethrow(context);
+    }
 }
 
 } // namespace
@@ -215,8 +232,10 @@ void preparePrintablePages(fz_context* context, pdf_document* document)
 // Full Document Saving
 // =============================================================================
 
-bool PdfDocument::writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                              std::string* error, const ExportProgressCallback&)
+bool PdfDocument::writeExport(sys::FileDescriptor output,
+                              const ::paperbox::model::ExportOptions& options,
+                              std::string* error,
+                              const ExportProgressCallback&)
 {
     if (options.profileId == model::ExportProfileId::Native)
         return writeNativePdf(std::move(output), error);
@@ -285,7 +304,9 @@ bool PdfDocument::writeNativePdf(sys::FileDescriptor outputFd, std::string* erro
 // Flatten a grafted catalog rather than serializing or baking the live document.
 // The shared graft map preserves cyclic references, forms, outlines and resources,
 // while reading the current objects includes edits that have not been saved yet.
-bool PdfDocument::writeBakedPdf(sys::FileDescriptor outputFd, const std::vector<int>& pages, bool forPrinting,
+bool PdfDocument::writeBakedPdf(sys::FileDescriptor outputFd,
+                                const std::vector<int>& pages,
+                                bool forPrinting,
                                 std::string* error)
 {
     FILE* volatile file = ::fdopen(outputFd.get(), "wb");
@@ -318,26 +339,28 @@ bool PdfDocument::writeBakedPdf(sys::FileDescriptor outputFd, const std::vector<
                 pdf_graft_mapped_page(m_context, map, index, source, sourcePage);
                 pdf_obj* sourceObject = pdf_lookup_page_obj(m_context, source, sourcePage);
                 pdf_obj* copyObject = pdf_lookup_page_obj(m_context, copy, index);
-                for (pdf_obj* key : {PDF_NAME(Annots), PDF_NAME(Group)}) {
+                for (pdf_obj* key : { PDF_NAME(Annots), PDF_NAME(Group) }) {
                     if (pdf_obj* value = pdf_dict_get(m_context, sourceObject, key))
                         pdf_dict_put_drop(m_context, copyObject, key, pdf_graft_mapped_object(m_context, map, value));
                 }
             }
-            for (pdf_obj* key : {PDF_NAME(AcroForm), PDF_NAME(OCProperties), PDF_NAME(OutputIntents)}) {
+            for (pdf_obj* key : { PDF_NAME(AcroForm), PDF_NAME(OCProperties), PDF_NAME(OutputIntents) }) {
                 if (pdf_obj* value = pdf_dict_get(m_context, sourceRoot, key))
                     pdf_dict_put_drop(m_context, copyRoot, key, pdf_graft_mapped_object(m_context, map, value));
             }
             preparePrintablePages(m_context, copy);
         } else {
             pdf_dict_put_drop(
-                m_context, copyTrailer, PDF_NAME(Root),
+                m_context,
+                copyTrailer,
+                PDF_NAME(Root),
                 pdf_graft_mapped_object(m_context, map, pdf_dict_get(m_context, sourceTrailer, PDF_NAME(Root))));
             if (pdf_obj* info = pdf_dict_get(m_context, sourceTrailer, PDF_NAME(Info)))
-                pdf_dict_put_drop(m_context, copyTrailer, PDF_NAME(Info),
-                                  pdf_graft_mapped_object(m_context, map, info));
+                pdf_dict_put_drop(
+                    m_context, copyTrailer, PDF_NAME(Info), pdf_graft_mapped_object(m_context, map, info));
             if (!pages.empty())
-                pdf_rearrange_pages(m_context, copy, static_cast<int>(pages.size()), pages.data(),
-                                    PDF_CLEAN_STRUCTURE_KEEP);
+                pdf_rearrange_pages(
+                    m_context, copy, static_cast<int>(pages.size()), pages.data(), PDF_CLEAN_STRUCTURE_KEEP);
         }
         pdf_bake_document(m_context, copy, 1, 1);
 

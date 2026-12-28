@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "internal/model/document_fingerprint.hpp"
 #include "engine/xps/document.hpp"
+#include "internal/model/document_fingerprint.hpp"
 
 #include <algorithm>
 #include <array>

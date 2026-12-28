@@ -17,16 +17,19 @@ std::optional<int> parseBubblewrapPid(std::string_view status);
 
 /// I/O-thread owned child. posix_spawn closes inherited descriptors above stderr.
 class WorkerProcess {
-  public:
+public:
     ~WorkerProcess();
     WorkerProcess() = default;
     WorkerProcess(const WorkerProcess&) = delete;
     WorkerProcess& operator=(const WorkerProcess&) = delete;
     bool start(const std::filesystem::path& binary, const std::vector<std::string>& arguments, std::string* error);
-    int startBubblewrap(const std::filesystem::path& launcher, const std::filesystem::path& worker,
-                        std::vector<std::string> arguments, const std::filesystem::path& socketDirectory,
+    int startBubblewrap(const std::filesystem::path& launcher,
+                        const std::filesystem::path& worker,
+                        std::vector<std::string> arguments,
+                        const std::filesystem::path& socketDirectory,
                         const std::vector<std::filesystem::path>& tessDataDirectories,
-                        std::chrono::steady_clock::time_point deadline, std::string* error);
+                        std::chrono::steady_clock::time_point deadline,
+                        std::string* error);
     void stop();
     /// Reaps an exited process; nullopt means still running or already reaped.
     std::optional<int> takeExit();
@@ -37,8 +40,10 @@ class WorkerProcess {
     /// Resolves an executable name through PATH. Names containing a path separator are rejected.
     static std::filesystem::path findExecutable(std::string_view name);
 
-  private:
-    bool spawn(const std::filesystem::path& binary, const std::vector<std::string>& arguments, std::string* error,
+private:
+    bool spawn(const std::filesystem::path& binary,
+               const std::vector<std::string>& arguments,
+               std::string* error,
                int infoFd);
 
     int m_pid = -1;

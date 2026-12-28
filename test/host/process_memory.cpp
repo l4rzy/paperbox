@@ -10,7 +10,7 @@
 
 int main()
 {
-    for (const auto pid : {std::int64_t{0}, std::int64_t{-1}, std::numeric_limits<std::int64_t>::max()}) {
+    for (const auto pid : { std::int64_t { 0 }, std::int64_t { -1 }, std::numeric_limits<std::int64_t>::max() }) {
         if (::paperbox::host::processResidentBytes(pid)) {
             std::fprintf(stderr, "unexpected memory reading for PID %lld\n", static_cast<long long>(pid));
             return 1;

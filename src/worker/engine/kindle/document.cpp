@@ -42,8 +42,10 @@ void KindleDocument::close() noexcept
     EpubDocument::close();
 }
 
-bool KindleDocument::writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                                 std::string* error, const ExportProgressCallback& progress)
+bool KindleDocument::writeExport(sys::FileDescriptor output,
+                                 const ::paperbox::model::ExportOptions& options,
+                                 std::string* error,
+                                 const ExportProgressCallback& progress)
 {
     if (options.profileId != model::ExportProfileId::Converted || options.formatId != "epub")
         return EpubDocument::writeExport(std::move(output), options, error, progress);

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "runtime/command_service.hpp"
-#include "runtime/response.hpp"
 #include "internal/logging/logging.hpp"
 #include "internal/protocol/zpp_codec.hpp"
+#include "runtime/command_service.hpp"
+#include "runtime/response.hpp"
 #include "sys/sys.hpp"
 
 #include <chrono>
@@ -33,7 +33,7 @@ ResponseMessage CommandService::signFdResponse(const RequestMessage& request, co
     // CMS signature callback bridging MuPDF signer to plugin NSS crypto engine.
     auto callback = [this, jobId = request.id](const std::array<std::uint8_t, 32>& digest,
                                                const std::string& nickname) {
-        return requestCmsSignature({jobId, std::to_string(jobId), {nickname, digest}});
+        return requestCmsSignature({ jobId, std::to_string(jobId), { nickname, digest } });
     };
 
     std::string error;
@@ -47,10 +47,10 @@ ResponseMessage CommandService::signFdResponse(const RequestMessage& request, co
             resultStatus = SigningResult::FieldAlreadySigned;
         }
 
-        return success(request.id, SignResponse{resultStatus, error});
+        return success(request.id, SignResponse { resultStatus, error });
     }
 
-    return success(request.id, SignResponse{});
+    return success(request.id, SignResponse { });
 }
 
 CmsResult CommandService::requestCmsSignature(const SignInput& input)
@@ -59,43 +59,47 @@ CmsResult CommandService::requestCmsSignature(const SignInput& input)
 
     // The signer callback is synchronous: unrelated requests are deferred so
     // the control channel remains ordered while the parent produces CMS bytes.
-    if (!zpp_codec::writeMessage(*m_session.controlChannel, NotificationMessage{input},
-                                 ::paperbox::internal::ipc::timeout::SignRoundTripMs, &error, "worker")) {
-        return {SigningResult::GenericError, error, {}};
+    if (!zpp_codec::writeMessage(*m_session.controlChannel,
+                                 NotificationMessage { input },
+                                 ::paperbox::internal::ipc::timeout::SignRoundTripMs,
+                                 &error,
+                                 "worker")) {
+        return { SigningResult::GenericError, error, { } };
     }
 
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(::paperbox::internal::ipc::timeout::SignRoundTripMs);
+    const auto deadline = std::chrono::steady_clock::now()
+        + std::chrono::milliseconds(::paperbox::internal::ipc::timeout::SignRoundTripMs);
     for (;;) {
         const auto remaining =
             std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
         if (remaining <= 0)
-            return {SigningResult::GenericError, "signing timed out", {}};
+            return { SigningResult::GenericError, "signing timed out", { } };
 
         std::vector<std::byte> raw;
         if (!readFrame(*m_session.controlChannel, &raw, static_cast<int>(remaining), &error))
-            return {SigningResult::GenericError, error, {}};
+            return { SigningResult::GenericError, error, { } };
 
         RequestMessage incoming;
         if (!zpp_codec::decode(raw, &incoming, &error))
-            return {SigningResult::GenericError, error, {}};
+            return { SigningResult::GenericError, error, { } };
 
         if (auto* reply = std::get_if<SignReply>(&incoming.payload)) {
             if (reply->jobId != input.jobId || reply->nonce != input.nonce) {
-                PAPERBOX_LOG(critical, "paperbox::worker",
-                       "signing protocol violation: expected jobId=" + std::to_string(input.jobId) +
-                           " nonce=" + input.nonce + " but received jobId=" + std::to_string(reply->jobId) +
-                           " nonce=" + reply->nonce + "; requesting session disconnect");
+                PAPERBOX_LOG(critical,
+                             "paperbox::worker",
+                             "signing protocol violation: expected jobId=" + std::to_string(input.jobId)
+                                 + " nonce=" + input.nonce + " but received jobId=" + std::to_string(reply->jobId)
+                                 + " nonce=" + reply->nonce + "; requesting session disconnect");
                 m_disconnectRequested = true;
-                return {SigningResult::GenericError, "signing protocol violation: mismatched jobId or nonce", {}};
+                return { SigningResult::GenericError, "signing protocol violation: mismatched jobId or nonce", { } };
             }
             return std::move(reply->outcome);
         }
         if (!deferIncoming(std::move(raw))) {
-            PAPERBOX_LOG(critical, "paperbox::worker",
-                         "deferred request queue overflow; requesting session disconnect");
+            PAPERBOX_LOG(
+                critical, "paperbox::worker", "deferred request queue overflow; requesting session disconnect");
             m_disconnectRequested = true;
-            return {SigningResult::GenericError, "deferred request queue is full", {}};
+            return { SigningResult::GenericError, "deferred request queue is full", { } };
         }
     }
 }

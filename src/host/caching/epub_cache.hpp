@@ -14,10 +14,11 @@ struct CacheEntry {
 };
 
 class Cache {
-  public:
+public:
     /// The key includes the canonical source path, file size, and layout settings.
     /// An empty root disables persistence.
-    static std::filesystem::path cacheFilePath(const std::filesystem::path& root, const std::filesystem::path& source,
+    static std::filesystem::path cacheFilePath(const std::filesystem::path& root,
+                                               const std::filesystem::path& source,
                                                const ::paperbox::model::DocumentSettings& settings);
     static Bytes layoutKey(const ::paperbox::model::DocumentSettings& settings);
     static std::optional<CacheEntry> loadAt(const std::filesystem::path& path);

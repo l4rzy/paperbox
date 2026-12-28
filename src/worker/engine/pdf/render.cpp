@@ -17,8 +17,8 @@ extern "C" {
 #include "engine/mupdf_helpers.hpp"
 #include "engine/theming/device.hpp"
 #include "engine/theming/palette.hpp"
-#include <paperbox/model/types.hpp>
 #include "internal/model/validation_helpers.hpp"
+#include <paperbox/model/types.hpp>
 
 namespace paperbox::worker::engine {
 
@@ -29,7 +29,9 @@ using namespace ::paperbox::internal::protocol;
 // Page Rasterization & Tile Rendering
 // =============================================================================
 
-bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, std::size_t dstStride,
+bool PdfDocument::renderToBuffer(const RenderRequest& request,
+                                 void* dstPixels,
+                                 std::size_t dstStride,
                                  std::string* error) const
 {
     // The caller owns dstPixels. MuPDF owns the temporary page, pixmap, and
@@ -41,12 +43,12 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
 
     const int width = request.width;
     const int height = request.height;
-    if (request.page < 0 || request.page >= m_pageCount ||
-        !isValidRenderDimensions(width, height, request.tile.has_value()))
+    if (request.page < 0 || request.page >= m_pageCount
+        || !isValidRenderDimensions(width, height, request.tile.has_value()))
         return fail(error, "render dimensions are invalid");
 
     // Validate tile geometry against target dimensions
-    const RenderTile tile = request.tile.value_or(RenderTile{0, 0, width, height});
+    const RenderTile tile = request.tile.value_or(RenderTile { 0, 0, width, height });
     if (!isValidRenderTile(width, height, tile.x, tile.y, tile.width, tile.height))
         return fail(error, "render tile is outside the requested image");
 
@@ -72,7 +74,7 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
 
         const bool tiled = request.tile.has_value();
         // 1-pixel bleed around tile boundaries avoids interpolation edge seam artifacts
-        const fz_irect bbox{
+        const fz_irect bbox {
             tiled ? std::max(0, tile.x - constant::TileBleed) : 0,
             tiled ? std::max(0, tile.y - constant::TileBleed) : 0,
             tiled ? std::min(width, tile.x + tile.width + constant::TileBleed) : width,
@@ -97,8 +99,14 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
         // Optimization: When rendering a full page directly into a matching buffer stride,
         // point MuPDF's pixmap memory directly at destination memory (zero-copy rendering).
         if (!tiled && dstStride == minRowBytes) {
-            pixmap = fz_new_pixmap_with_data(m_context, fz_device_rgb(m_context), width, height, separations, 1,
-                                             static_cast<int>(dstStride), static_cast<unsigned char*>(dstPixels));
+            pixmap = fz_new_pixmap_with_data(m_context,
+                                             fz_device_rgb(m_context),
+                                             width,
+                                             height,
+                                             separations,
+                                             1,
+                                             static_cast<int>(dstStride),
+                                             static_cast<unsigned char*>(dstPixels));
         } else {
             pixmap = fz_new_pixmap_with_bbox(m_context, fz_device_rgb(m_context), bbox, separations, 1);
         }
@@ -106,12 +114,12 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
         const auto theme = m_settings.documentTheme;
         const bool inspectPage = shouldInspectThemePage(theme);
         const auto pageTheme =
-            inspectPage ? inspectThemePage(m_context, nativePage, bounds, theme, request.cookie) : ThemePageInfo{};
+            inspectPage ? inspectThemePage(m_context, nativePage, bounds, theme, request.cookie) : ThemePageInfo { };
         const auto themePlan = planThemeRendering(m_settings, pageTheme);
         const auto paperColor = themePlan.paperColor;
-        float paper[3] = {static_cast<float>((paperColor >> 16) & 0xFF) / 255.0f,
-                          static_cast<float>((paperColor >> 8) & 0xFF) / 255.0f,
-                          static_cast<float>(paperColor & 0xFF) / 255.0f};
+        float paper[3] = { static_cast<float>((paperColor >> 16) & 0xFF) / 255.0f,
+                           static_cast<float>((paperColor >> 8) & 0xFF) / 255.0f,
+                           static_cast<float>(paperColor & 0xFF) / 255.0f };
         fz_fill_pixmap_with_color(m_context, pixmap, fz_device_rgb(m_context), paper, fz_default_color_params);
         device = fz_new_draw_device(m_context, tiled ? transform : fz_identity, pixmap);
 
@@ -119,15 +127,20 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
             fz_enable_device_hints(m_context, device, FZ_DONT_INTERPOLATE_IMAGES);
 
         if (themePlan.useDevice) {
-            auto* themed = newThemeDevice(m_context, device, tiled ? transform : fz_identity, bbox, request.cookie,
-                                          theme, themePlan.recolorVectors);
+            auto* themed = newThemeDevice(m_context,
+                                          device,
+                                          tiled ? transform : fz_identity,
+                                          bbox,
+                                          request.cookie,
+                                          theme,
+                                          themePlan.recolorVectors);
             fz_drop_device(m_context, device);
             device = themed;
         }
 
-        fz_cookie cookie{};
-        fz_run_page(m_context, nativePage, device, tiled ? fz_identity : transform,
-                    request.cookie ? request.cookie : &cookie);
+        fz_cookie cookie { };
+        fz_run_page(
+            m_context, nativePage, device, tiled ? fz_identity : transform, request.cookie ? request.cookie : &cookie);
         if (request.cookie && request.cookie->abort)
             fz_throw(m_context, FZ_ERROR_ABORT, "render cancelled");
 
@@ -145,10 +158,10 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
             auto* dst = static_cast<std::uint8_t*>(dstPixels);
             for (int row = 0; row < tile.height; ++row) {
                 std::memcpy(dst + static_cast<std::size_t>(row) * dstStride,
-                            samples +
-                                (static_cast<std::size_t>(row) + static_cast<std::size_t>(offsetY)) *
-                                    static_cast<std::size_t>(stride) +
-                                static_cast<std::size_t>(offsetX) * 4,
+                            samples
+                                + (static_cast<std::size_t>(row) + static_cast<std::size_t>(offsetY))
+                                    * static_cast<std::size_t>(stride)
+                                + static_cast<std::size_t>(offsetX) * 4,
                             minRowBytes);
             }
         }
@@ -163,7 +176,10 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
         fz_drop_separations(m_context, separations);
         fz_drop_page(m_context, nativePage);
     }
-    fz_catch(m_context) { return fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        return fail(error, fz_caught_message(m_context));
+    }
 
     return true;
 }
@@ -172,17 +188,17 @@ bool PdfDocument::renderToBuffer(const RenderRequest& request, void* dstPixels, 
 // Text Box Extraction
 // =============================================================================
 
-std::vector<TextBox> PdfDocument::textBoxes(int page, double dpiX, double dpiY, std::size_t maxBoxes, bool skipAnnots,
-                                            std::string* error) const
+std::vector<TextBox> PdfDocument::textBoxes(
+    int page, double dpiX, double dpiY, std::size_t maxBoxes, bool skipAnnots, std::string* error) const
 {
     if (!isValidDpi(dpiX, dpiY)) {
         fail(error, "text DPI is invalid");
-        return {};
+        return { };
     }
 
     fz_page* nativePage = loadPage(page, error);
     if (!nativePage)
-        return {};
+        return { };
 
     fz_stext_page* volatile text = nullptr;
     fz_device* volatile device = nullptr;
@@ -191,17 +207,18 @@ std::vector<TextBox> PdfDocument::textBoxes(int page, double dpiX, double dpiY, 
     fz_try(m_context)
     {
         const fz_rect bounds = fz_bound_page(m_context, nativePage);
-        const fz_matrix transform = pageToDevice(bounds, static_cast<float>(dpiX / constant::PointsPerInch),
+        const fz_matrix transform = pageToDevice(bounds,
+                                                 static_cast<float>(dpiX / constant::PointsPerInch),
                                                  static_cast<float>(dpiY / constant::PointsPerInch));
 
-        fz_stext_options options{};
+        fz_stext_options options { };
         options.flags = FZ_STEXT_CLIP | FZ_STEXT_DEHYPHENATE;
 
         // Build structured text page tree
         text = fz_new_stext_page(m_context, bounds);
         device = fz_new_stext_device(m_context, text, &options);
 
-        fz_cookie cookie{0, 0, 0, 0, 0};
+        fz_cookie cookie { 0, 0, 0, 0, 0 };
         if (skipAnnots)
             fz_run_page_contents(m_context, nativePage, device, fz_identity, &cookie);
         else
@@ -227,19 +244,19 @@ std::vector<TextBox> PdfDocument::textBoxes(int page, double dpiX, double dpiY, 
                         continue;
 
                     // Filter invalid Unicode code points and surrogates
-                    if (character->c < 0 || character->c > constant::UnicodeMaxCodePoint ||
-                        (character->c >= constant::UnicodeSurrogateMin &&
-                         character->c <= constant::UnicodeSurrogateMax))
+                    if (character->c < 0 || character->c > constant::UnicodeMaxCodePoint
+                        || (character->c >= constant::UnicodeSurrogateMin
+                            && character->c <= constant::UnicodeSurrogateMax))
                         continue;
 
                     // Clip to visible page boundaries
                     const fz_rect charBounds = fz_rect_from_quad(character->quad);
-                    if (charBounds.x1 <= bounds.x0 || charBounds.x0 >= bounds.x1 || charBounds.y1 <= bounds.y0 ||
-                        charBounds.y0 >= bounds.y1)
+                    if (charBounds.x1 <= bounds.x0 || charBounds.x0 >= bounds.x1 || charBounds.y1 <= bounds.y0
+                        || charBounds.y0 >= bounds.y1)
                         continue;
 
                     // Convert unicode codepoint to UTF-8
-                    char utf8[4]{};
+                    char utf8[4] { };
                     const int bytes = fz_runetochar(utf8, character->c);
                     if (bytes <= 0)
                         continue;
@@ -249,8 +266,8 @@ std::vector<TextBox> PdfDocument::textBoxes(int page, double dpiX, double dpiY, 
 
                     // Transform character bounding box to target DPI device coordinates
                     const fz_rect rect = fz_transform_rect(charBounds, transform);
-                    result.emplace_back(std::string(utf8, static_cast<std::size_t>(bytes)), rect.x0, rect.y0, rect.x1,
-                                        rect.y1, false);
+                    result.emplace_back(
+                        std::string(utf8, static_cast<std::size_t>(bytes)), rect.x0, rect.y0, rect.x1, rect.y1, false);
                 }
                 if (result.size() > lineStart && isDehyphenatedLine(line))
                     result.back().endOfLine = false;
@@ -261,8 +278,13 @@ std::vector<TextBox> PdfDocument::textBoxes(int page, double dpiX, double dpiY, 
     }
     fz_always(m_context)
     {
-        fz_try(m_context) { fz_close_device(m_context, device); }
-        fz_catch(m_context) {}
+        fz_try(m_context)
+        {
+            fz_close_device(m_context, device);
+        }
+        fz_catch(m_context)
+        {
+        }
         fz_drop_device(m_context, device);
         fz_drop_stext_page(m_context, text);
         fz_drop_page(m_context, nativePage);
@@ -270,7 +292,7 @@ std::vector<TextBox> PdfDocument::textBoxes(int page, double dpiX, double dpiY, 
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
 
     return result;

@@ -29,7 +29,7 @@ namespace paperbox::worker::engine {
  * does in close().
  */
 class PageCache {
-  public:
+public:
     PageCache() = default;
     PageCache(const PageCache&) = delete;
     PageCache& operator=(const PageCache&) = delete;
@@ -47,8 +47,9 @@ class PageCache {
                 for (std::size_t move = index; move > 0; --move)
                     m_entries[move] = m_entries[move - 1];
                 m_entries[0] = hit;
-                PAPERBOX_LOG(debug, "paperbox::worker::engine::PageCache",
-                       std::string("Cache hit page: ") + std::to_string(page + 1));
+                PAPERBOX_LOG(debug,
+                             "paperbox::worker::engine::PageCache",
+                             std::string("Cache hit page: ") + std::to_string(page + 1));
                 return fz_keep_page(context, hit.page);
             }
         }
@@ -66,7 +67,7 @@ class PageCache {
         dropEntry(context, m_entries.back());
         for (std::size_t index = m_entries.size() - 1; index > 0; --index)
             m_entries[index] = m_entries[index - 1];
-        m_entries[0] = Entry{page, fz_keep_page(context, loadedPage)};
+        m_entries[0] = Entry { page, fz_keep_page(context, loadedPage) };
     }
 
     /// Suspends caching of freshly loaded pages; in-flight callers still
@@ -91,7 +92,7 @@ class PageCache {
         return false;
     }
 
-  private:
+private:
     struct Entry {
         int index = -1;
         fz_page* page = nullptr;
@@ -101,16 +102,22 @@ class PageCache {
     {
         if (!entry.page)
             return;
-        PAPERBOX_LOG(debug, "paperbox::worker::engine::PageCache",
-               std::string("Cache evicted page: ") + std::to_string(entry.index + 1));
+        PAPERBOX_LOG(debug,
+                     "paperbox::worker::engine::PageCache",
+                     std::string("Cache evicted page: ") + std::to_string(entry.index + 1));
         if (context) {
-            fz_try(context) { fz_drop_page(context, entry.page); }
-            fz_catch(context) {}
+            fz_try(context)
+            {
+                fz_drop_page(context, entry.page);
+            }
+            fz_catch(context)
+            {
+            }
         }
-        entry = {};
+        entry = { };
     }
 
-    mutable std::array<Entry, constant::PageCacheSize> m_entries{};
+    mutable std::array<Entry, constant::PageCacheSize> m_entries { };
     mutable bool m_suspended = false;
 };
 

@@ -57,15 +57,20 @@ ThemeRenderPlan planThemeRendering(const ::paperbox::model::DocumentSettings& se
 std::uint32_t readingPaperColor(const ::paperbox::model::DocumentSettings& settings) noexcept;
 
 bool isMostlyDarkPixmap(fz_context* context, fz_pixmap* pixmap);
-ThemePageInfo inspectThemePage(fz_context* context, fz_page* page, fz_rect bounds,
-                               ::paperbox::model::DocumentTheme theme, fz_cookie* cookie,
+ThemePageInfo inspectThemePage(fz_context* context,
+                               fz_page* page,
+                               fz_rect bounds,
+                               ::paperbox::model::DocumentTheme theme,
+                               fz_cookie* cookie,
                                fz_display_list* list = nullptr);
 
 // Dim premultiplied RGBA to 80%, retaining alpha.
 void dimImageRow(unsigned char* pixel, int width) noexcept;
 
 // Transform an RGBA viewing pixmap, preserving premultiplied alpha.
-void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, ::paperbox::model::DocumentTheme theme,
+void applyDocumentTheme(fz_context* context,
+                        fz_pixmap* pixmap,
+                        ::paperbox::model::DocumentTheme theme,
                         const fz_cookie* cookie);
 
 } // namespace paperbox::worker::engine

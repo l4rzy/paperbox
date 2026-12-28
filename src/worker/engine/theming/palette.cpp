@@ -61,7 +61,7 @@ bool hasMostlyDarkBorder(fz_context* context, fz_pixmap* pixmap)
 
 ThemePalette makeThemePalette(const std::array<int, 3>& background, const std::array<int, 3>& foreground) noexcept
 {
-    ThemePalette palette{};
+    ThemePalette palette { };
     for (std::size_t channel = 0; channel < 3; ++channel) {
         const int start = foreground[channel];
         const int range = background[channel] - start;
@@ -76,8 +76,8 @@ ThemePalette makeThemePalette(const std::array<int, 3>& background, const std::a
 std::uint32_t readingPaperColor(const ::paperbox::model::DocumentSettings& settings) noexcept
 {
     return settings.documentTheme == ::paperbox::model::DocumentTheme::Default
-               ? settings.paperColorRgb
-               : ::paperbox::model::theme_color::DefaultBackground;
+        ? settings.paperColorRgb
+        : ::paperbox::model::theme_color::DefaultBackground;
 }
 
 ThemeRenderPlan planThemeRendering(const ::paperbox::model::DocumentSettings& settings, ThemePageInfo page) noexcept
@@ -90,7 +90,7 @@ ThemeRenderPlan planThemeRendering(const ::paperbox::model::DocumentSettings& se
     const bool bitmapDark = theme == ::paperbox::model::DocumentTheme::Dark && recolorVectors && page.needsCompositing;
     const auto paperColor = recolorVectors && !bitmapDark ? ::paperbox::model::theme_color::getBackground(theme)
                                                           : readingPaperColor(settings);
-    return {deviceTheme && !bitmapDark, recolorVectors, paperColor};
+    return { deviceTheme && !bitmapDark, recolorVectors, paperColor };
 }
 
 bool isMostlyDarkPixmap(fz_context* context, fz_pixmap* pixmap)
@@ -114,8 +114,12 @@ bool isMostlyDarkPixmap(fz_context* context, fz_pixmap* pixmap)
 
 // Dusk samples the whole page, independently of the requested tile or zoom.
 // Keep the thumbnail temporary so edits and layer changes cannot leave stale decisions.
-ThemePageInfo inspectThemePage(fz_context* context, fz_page* page, fz_rect bounds,
-                               ::paperbox::model::DocumentTheme theme, fz_cookie* cookie, fz_display_list* list)
+ThemePageInfo inspectThemePage(fz_context* context,
+                               fz_page* page,
+                               fz_rect bounds,
+                               ::paperbox::model::DocumentTheme theme,
+                               fz_cookie* cookie,
+                               fz_display_list* list)
 {
     fz_pixmap* volatile thumbnail = nullptr;
     fz_device* volatile device = nullptr;
@@ -140,8 +144,14 @@ ThemePageInfo inspectThemePage(fz_context* context, fz_page* page, fz_rect bound
         auto* probe =
             reinterpret_cast<PageProbe*>(fz_new_passthrough_device_of_size(context, device, sizeof(PageProbe)));
         probe->info = &info;
-        probe->super.begin_group = [](fz_context* ctx, fz_device* dev, fz_rect area, fz_colorspace* cs, int isolated,
-                                      int knockout, int blendmode, float alpha) {
+        probe->super.begin_group = [](fz_context* ctx,
+                                      fz_device* dev,
+                                      fz_rect area,
+                                      fz_colorspace* cs,
+                                      int isolated,
+                                      int knockout,
+                                      int blendmode,
+                                      float alpha) {
             // Non-isolated groups can depend on everything painted before them.
             // Their original paints must be composited before recoloring.
             auto* state = reinterpret_cast<PageProbe*>(dev);
@@ -204,14 +214,14 @@ void dimImageRow(unsigned char* pixel, int width) noexcept
         std::memcpy(&rgba, pixel, sizeof(rgba));
         if constexpr (std::endian::native == std::endian::big)
             rgba = std::byteswap(rgba);
-        const auto red = ((rgba & 255) * theme::ImageBrightnessNumerator + theme::ImageBrightnessDenominator / 2) /
-                         theme::ImageBrightnessDenominator;
+        const auto red = ((rgba & 255) * theme::ImageBrightnessNumerator + theme::ImageBrightnessDenominator / 2)
+            / theme::ImageBrightnessDenominator;
         const auto green =
-            (((rgba >> 8) & 255) * theme::ImageBrightnessNumerator + theme::ImageBrightnessDenominator / 2) /
-            theme::ImageBrightnessDenominator;
+            (((rgba >> 8) & 255) * theme::ImageBrightnessNumerator + theme::ImageBrightnessDenominator / 2)
+            / theme::ImageBrightnessDenominator;
         const auto blue =
-            (((rgba >> 16) & 255) * theme::ImageBrightnessNumerator + theme::ImageBrightnessDenominator / 2) /
-            theme::ImageBrightnessDenominator;
+            (((rgba >> 16) & 255) * theme::ImageBrightnessNumerator + theme::ImageBrightnessDenominator / 2)
+            / theme::ImageBrightnessDenominator;
         rgba = (rgba & 0xFF000000U) | red | (green << 8) | (blue << 16);
         if constexpr (std::endian::native == std::endian::big)
             rgba = std::byteswap(rgba);
@@ -220,7 +230,9 @@ void dimImageRow(unsigned char* pixel, int width) noexcept
 }
 
 // Transform an RGBA viewing pixmap, preserving premultiplied alpha.
-void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, ::paperbox::model::DocumentTheme theme,
+void applyDocumentTheme(fz_context* context,
+                        fz_pixmap* pixmap,
+                        ::paperbox::model::DocumentTheme theme,
                         const fz_cookie* cookie)
 {
     // Dusk is applied by its image-preserving rendering device.
@@ -266,8 +278,8 @@ void applyDocumentTheme(fz_context* context, fz_pixmap* pixmap, ::paperbox::mode
             if (invertBrightness) {
                 // Invert brightness and soften saturation to keep colors readable.
                 // A fixed blend preserves antialiased coverage against neutral paper.
-                const int low = std::min({red, green, blue});
-                const int high = std::max({red, green, blue});
+                const int low = std::min({ red, green, blue });
+                const int high = std::max({ red, green, blue });
                 red = low + (high - red) * theme::SaturationNumerator / theme::SaturationDenominator;
                 green = low + (high - green) * theme::SaturationNumerator / theme::SaturationDenominator;
                 blue = low + (high - blue) * theme::SaturationNumerator / theme::SaturationDenominator;

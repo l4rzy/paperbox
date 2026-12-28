@@ -83,8 +83,11 @@ enum class ExportPhase : std::uint8_t { CreatingPages, Finalizing, Succeeded, Fa
 
 /// Returns a profile for the exact format, options, and execution mode, or nullptr.
 /// The pointer borrows storage from formats. An empty page selection means all pages.
-const ExportProfile* findExportProfile(const std::vector<OutputFormatInfo>& formats, const ExportOptions& options,
-                                       bool asynchronous, std::int32_t pageCount, std::string* error = nullptr);
+const ExportProfile* findExportProfile(const std::vector<OutputFormatInfo>& formats,
+                                       const ExportOptions& options,
+                                       bool asynchronous,
+                                       std::int32_t pageCount,
+                                       std::string* error = nullptr);
 
 } // namespace paperbox::model
 #endif

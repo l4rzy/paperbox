@@ -44,8 +44,8 @@ bool createShadingPdf(fz_context* ctx, const QString& path, int kind)
     const auto filename = QFile::encodeName(path);
     const QByteArray commands = kind ? QByteArray("/Pattern cs /P scn 0 0 64 64 re f")
                                      : QByteArray("1 g 0 0 64 64 re f q 0 0 64 24 re W n /S sh Q");
-    const QByteArray patternCommands =
-        kind == 3   ? QByteArray("q 40 0 0 40 0 0 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID ff0000> EI Q")
+    const QByteArray patternCommands = kind == 3
+        ? QByteArray("q 40 0 0 40 0 0 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID ff0000> EI Q")
         : kind == 1 ? QByteArray("1 g 0 0 40 40 re f 0 g 0 0 20 20 re f")
                     : QByteArray("1 g 0 0 40 40 re f q 0 0 40 20 re W n /S sh Q");
     pdf_document* volatile document = nullptr;
@@ -67,12 +67,12 @@ bool createShadingPdf(fz_context* ctx, const QString& path, int kind)
         };
         pdf_dict_putp_drop(ctx, resources, "Shading/S/ShadingType", pdf_new_int(ctx, 2));
         pdf_dict_putp(ctx, resources, "Shading/S/ColorSpace", PDF_NAME(DeviceGray));
-        setArray("Shading/S/Coords", {0, 0, 64, 0});
+        setArray("Shading/S/Coords", { 0, 0, 64, 0 });
         pdf_dict_putp_drop(ctx, resources, "Shading/S/Function/FunctionType", pdf_new_int(ctx, 2));
         pdf_dict_putp_drop(ctx, resources, "Shading/S/Function/N", pdf_new_int(ctx, 1));
-        setArray("Shading/S/Function/Domain", {0, 1});
-        setArray("Shading/S/Function/C0", {1});
-        setArray("Shading/S/Function/C1", {0});
+        setArray("Shading/S/Function/Domain", { 0, 1 });
+        setArray("Shading/S/Function/C0", { 1 });
+        setArray("Shading/S/Function/C1", { 0 });
         if (kind) {
             pattern = pdf_new_dict(ctx, document, 8);
             pdf_dict_put_int(ctx, pattern, PDF_NAME(PatternType), 1);
@@ -80,19 +80,20 @@ bool createShadingPdf(fz_context* ctx, const QString& path, int kind)
             pdf_dict_put_int(ctx, pattern, PDF_NAME(TilingType), 1);
             pdf_dict_put_int(ctx, pattern, PDF_NAME(XStep), 40);
             pdf_dict_put_int(ctx, pattern, PDF_NAME(YStep), 40);
-            pdf_dict_put_rect(ctx, pattern, PDF_NAME(BBox), {0, 0, 40, 40});
+            pdf_dict_put_rect(ctx, pattern, PDF_NAME(BBox), { 0, 0, 40, 40 });
             auto* patternResources = pdf_dict_put_dict(ctx, pattern, PDF_NAME(Resources), 1);
             pdf_dict_put(ctx, patternResources, PDF_NAME(Shading), pdf_dict_get(ctx, resources, PDF_NAME(Shading)));
             contents =
-                fz_new_buffer_from_copied_data(ctx, reinterpret_cast<const unsigned char*>(patternCommands.constData()),
+                fz_new_buffer_from_copied_data(ctx,
+                                               reinterpret_cast<const unsigned char*>(patternCommands.constData()),
                                                std::size_t(patternCommands.size()));
             pdf_dict_putp_drop(ctx, resources, "Pattern/P", pdf_add_stream(ctx, document, contents, pattern, 0));
             fz_drop_buffer(ctx, contents);
             contents = nullptr;
         }
-        contents = fz_new_buffer_from_copied_data(ctx, reinterpret_cast<const unsigned char*>(commands.constData()),
-                                                  std::size_t(commands.size()));
-        page = pdf_add_page(ctx, document, {0, 0, 64, 64}, 0, resources, contents);
+        contents = fz_new_buffer_from_copied_data(
+            ctx, reinterpret_cast<const unsigned char*>(commands.constData()), std::size_t(commands.size()));
+        page = pdf_add_page(ctx, document, { 0, 0, 64, 64 }, 0, resources, contents);
         pdf_insert_page(ctx, document, -1, page);
         pdf_save_document(ctx, document, filename.constData(), &pdf_default_write_options);
         success = true;
@@ -105,7 +106,9 @@ bool createShadingPdf(fz_context* ctx, const QString& path, int kind)
         pdf_drop_obj(ctx, resources);
         pdf_drop_document(ctx, document);
     }
-    fz_catch(ctx) {}
+    fz_catch(ctx)
+    {
+    }
     return success;
 }
 
@@ -131,7 +134,7 @@ bool createBlendPdf(fz_context* ctx, const QString& path, const QByteArray& blen
             form = pdf_new_dict(ctx, document, 5);
             pdf_dict_put(ctx, form, PDF_NAME(Type), PDF_NAME(XObject));
             pdf_dict_put(ctx, form, PDF_NAME(Subtype), PDF_NAME(Form));
-            pdf_dict_put_rect(ctx, form, PDF_NAME(BBox), {0, 0, 64, 64});
+            pdf_dict_put_rect(ctx, form, PDF_NAME(BBox), { 0, 0, 64, 64 });
             pdf_dict_putp_drop(ctx, form, "Group/S", pdf_new_name(ctx, "Transparency"));
             pdf_dict_putp_drop(ctx, form, "Group/CS", pdf_new_name(ctx, "DeviceRGB"));
             pdf_dict_putp(ctx, form, "Group/K", PDF_TRUE);
@@ -143,7 +146,7 @@ bool createBlendPdf(fz_context* ctx, const QString& path, const QByteArray& blen
             contents = nullptr;
             contents = fz_new_buffer_from_copied_data(ctx, reinterpret_cast<const unsigned char*>("/F Do"), 5);
         }
-        page = pdf_add_page(ctx, document, {0, 0, 64, 64}, 0, resources, contents);
+        page = pdf_add_page(ctx, document, { 0, 0, 64, 64 }, 0, resources, contents);
         pdf_insert_page(ctx, document, -1, page);
         pdf_save_document(ctx, document, QFile::encodeName(path).constData(), &pdf_default_write_options);
         success = true;
@@ -156,7 +159,9 @@ bool createBlendPdf(fz_context* ctx, const QString& path, const QByteArray& blen
         pdf_drop_obj(ctx, resources);
         pdf_drop_document(ctx, document);
     }
-    fz_catch(ctx) {}
+    fz_catch(ctx)
+    {
+    }
     return success;
 }
 
@@ -165,13 +170,13 @@ bool createBlendPdf(fz_context* ctx, const QString& path, const QByteArray& blen
 class TestPage : public QObject {
     Q_OBJECT
 
-  private:
+private:
     QTemporaryDir m_tempDir;
     QString m_multiPagePath;
     QString m_singlePagePath;
     QString m_textPath;
 
-  private slots:
+private slots:
 
     void plansThemeRendering()
     {
@@ -184,14 +189,14 @@ class TestPage : public QObject {
             DocumentTheme theme;
             ThemePageInfo page;
             ThemeRenderPlan expected;
-        } cases[]{
-            {DocumentTheme::Default, {}, {false, false, 0x123456}},
-            {DocumentTheme::Twilight, {}, {false, false, DefaultBackground}},
-            {DocumentTheme::Dusk, {}, {true, true, DuskBackground}},
-            {DocumentTheme::Dusk, {true, false}, {true, false, DefaultBackground}},
-            {DocumentTheme::Dark, {}, {true, true, DarkBackground}},
-            {DocumentTheme::Dark, {false, true}, {false, true, DefaultBackground}},
-            {DocumentTheme::Dark, {true, true}, {true, false, DefaultBackground}},
+        } cases[] {
+            { DocumentTheme::Default, { }, { false, false, 0x123456 } },
+            { DocumentTheme::Twilight, { }, { false, false, DefaultBackground } },
+            { DocumentTheme::Dusk, { }, { true, true, DuskBackground } },
+            { DocumentTheme::Dusk, { true, false }, { true, false, DefaultBackground } },
+            { DocumentTheme::Dark, { }, { true, true, DarkBackground } },
+            { DocumentTheme::Dark, { false, true }, { false, true, DefaultBackground } },
+            { DocumentTheme::Dark, { true, true }, { true, false, DefaultBackground } },
         };
 
         for (const auto& test : cases) {
@@ -271,16 +276,20 @@ class TestPage : public QObject {
         auto* path = fz_new_path(ctx);
         fz_rectto(ctx, path, 0, 0, 4, 4);
         std::array<QByteArray, 2> pixels;
-        for (const bool themed : {false, true}) {
+        for (const bool themed : { false, true }) {
             auto* output = fz_new_pixmap(ctx, fz_device_rgb(ctx), 4, 4, nullptr, 1);
             fz_clear_pixmap(ctx, output);
             auto* target = fz_new_draw_device(ctx, fz_identity, output);
-            auto* device = themed ? newThemeDevice(ctx, target, fz_identity, {0, 0, 4, 4}, nullptr,
+            auto* device = themed ? newThemeDevice(ctx,
+                                                   target,
+                                                   fz_identity,
+                                                   { 0, 0, 4, 4 },
+                                                   nullptr,
                                                    static_cast<::paperbox::model::DocumentTheme>(theme))
                                   : fz_keep_device(ctx, target);
             if (softMask) {
                 const float black = 0, grey = 0.5f;
-                fz_begin_mask(ctx, device, {0, 0, 4, 4}, 1, fz_device_gray(ctx), &black, fz_default_color_params);
+                fz_begin_mask(ctx, device, { 0, 0, 4, 4 }, 1, fz_device_gray(ctx), &black, fz_default_color_params);
                 fz_fill_path(ctx, device, path, 0, fz_identity, fz_device_gray(ctx), &grey, 1, fz_default_color_params);
                 fz_end_mask(ctx, device);
             }
@@ -302,14 +311,15 @@ class TestPage : public QObject {
         if (theme == int(::paperbox::model::DocumentTheme::Dusk) || preserved) {
             dimImageRow(reinterpret_cast<unsigned char*>(expected.data()), 1);
         } else {
-            auto* pixmap = fz_new_pixmap_with_data(ctx, fz_device_rgb(ctx), 1, 1, nullptr, 1, 4,
-                                                   reinterpret_cast<unsigned char*>(expected.data()));
+            auto* pixmap = fz_new_pixmap_with_data(
+                ctx, fz_device_rgb(ctx), 1, 1, nullptr, 1, 4, reinterpret_cast<unsigned char*>(expected.data()));
             applyDocumentTheme(ctx, pixmap, ::paperbox::model::DocumentTheme::Dark, nullptr);
             fz_drop_pixmap(ctx, pixmap);
         }
         for (int channel = 0; channel < 3; ++channel)
-            QVERIFY(std::abs(int(static_cast<unsigned char>(pixels[1][channel])) -
-                             int(static_cast<unsigned char>(expected[channel]))) <= 1);
+            QVERIFY(std::abs(int(static_cast<unsigned char>(pixels[1][channel]))
+                             - int(static_cast<unsigned char>(expected[channel])))
+                    <= 1);
         QCOMPARE(pixels[1][3], pixels[0][3]);
         QCOMPARE(sourcePixel, rgba);
     }
@@ -319,9 +329,9 @@ class TestPage : public QObject {
         QTest::addColumn<int>("theme");
         QTest::addColumn<bool>("rotated");
         QTest::addColumn<bool>("tiled");
-        for (int theme : {2, 3})
-            for (bool rotated : {false, true})
-                for (bool tiled : {false, true})
+        for (int theme : { 2, 3 })
+            for (bool rotated : { false, true })
+                for (bool tiled : { false, true })
                     QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3").arg(theme).arg(rotated).arg(tiled)))
                         << theme << rotated << tiled;
     }
@@ -335,7 +345,7 @@ class TestPage : public QObject {
         PdfDocument owner;
         auto* ctx = owner.context();
         auto* source = fz_new_pixmap(ctx, fz_device_rgb(ctx), 2, 2, nullptr, 1);
-        const std::array<unsigned char, 4> shades{48, 80, 112, 120};
+        const std::array<unsigned char, 4> shades { 48, 80, 112, 120 };
         for (std::size_t i = 0; i < shades.size(); ++i) {
             auto* pixel = fz_pixmap_samples(ctx, source) + i * 4;
             std::fill_n(pixel, 3, shades[i]);
@@ -345,12 +355,12 @@ class TestPage : public QObject {
         auto* clip = fz_new_path(ctx);
         fz_rectto(ctx, clip, 4.25f, 4.25f, 11.75f, 11.75f);
         const auto transform = tiled ? fz_scale(2, 2) : fz_identity;
-        const fz_matrix position = rotated ? fz_matrix{0, 16, -16, 0, 16, 0} : fz_scale(16, 16);
+        const fz_matrix position = rotated ? fz_matrix { 0, 16, -16, 0, 16, 0 } : fz_scale(16, 16);
         const int size = tiled ? 32 : 16;
         const auto documentTheme = static_cast<::paperbox::model::DocumentTheme>(theme);
         std::array<QByteArray, 2> pixels;
         int imageWidth = 0, imageHeight = 0;
-        for (bool themed : {false, true}) {
+        for (bool themed : { false, true }) {
             auto* output = fz_new_pixmap(ctx, fz_device_rgb(ctx), size, size, nullptr, 1);
             fz_clear_pixmap(ctx, output);
             auto* draw = fz_new_draw_device(ctx, transform, output);
@@ -365,16 +375,20 @@ class TestPage : public QObject {
                 reinterpret_cast<ImageProbe*>(fz_new_passthrough_device_of_size(ctx, draw, sizeof(ImageProbe)));
             probe->width = &imageWidth;
             probe->height = &imageHeight;
-            probe->super.fill_image = [](fz_context* context, fz_device* device, fz_image* sourceImage, fz_matrix ctm,
-                                         float alpha, fz_color_params params) {
+            probe->super.fill_image = [](fz_context* context,
+                                         fz_device* device,
+                                         fz_image* sourceImage,
+                                         fz_matrix ctm,
+                                         float alpha,
+                                         fz_color_params params) {
                 auto* state = reinterpret_cast<ImageProbe*>(device);
                 *state->width = sourceImage->w;
                 *state->height = sourceImage->h;
                 fz_fill_image(context, device->passthrough, sourceImage, ctm, alpha, params);
             };
-            auto* device =
-                themed ? newThemeDevice(ctx, &probe->super, transform, {0, 0, size, size}, nullptr, documentTheme)
-                       : fz_keep_device(ctx, &probe->super);
+            auto* device = themed
+                ? newThemeDevice(ctx, &probe->super, transform, { 0, 0, size, size }, nullptr, documentTheme)
+                : fz_keep_device(ctx, &probe->super);
             fz_clip_path(ctx, device, clip, 0, fz_identity, fz_infinite_rect);
             fz_fill_image(ctx, device, image, position, 1, fz_default_color_params);
             fz_pop_clip(ctx, device);
@@ -397,8 +411,9 @@ class TestPage : public QObject {
         QCOMPARE(imageWidth, size / 2);
         QCOMPARE(imageHeight, size / 2);
         for (qsizetype i = 0; i < pixels[0].size(); ++i)
-            QVERIFY(std::abs(int(static_cast<unsigned char>(pixels[0][i])) -
-                             int(static_cast<unsigned char>(pixels[1][i]))) <= 1);
+            QVERIFY(
+                std::abs(int(static_cast<unsigned char>(pixels[0][i])) - int(static_cast<unsigned char>(pixels[1][i])))
+                <= 1);
     }
 
     void themeStencilAndCancellation_data()
@@ -420,9 +435,9 @@ class TestPage : public QObject {
         fz_clear_pixmap_with_value(ctx, stencil, 255);
         auto* image = fz_new_image_from_pixmap(ctx, stencil, nullptr);
         auto* target = fz_new_draw_device(ctx, fz_identity, pixmap);
-        fz_cookie cookie{};
-        auto* device = newThemeDevice(ctx, target, fz_identity, {0, 0, 8, 8}, &cookie,
-                                      static_cast<::paperbox::model::DocumentTheme>(theme));
+        fz_cookie cookie { };
+        auto* device = newThemeDevice(
+            ctx, target, fz_identity, { 0, 0, 8, 8 }, &cookie, static_cast<::paperbox::model::DocumentTheme>(theme));
         const float black = 0;
         fz_fill_image_mask(ctx, device, image, fz_scale(8, 8), fz_device_gray(ctx), &black, 1, fz_default_color_params);
         const auto pixel = QByteArray(reinterpret_cast<const char*>(fz_pixmap_samples(ctx, pixmap)), 4);
@@ -431,10 +446,13 @@ class TestPage : public QObject {
         fz_var(error);
         fz_try(ctx)
         {
-            fz_fill_image_mask(ctx, device, image, fz_scale(8, 8), fz_device_gray(ctx), &black, 1,
-                               fz_default_color_params);
+            fz_fill_image_mask(
+                ctx, device, image, fz_scale(8, 8), fz_device_gray(ctx), &black, 1, fz_default_color_params);
         }
-        fz_catch(ctx) { error = fz_caught(ctx); }
+        fz_catch(ctx)
+        {
+            error = fz_caught(ctx);
+        }
         fz_drop_device(ctx, device);
         fz_drop_device(ctx, target);
         fz_drop_image(ctx, image);
@@ -469,13 +487,13 @@ class TestPage : public QObject {
         QVERIFY(openDocument(document, path));
         constexpr int width = 153, height = 198, stride = width * 4;
         std::vector<std::uint8_t> original(height * stride), dark(height * stride);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, original.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, original.data(), stride));
         auto settings = document.settings();
         settings.documentTheme = ::paperbox::model::DocumentTheme::Dark;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, dark.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, dark.data(), stride));
         QCOMPARE(dark[0], std::uint8_t(darkPage ? 218 : 32));
-        for (const int x : {30, 70}) {
+        for (const int x : { 30, 70 }) {
             const auto offset = std::size_t(85 * stride + x * 4);
             if (preserved) {
                 for (std::size_t channel = 0; channel < 3; ++channel)
@@ -484,22 +502,26 @@ class TestPage : public QObject {
             } else
                 QVERIFY(std::abs(int(dark[offset]) - int(original[offset])) > 100);
         }
-        const std::array<std::uint8_t, 4> foreground{218, 220, 224, 255};
+        const std::array<std::uint8_t, 4> foreground { 218, 220, 224, 255 };
         if (!darkPage)
-            QVERIFY(std::search(dark.begin(), dark.end(), foreground.begin(), foreground.end(),
-                                [](int actual, int expected) { return std::abs(actual - expected) <= 1; }) !=
-                    dark.end());
+            QVERIFY(std::search(dark.begin(),
+                                dark.end(),
+                                foreground.begin(),
+                                foreground.end(),
+                                [](int actual, int expected) { return std::abs(actual - expected) <= 1; })
+                    != dark.end());
         // This tile sees only the minority-colored part of the image.
-        constexpr DocumentBase::RenderTile tile{64, 80, 8, 8};
+        constexpr DocumentBase::RenderTile tile { 64, 80, 8, 8 };
         std::vector<std::uint8_t> tiled(tile.width * tile.height * 4);
-        QVERIFY(document.renderToBuffer({0, width, height, tile}, tiled.data(), tile.width * 4));
+        QVERIFY(document.renderToBuffer({ 0, width, height, tile }, tiled.data(), tile.width * 4));
         for (int y = 0; y < tile.height; ++y)
             for (int x = 0; x < tile.width * 4; ++x)
-                QVERIFY(std::abs(int(tiled[std::size_t(y * tile.width * 4 + x)]) -
-                                 int(dark[std::size_t((y + tile.y) * stride + tile.x * 4 + x)])) <= 2);
+                QVERIFY(std::abs(int(tiled[std::size_t(y * tile.width * 4 + x)])
+                                 - int(dark[std::size_t((y + tile.y) * stride + tile.x * 4 + x)]))
+                        <= 2);
         settings.documentTheme = ::paperbox::model::DocumentTheme::Default;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, dark.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, dark.data(), stride));
         QCOMPARE(dark, original);
     }
 
@@ -528,15 +550,15 @@ class TestPage : public QObject {
         QVERIFY(openDocument(document, path));
         constexpr int width = 612, height = 792, stride = width * 4;
         std::vector<std::uint8_t> original(height * stride), dusk(height * stride);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, original.data(), stride));
-        constexpr DocumentBase::RenderTile tile{100, 290, 200, 100};
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, original.data(), stride));
+        constexpr DocumentBase::RenderTile tile { 100, 290, 200, 100 };
         std::vector<std::uint8_t> nativeTile(tile.width * tile.height * 4);
         if (!kind)
-            QVERIFY(document.renderToBuffer({0, width, height, tile}, nativeTile.data(), tile.width * 4));
+            QVERIFY(document.renderToBuffer({ 0, width, height, tile }, nativeTile.data(), tile.width * 4));
         auto settings = document.settings();
         settings.documentTheme = ::paperbox::model::DocumentTheme::Dusk;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, dusk.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, dusk.data(), stride));
         if (kind) {
             // Scans dim as images. Dark-page vector marks stay unchanged;
             // this fixture's black vectors are unaffected by multiplication.
@@ -551,7 +573,7 @@ class TestPage : public QObject {
         QCOMPARE(dusk[0], std::uint8_t(48));
         QCOMPARE(dusk[1], std::uint8_t(49));
         QCOMPARE(dusk[2], std::uint8_t(52));
-        const std::array<std::uint8_t, 4> foreground{218, 220, 224, 255};
+        const std::array<std::uint8_t, 4> foreground { 218, 220, 224, 255 };
         QVERIFY(std::search(dusk.begin(), dusk.end(), foreground.begin(), foreground.end()) != dusk.end());
         const auto verifyDimmedPixel = [](const auto& themed, const auto& native, std::size_t offset) {
             for (std::size_t channel = 0; channel < 3; ++channel)
@@ -561,13 +583,13 @@ class TestPage : public QObject {
         // Sample the image away from text and interpolation edges.
         verifyDimmedPixel(dusk, original, (220 * width + 120) * 4);
         std::vector<std::uint8_t> tiled(tile.width * tile.height * 4);
-        QVERIFY(document.renderToBuffer({0, width, height, tile}, tiled.data(), tile.width * 4));
+        QVERIFY(document.renderToBuffer({ 0, width, height, tile }, tiled.data(), tile.width * 4));
         // Compare matching native tile requests: image sampling can differ
         // between full-page rendering and tiles.
         verifyDimmedPixel(tiled, nativeTile, (70 * tile.width + 20) * 4);
         settings.documentTheme = ::paperbox::model::DocumentTheme::Default;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, tile}, tiled.data(), tile.width * 4));
+        QVERIFY(document.renderToBuffer({ 0, width, height, tile }, tiled.data(), tile.width * 4));
         QCOMPARE(tiled, nativeTile);
     }
 
@@ -575,8 +597,8 @@ class TestPage : public QObject {
     {
         QTest::addColumn<int>("theme");
         QTest::addColumn<int>("scale");
-        for (int theme : {2, 3})
-            for (int scale : {1, 2})
+        for (int theme : { 2, 3 })
+            for (int scale : { 1, 2 })
                 QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(theme).arg(scale))) << theme << scale;
     }
 
@@ -600,13 +622,16 @@ class TestPage : public QObject {
 
         auto* probe = reinterpret_cast<RasterProbe*>(fz_new_device_of_size(ctx, sizeof(RasterProbe)));
         probe->size = &rasterSize;
-        probe->super.fill_image = [](fz_context*, fz_device* device, fz_image* image, fz_matrix, float,
-                                     fz_color_params) {
-            *reinterpret_cast<RasterProbe*>(device)->size = QSize(image->w, image->h);
-        };
-        auto* device =
-            newThemeDevice(ctx, &probe->super, fz_scale(float(scale), float(scale)), {0, 0, 64 * scale, 64 * scale},
-                           nullptr, static_cast<::paperbox::model::DocumentTheme>(theme));
+        probe->super.fill_image =
+            [](fz_context*, fz_device* device, fz_image* image, fz_matrix, float, fz_color_params) {
+                *reinterpret_cast<RasterProbe*>(device)->size = QSize(image->w, image->h);
+            };
+        auto* device = newThemeDevice(ctx,
+                                      &probe->super,
+                                      fz_scale(float(scale), float(scale)),
+                                      { 0, 0, 64 * scale, 64 * scale },
+                                      nullptr,
+                                      static_cast<::paperbox::model::DocumentTheme>(theme));
         fz_run_page(ctx, page, device, fz_identity, nullptr);
         fz_close_device(ctx, device);
         fz_drop_device(ctx, device);
@@ -620,8 +645,8 @@ class TestPage : public QObject {
     {
         QTest::addColumn<int>("theme");
         QTest::addColumn<int>("kind");
-        const std::array names{"axial-gradient", "tiling-pattern", "gradient-in-pattern", "image-in-pattern"};
-        for (const int theme : {2, 3})
+        const std::array names { "axial-gradient", "tiling-pattern", "gradient-in-pattern", "image-in-pattern" };
+        for (const int theme : { 2, 3 })
             for (int kind = 0; kind < int(names.size()); ++kind) {
                 const auto name = QByteArray(theme == 2 ? "dusk-" : "dark-") + names[std::size_t(kind)];
                 QTest::newRow(name.constData()) << theme << kind;
@@ -639,12 +664,12 @@ class TestPage : public QObject {
         QVERIFY(openDocument(document, path));
         constexpr int width = 128, stride = width * 4;
         std::vector<std::uint8_t> original(width * stride), themed(width * stride);
-        QVERIFY(document.renderToBuffer({0, width, width, std::nullopt}, original.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, width, std::nullopt }, original.data(), stride));
         auto settings = document.settings();
         settings.documentTheme = static_cast<::paperbox::model::DocumentTheme>(theme);
         document.setSettings(settings);
         std::string error;
-        QVERIFY2(document.renderToBuffer({0, width, width, std::nullopt}, themed.data(), stride, &error),
+        QVERIFY2(document.renderToBuffer({ 0, width, width, std::nullopt }, themed.data(), stride, &error),
                  error.c_str());
         QVERIFY(themed != original);
         if (kind == 3) {
@@ -659,21 +684,22 @@ class TestPage : public QObject {
             // Both the direct and patterned gradient must retain contrast.
             QVERIFY(int(themed[(100 * width + 70) * 4]) - int(themed[(100 * width + 10) * 4]) > 60);
         }
-        constexpr DocumentBase::RenderTile tile{13, 87, 31, 25};
+        constexpr DocumentBase::RenderTile tile { 13, 87, 31, 25 };
         constexpr int tileStride = tile.width * 4 + 8;
         std::vector<std::uint8_t> tiled(tile.height * tileStride, 0xAB);
-        QVERIFY2(document.renderToBuffer({0, width, width, tile}, tiled.data(), tileStride, &error), error.c_str());
+        QVERIFY2(document.renderToBuffer({ 0, width, width, tile }, tiled.data(), tileStride, &error), error.c_str());
         for (int y = 0; y < tile.height; ++y) {
             for (int x = 0; x < tile.width * 4; ++x)
-                QVERIFY(std::abs(int(tiled[std::size_t(y * tileStride + x)]) -
-                                 int(themed[std::size_t((y + tile.y) * stride + tile.x * 4 + x)])) <= 2);
+                QVERIFY(std::abs(int(tiled[std::size_t(y * tileStride + x)])
+                                 - int(themed[std::size_t((y + tile.y) * stride + tile.x * 4 + x)]))
+                        <= 2);
             for (int x = tile.width * 4; x < tileStride; ++x)
                 QCOMPARE(tiled[std::size_t(y * tileStride + x)], std::uint8_t(0xAB));
         }
         settings.documentTheme = ::paperbox::model::DocumentTheme::Default;
         document.setSettings(settings);
         std::vector<std::uint8_t> restored(width * stride);
-        QVERIFY(document.renderToBuffer({0, width, width, std::nullopt}, restored.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, width, std::nullopt }, restored.data(), stride));
         QCOMPARE(restored, original);
     }
 
@@ -698,15 +724,21 @@ class TestPage : public QObject {
         QFETCH(bool, dark);
         paperbox::worker::engine::PdfDocument owner;
         // Cover short rows, vectorized rows with a scalar tail, and padding.
-        for (const int width : {2, 68}) {
+        for (const int width : { 2, 68 }) {
             const int stride = width * 4 + 8;
             QByteArray pixels(2 * stride, '\xab');
             for (int y = 0; y < 2; ++y)
                 for (int x = 0; x < width; ++x)
                     std::copy_n(rgba.constData() + ((y * width + x) % 4) * 4, 4, pixels.data() + y * stride + x * 4);
             const auto original = pixels;
-            auto* pixmap = fz_new_pixmap_with_data(owner.context(), fz_device_rgb(owner.context()), width, 2, nullptr,
-                                                   1, stride, reinterpret_cast<unsigned char*>(pixels.data()));
+            auto* pixmap = fz_new_pixmap_with_data(owner.context(),
+                                                   fz_device_rgb(owner.context()),
+                                                   width,
+                                                   2,
+                                                   nullptr,
+                                                   1,
+                                                   stride,
+                                                   reinterpret_cast<unsigned char*>(pixels.data()));
             const bool result = paperbox::worker::engine::isMostlyDarkPixmap(owner.context(), pixmap);
             fz_drop_pixmap(owner.context(), pixmap);
             QCOMPARE(result, dark);
@@ -735,18 +767,19 @@ class TestPage : public QObject {
         QVERIFY(openDocument(document, path));
         constexpr int width = 153, height = 198, stride = width * 4;
         std::vector<std::uint8_t> original(height * stride), themed(height * stride);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, original.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, original.data(), stride));
         auto settings = document.settings();
         settings.documentTheme = ::paperbox::model::DocumentTheme::Dusk;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, themed.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, themed.data(), stride));
         QCOMPARE(themed == original, preserved);
         // The top tile can be white even when the page is predominantly black.
-        const DocumentBase::RenderTile tile{10, 10, 50, 30};
+        const DocumentBase::RenderTile tile { 10, 10, 50, 30 };
         std::vector<std::uint8_t> tiled(tile.width * tile.height * 4);
-        QVERIFY(document.renderToBuffer({0, width, height, tile}, tiled.data(), tile.width * 4));
+        QVERIFY(document.renderToBuffer({ 0, width, height, tile }, tiled.data(), tile.width * 4));
         for (int y = 0; y < tile.height; ++y)
-            QVERIFY(std::equal(tiled.begin() + y * tile.width * 4, tiled.begin() + (y + 1) * tile.width * 4,
+            QVERIFY(std::equal(tiled.begin() + y * tile.width * 4,
+                               tiled.begin() + (y + 1) * tile.width * 4,
                                themed.begin() + ((y + tile.y) * width + tile.x) * 4));
     }
 
@@ -763,7 +796,8 @@ class TestPage : public QObject {
         using namespace paperbox::worker::engine;
         PdfDocument document;
         const auto path = m_tempDir.filePath("image-heavy-page.pdf");
-        createTextPDF(document.context(), path,
+        createTextPDF(document.context(),
+                      path,
                       "1 g 0 0 612 792 re f "
                       "q 500 0 0 600 56 140 cm BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 50> EI Q");
         QVERIFY(openDocument(document, path));
@@ -772,7 +806,7 @@ class TestPage : public QObject {
         document.setSettings(settings);
         constexpr int width = 153, height = 198, stride = width * 4;
         std::vector<std::uint8_t> pixels(height * stride);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, pixels.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, pixels.data(), stride));
         const auto paper = ::paperbox::model::theme_color::splitRgb(
             ::paperbox::model::theme_color::getBackground(settings.documentTheme));
         for (std::size_t channel = 0; channel < paper.size(); ++channel)
@@ -806,16 +840,16 @@ class TestPage : public QObject {
         annotation.x1 = .9;
         annotation.y1 = .6;
         annotation.color = color;
-        annotation.extras.quads.push_back({{.1, .4}, {.9, .4}, {.9, .6}, {.1, .6}});
+        annotation.extras.quads.push_back({ { .1, .4 }, { .9, .4 }, { .9, .6 }, { .1, .6 } });
         std::int32_t object = -1;
         QVERIFY(document.addAnnotation(0, annotation, &object));
         constexpr int width = 153, height = 198, stride = width * 4;
         std::vector<std::uint8_t> original(height * stride), themed(height * stride);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, original.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, original.data(), stride));
         auto settings = document.settings();
         settings.documentTheme = static_cast<::paperbox::model::DocumentTheme>(theme);
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, themed.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, themed.data(), stride));
         // Highlighted paper stays dark, while the text remains light.
         const auto background = std::size_t(85 * stride + 20 * 4);
         for (std::size_t channel = 0; channel < 3; ++channel)
@@ -825,16 +859,17 @@ class TestPage : public QObject {
             for (int x = 25; x < 65; ++x)
                 brightest = std::max(brightest, int(themed[std::size_t(y * stride + x * 4)]));
         QVERIFY(brightest > 150);
-        constexpr DocumentBase::RenderTile tile{16, 80, 56, 32};
+        constexpr DocumentBase::RenderTile tile { 16, 80, 56, 32 };
         std::vector<std::uint8_t> tiled(tile.width * tile.height * 4);
-        QVERIFY(document.renderToBuffer({0, width, height, tile}, tiled.data(), tile.width * 4));
+        QVERIFY(document.renderToBuffer({ 0, width, height, tile }, tiled.data(), tile.width * 4));
         for (int y = 0; y < tile.height; ++y)
             for (int x = 0; x < tile.width * 4; ++x)
-                QVERIFY(std::abs(int(tiled[std::size_t(y * tile.width * 4 + x)]) -
-                                 int(themed[std::size_t((y + tile.y) * stride + tile.x * 4 + x)])) <= 2);
+                QVERIFY(std::abs(int(tiled[std::size_t(y * tile.width * 4 + x)])
+                                 - int(themed[std::size_t((y + tile.y) * stride + tile.x * 4 + x)]))
+                        <= 2);
         settings.documentTheme = ::paperbox::model::DocumentTheme::Default;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, themed.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, themed.data(), stride));
         QCOMPARE(themed, original);
     }
 
@@ -861,20 +896,20 @@ class TestPage : public QObject {
         auto* page = pdf_load_page(ctx, pdf, 0);
         auto* annot = pdf_create_annot(ctx, page, static_cast<enum pdf_annot_type>(type));
         if (type == PDF_ANNOT_HIGHLIGHT) {
-            const auto quad = fz_quad_from_rect({20, 20, 60, 60});
+            const auto quad = fz_quad_from_rect({ 20, 20, 60, 60 });
             pdf_set_annot_quad_points(ctx, annot, 1, &quad);
         } else
-            pdf_set_annot_rect(ctx, annot, {20, 20, 60, 60});
+            pdf_set_annot_rect(ctx, annot, { 20, 20, 60, 60 });
         auto* resources = pdf_new_dict(ctx, pdf, 1);
         pdf_dict_putp_drop(ctx, resources, "ExtGState/B/BM", pdf_new_name(ctx, blend.constData()));
         constexpr char commands[] = "/B gs 1 1 0 rg 0 0 40 40 re f";
         auto* contents =
             fz_new_buffer_from_copied_data(ctx, reinterpret_cast<const unsigned char*>(commands), sizeof(commands) - 1);
-        pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, {0, 0, 40, 40}, resources, contents);
+        pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, { 0, 0, 40, 40 }, resources, contents);
         fz_drop_buffer(ctx, contents);
         pdf_drop_obj(ctx, resources);
-        const auto info = inspectThemePage(ctx, &page->super, fz_bound_page(ctx, &page->super),
-                                           ::paperbox::model::DocumentTheme::Dark, nullptr);
+        const auto info = inspectThemePage(
+            ctx, &page->super, fz_bound_page(ctx, &page->super), ::paperbox::model::DocumentTheme::Dark, nullptr);
         pdf_drop_annot(ctx, annot);
         fz_drop_page(ctx, &page->super);
         QVERIFY(info.needsCompositing);
@@ -903,28 +938,32 @@ class TestPage : public QObject {
         QVERIFY(createBlendPdf(document.context(), path, blend, alpha, knockout));
         QVERIFY(openDocument(document, path));
         auto* page = fz_load_page(document.context(), document.document(), 0);
-        const auto info = inspectThemePage(document.context(), page, fz_bound_page(document.context(), page),
-                                           ::paperbox::model::DocumentTheme::Dark, nullptr);
+        const auto info = inspectThemePage(document.context(),
+                                           page,
+                                           fz_bound_page(document.context(), page),
+                                           ::paperbox::model::DocumentTheme::Dark,
+                                           nullptr);
         fz_drop_page(document.context(), page);
         QVERIFY(info.needsCompositing);
         QVERIFY(!info.mostlyDark);
         constexpr int width = 64, stride = width * 4;
         std::vector<std::uint8_t> expected(width * stride), actual(width * stride);
-        QVERIFY(document.renderToBuffer({0, width, width, std::nullopt}, expected.data(), stride));
-        auto* pixmap = fz_new_pixmap_with_data(document.context(), fz_device_rgb(document.context()), width, width,
-                                               nullptr, 1, stride, expected.data());
+        QVERIFY(document.renderToBuffer({ 0, width, width, std::nullopt }, expected.data(), stride));
+        auto* pixmap = fz_new_pixmap_with_data(
+            document.context(), fz_device_rgb(document.context()), width, width, nullptr, 1, stride, expected.data());
         applyDocumentTheme(document.context(), pixmap, ::paperbox::model::DocumentTheme::Dark, nullptr);
         fz_drop_pixmap(document.context(), pixmap);
         auto settings = document.settings();
         settings.documentTheme = ::paperbox::model::DocumentTheme::Dark;
         document.setSettings(settings);
-        QVERIFY(document.renderToBuffer({0, width, width, std::nullopt}, actual.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, width, std::nullopt }, actual.data(), stride));
         QCOMPARE(actual, expected);
-        constexpr DocumentBase::RenderTile tile{13, 29, 25, 25};
+        constexpr DocumentBase::RenderTile tile { 13, 29, 25, 25 };
         std::vector<std::uint8_t> tiled(tile.width * tile.height * 4);
-        QVERIFY(document.renderToBuffer({0, width, width, tile}, tiled.data(), tile.width * 4));
+        QVERIFY(document.renderToBuffer({ 0, width, width, tile }, tiled.data(), tile.width * 4));
         for (int y = 0; y < tile.height; ++y)
-            QVERIFY(std::equal(tiled.data() + y * tile.width * 4, tiled.data() + (y + 1) * tile.width * 4,
+            QVERIFY(std::equal(tiled.data() + y * tile.width * 4,
+                               tiled.data() + (y + 1) * tile.width * 4,
                                expected.data() + (y + tile.y) * stride + tile.x * 4));
     }
 
@@ -932,7 +971,7 @@ class TestPage : public QObject {
     {
         QTest::addColumn<int>("theme");
         QTest::addColumn<QByteArray>("color");
-        for (const auto theme : {::paperbox::model::DocumentTheme::Dusk, ::paperbox::model::DocumentTheme::Dark}) {
+        for (const auto theme : { ::paperbox::model::DocumentTheme::Dusk, ::paperbox::model::DocumentTheme::Dark }) {
             const auto name =
                 theme == ::paperbox::model::DocumentTheme::Dusk ? QByteArray("dusk-") : QByteArray("dark-");
             QTest::newRow((name + "blue").constData()) << int(theme) << QByteArray("0 0 1");
@@ -955,7 +994,7 @@ class TestPage : public QObject {
         document.setSettings(settings);
         constexpr int width = 153, height = 198, stride = width * 4;
         std::vector<std::uint8_t> pixels(height * stride);
-        QVERIFY(document.renderToBuffer({0, width, height, std::nullopt}, pixels.data(), stride));
+        QVERIFY(document.renderToBuffer({ 0, width, height, std::nullopt }, pixels.data(), stride));
         const auto* pixel = pixels.data() + 85 * stride + 35 * 4;
         QVERIFY((54 * pixel[0] + 183 * pixel[1] + 19 * pixel[2]) / 256 >= 139);
         QVERIFY(pixel[2] > pixel[1]);
@@ -971,8 +1010,14 @@ class TestPage : public QObject {
             pixels[level * 4] = pixels[level * 4 + 1] = static_cast<char>(level);
             pixels[level * 4 + 2] = pixels[level * 4 + 3] = char(255);
         }
-        auto* pixmap = fz_new_pixmap_with_data(owner.context(), fz_device_rgb(owner.context()), 256, 1, nullptr, 1,
-                                               256 * 4, reinterpret_cast<unsigned char*>(pixels.data()));
+        auto* pixmap = fz_new_pixmap_with_data(owner.context(),
+                                               fz_device_rgb(owner.context()),
+                                               256,
+                                               1,
+                                               nullptr,
+                                               1,
+                                               256 * 4,
+                                               reinterpret_cast<unsigned char*>(pixels.data()));
         applyDocumentTheme(owner.context(), pixmap, ::paperbox::model::DocumentTheme::Dark, nullptr);
         fz_drop_pixmap(owner.context(), pixmap);
         // Blue text coverage must blend smoothly into the paper, without a threshold jump.
@@ -1002,20 +1047,29 @@ class TestPage : public QObject {
         QFETCH(QByteArray, expected);
         paperbox::worker::engine::PdfDocument owner;
         auto pixels = QByteArray::fromHex("ffffffff000000ffff0000ffabababab");
-        auto* pixmap = fz_new_pixmap_with_data(owner.context(), fz_device_rgb(owner.context()), 3, 1, nullptr, 1, 16,
+        auto* pixmap = fz_new_pixmap_with_data(owner.context(),
+                                               fz_device_rgb(owner.context()),
+                                               3,
+                                               1,
+                                               nullptr,
+                                               1,
+                                               16,
                                                reinterpret_cast<unsigned char*>(pixels.data()));
-        paperbox::worker::engine::applyDocumentTheme(owner.context(), pixmap,
-                                                     static_cast<::paperbox::model::DocumentTheme>(theme), nullptr);
+        paperbox::worker::engine::applyDocumentTheme(
+            owner.context(), pixmap, static_cast<::paperbox::model::DocumentTheme>(theme), nullptr);
         int cancellation = 0;
         if (theme != 0) {
-            fz_cookie cookie{};
+            fz_cookie cookie { };
             cookie.abort = 1;
             fz_try(owner.context())
             {
                 paperbox::worker::engine::applyDocumentTheme(
                     owner.context(), pixmap, static_cast<::paperbox::model::DocumentTheme>(theme), &cookie);
             }
-            fz_catch(owner.context()) { cancellation = fz_caught(owner.context()); }
+            fz_catch(owner.context())
+            {
+                cancellation = fz_caught(owner.context());
+            }
         }
         fz_drop_pixmap(owner.context(), pixmap);
         QCOMPARE(cancellation, theme == 0 ? 0 : FZ_ERROR_ABORT);
@@ -1053,30 +1107,31 @@ class TestPage : public QObject {
         QVERIFY2(document->openFd(::dup(source.handle()), path.toStdString(), &error), error.c_str());
         constexpr int width = 160, height = 200, stride = width * 4;
         std::vector<std::uint8_t> original(height * stride);
-        QVERIFY2(document->renderToBuffer({0, width, height, std::nullopt}, original.data(), stride, &error),
+        QVERIFY2(document->renderToBuffer({ 0, width, height, std::nullopt }, original.data(), stride, &error),
                  error.c_str());
         // Printing uses savePdfFd rather than the themed viewing renderer.
         const auto renderPrintOutput = [&](std::vector<std::uint8_t>& pixels) {
             QTemporaryFile output;
-            if (!output.open() || !printDocument(*document, ::dup(output.handle()), {0}, &error) || !output.seek(0))
+            if (!output.open() || !printDocument(*document, ::dup(output.handle()), { 0 }, &error) || !output.seek(0))
                 return false;
             PdfDocument printed;
             if (!printed.openFd(::dup(output.handle()), "print.pdf", &error))
                 return false;
             pixels.resize(height * stride);
-            return printed.renderToBuffer({0, width, height, std::nullopt}, pixels.data(), stride, &error);
+            return printed.renderToBuffer({ 0, width, height, std::nullopt }, pixels.data(), stride, &error);
         };
         std::vector<std::uint8_t> originalPrint;
         QVERIFY2(renderPrintOutput(originalPrint), error.c_str());
         const int count = document->pageCount();
-        for (const auto theme : {::paperbox::model::DocumentTheme::Dark, ::paperbox::model::DocumentTheme::Twilight,
-                                 ::paperbox::model::DocumentTheme::Dusk}) {
+        for (const auto theme : { ::paperbox::model::DocumentTheme::Dark,
+                                  ::paperbox::model::DocumentTheme::Twilight,
+                                  ::paperbox::model::DocumentTheme::Dusk }) {
             auto settings = document->settings();
             settings.documentTheme = theme;
             document->setSettings(settings);
             QCOMPARE(document->pageCount(), count);
             std::vector<std::uint8_t> themed(height * stride);
-            QVERIFY2(document->renderToBuffer({0, width, height, std::nullopt}, themed.data(), stride, &error),
+            QVERIFY2(document->renderToBuffer({ 0, width, height, std::nullopt }, themed.data(), stride, &error),
                      error.c_str());
             QVERIFY(themed != original);
             std::vector<std::uint8_t> themedPrint;
@@ -1084,29 +1139,29 @@ class TestPage : public QObject {
             QCOMPARE(themedPrint, originalPrint);
             constexpr int paddedStride = stride + 8;
             std::vector<std::uint8_t> padded(height * paddedStride, 0xAB);
-            QVERIFY2(document->renderToBuffer({0, width, height, std::nullopt}, padded.data(), paddedStride, &error),
+            QVERIFY2(document->renderToBuffer({ 0, width, height, std::nullopt }, padded.data(), paddedStride, &error),
                      error.c_str());
             for (int y = 0; y < height; ++y) {
-                QVERIFY(std::equal(themed.begin() + y * stride, themed.begin() + (y + 1) * stride,
-                                   padded.begin() + y * paddedStride));
+                QVERIFY(std::equal(
+                    themed.begin() + y * stride, themed.begin() + (y + 1) * stride, padded.begin() + y * paddedStride));
                 for (int x = stride; x < paddedStride; ++x)
                     QCOMPARE(padded[static_cast<std::size_t>(y * paddedStride + x)], std::uint8_t(0xAB));
             }
-            const DocumentBase::RenderTile tile{31, 37, 65, 89};
+            const DocumentBase::RenderTile tile { 31, 37, 65, 89 };
             std::vector<std::uint8_t> tiled(static_cast<std::size_t>(tile.width * tile.height * 4));
-            QVERIFY2(document->renderToBuffer({0, width, height, tile}, tiled.data(), tile.width * 4, &error),
+            QVERIFY2(document->renderToBuffer({ 0, width, height, tile }, tiled.data(), tile.width * 4, &error),
                      error.c_str());
             for (int y = 0; y < tile.height; ++y)
                 for (int x = 0; x < tile.width * 4; ++x)
-                    QVERIFY(std::abs(int(tiled[static_cast<std::size_t>(y * tile.width * 4 + x)]) -
-                                     int(themed[static_cast<std::size_t>((y + tile.y) * stride + tile.x * 4 + x)])) <=
-                            2);
+                    QVERIFY(std::abs(int(tiled[static_cast<std::size_t>(y * tile.width * 4 + x)])
+                                     - int(themed[static_cast<std::size_t>((y + tile.y) * stride + tile.x * 4 + x)]))
+                            <= 2);
         }
         auto settings = document->settings();
         settings.documentTheme = ::paperbox::model::DocumentTheme::Default;
         document->setSettings(settings);
         std::vector<std::uint8_t> restored(height * stride);
-        QVERIFY2(document->renderToBuffer({0, width, height, std::nullopt}, restored.data(), stride, &error),
+        QVERIFY2(document->renderToBuffer({ 0, width, height, std::nullopt }, restored.data(), stride, &error),
                  error.c_str());
         QCOMPARE(restored, original);
     }
@@ -1137,13 +1192,13 @@ class TestPage : public QObject {
         QFETCH(bool, hasNextLine);
         QFETCH(bool, expectedSkip);
 
-        fz_stext_line line{};
+        fz_stext_line line { };
         line.flags = static_cast<decltype(line.flags)>(lineFlags);
-        fz_stext_char next{};
-        fz_stext_line nextLine{};
+        fz_stext_char next { };
+        fz_stext_line nextLine { };
         nextLine.first_char = &next;
         line.next = hasNextLine ? &nextLine : nullptr;
-        fz_stext_char character{};
+        fz_stext_char character { };
         character.c = codepoint;
         character.next = hasNext ? &next : nullptr;
 
@@ -1233,15 +1288,17 @@ class TestPage : public QObject {
         QVERIFY(openDocument(document, m_multiPagePath));
         std::string error;
         std::vector<std::uint8_t> buffer(400 * 600 * 4);
-        QVERIFY2(document.renderToBuffer({0, 400, 600, std::nullopt}, buffer.data(), 400 * 4, &error), error.c_str());
+        QVERIFY2(document.renderToBuffer({ 0, 400, 600, std::nullopt }, buffer.data(), 400 * 4, &error), error.c_str());
         // The fixture is a blank page: every RGBA byte must be opaque white.
         QVERIFY(std::all_of(buffer.begin(), buffer.end(), [](auto byte) { return byte == 255; }));
 
         std::vector<std::uint8_t> tileBuffer(200 * 300 * 4);
-        QVERIFY2(
-            document.renderToBuffer({0, 400, 600, paperbox::worker::engine::DocumentBase::RenderTile{0, 0, 200, 300}},
-                                    tileBuffer.data(), 200 * 4, &error),
-            error.c_str());
+        QVERIFY2(document.renderToBuffer(
+                     { 0, 400, 600, paperbox::worker::engine::DocumentBase::RenderTile { 0, 0, 200, 300 } },
+                     tileBuffer.data(),
+                     200 * 4,
+                     &error),
+                 error.c_str());
         QVERIFY(std::all_of(tileBuffer.begin(), tileBuffer.end(), [](auto byte) { return byte == 255; }));
     }
 
@@ -1311,9 +1368,11 @@ class TestPage : public QObject {
         QVERIFY(entries[static_cast<std::size_t>(locked)].locked);
         const auto render = [&] {
             QImage image(612, 792, QImage::Format_RGBA8888);
-            if (!document.renderToBuffer({0, 612, 792, std::nullopt}, image.bits(),
-                                         static_cast<std::size_t>(image.bytesPerLine()), &error))
-                return QImage{};
+            if (!document.renderToBuffer({ 0, 612, 792, std::nullopt },
+                                         image.bits(),
+                                         static_cast<std::size_t>(image.bytesPerLine()),
+                                         &error))
+                return QImage { };
             return image;
         };
         const auto original = render();
@@ -1339,7 +1398,7 @@ class TestPage : public QObject {
         entries = document.layers();
         QVERIFY(!entries[static_cast<std::size_t>(variantA)].selected);
         QVERIFY(entries[static_cast<std::size_t>(variantB)].selected);
-        for (int id : {-1, 999, locked, label}) {
+        for (int id : { -1, 999, locked, label }) {
             error.clear();
             QVERIFY(!document.setLayer(id, false, &error));
             QVERIFY(!error.empty());
@@ -1355,7 +1414,8 @@ class TestPage : public QObject {
         const auto full = render();
         QImage tile(240, 112, QImage::Format_RGBA8888);
         QVERIFY(document.renderToBuffer(
-            {0, 612, 792, paperbox::worker::engine::DocumentBase::RenderTile{48, 128, 240, 112}}, tile.bits(),
+            { 0, 612, 792, paperbox::worker::engine::DocumentBase::RenderTile { 48, 128, 240, 112 } },
+            tile.bits(),
             static_cast<std::size_t>(tile.bytesPerLine())));
         QCOMPARE(tile, full.copy(48, 128, 240, 112));
 
@@ -1386,17 +1446,19 @@ class TestPage : public QObject {
         // Cyan beneath an overprinting yellow rectangle: the overlap should
         // retain cyan when simulated, rather than knock it out.
         const QByteArray content = spot
-                                       ? QByteArray("1 0 0 0 k 10 10 60 60 re f /OP gs /Spot cs 1 scn 40 40 50 50 re f")
-                                       : QByteArray("1 0 0 0 k 10 10 60 60 re f /OP gs 0 0 1 0 k 40 40 50 50 re f");
-        const QList<QByteArray> objects{
-            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            ? QByteArray("1 0 0 0 k 10 10 60 60 re f /OP gs /Spot cs 1 scn 40 40 50 50 re f")
+            : QByteArray("1 0 0 0 k 10 10 60 60 re f /OP gs 0 0 1 0 k 40 40 50 50 re f");
+        const QList<QByteArray> objects {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << "
-            "/ExtGState << /OP << /Type /ExtGState /OP true /op true /OPM 1 >> >> " +
-                (spot ? QByteArray("/ColorSpace << /Spot [/Separation /Yellow /DeviceCMYK "
-                                   "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0 1 0] /N 1 >>] >> ")
-                      : QByteArray()) +
-                ">> /Contents 4 0 R >>",
-            "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream"};
+            "/ExtGState << /OP << /Type /ExtGState /OP true /op true /OPM 1 >> >> "
+                + (spot ? QByteArray("/ColorSpace << /Spot [/Separation /Yellow /DeviceCMYK "
+                                     "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0 1 0] /N 1 >>] >> ")
+                        : QByteArray())
+                + ">> /Contents 4 0 R >>",
+            "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream"
+        };
         QByteArray pdf("%PDF-1.7\n");
         QList<qsizetype> offsets;
         for (qsizetype i = 0; i < objects.size(); ++i) {
@@ -1423,12 +1485,12 @@ class TestPage : public QObject {
         constexpr int stride = width * 4;
         std::vector<std::uint8_t> disabled(width * stride);
         std::string error;
-        QVERIFY2(document.renderToBuffer({0, width, width, std::nullopt}, disabled.data(), stride, &error),
+        QVERIFY2(document.renderToBuffer({ 0, width, width, std::nullopt }, disabled.data(), stride, &error),
                  error.c_str());
         settings.overprintSimulation = true;
         document.setSettings(settings);
         std::vector<std::uint8_t> enabled(width * stride);
-        QVERIFY2(document.renderToBuffer({0, width, width, std::nullopt}, enabled.data(), stride, &error),
+        QVERIFY2(document.renderToBuffer({ 0, width, width, std::nullopt }, enabled.data(), stride, &error),
                  error.c_str());
         const auto overlap = static_cast<std::size_t>((50 * width + 50) * 4);
         QVERIFY(enabled[overlap] + 30 < disabled[overlap]);
@@ -1440,7 +1502,7 @@ class TestPage : public QObject {
         QCOMPARE(enabled[3], std::uint8_t(255));
         constexpr int paddedStride = stride + 12;
         std::vector<std::uint8_t> padded(width * paddedStride, 0xAB);
-        QVERIFY2(document.renderToBuffer({0, width, width, std::nullopt}, padded.data(), paddedStride, &error),
+        QVERIFY2(document.renderToBuffer({ 0, width, width, std::nullopt }, padded.data(), paddedStride, &error),
                  error.c_str());
         for (int y = 0; y < width; ++y) {
             for (int x = 0; x < stride; ++x)
@@ -1451,10 +1513,13 @@ class TestPage : public QObject {
         }
         constexpr int tileSize = 40;
         std::vector<std::uint8_t> tile(tileSize * tileSize * 4);
-        QVERIFY2(document.renderToBuffer(
-                     {0, width, width, paperbox::worker::engine::DocumentBase::RenderTile{30, 30, tileSize, tileSize}},
-                     tile.data(), tileSize * 4, &error),
-                 error.c_str());
+        QVERIFY2(
+            document.renderToBuffer(
+                { 0, width, width, paperbox::worker::engine::DocumentBase::RenderTile { 30, 30, tileSize, tileSize } },
+                tile.data(),
+                tileSize * 4,
+                &error),
+            error.c_str());
         for (int y = 0; y < tileSize; ++y)
             for (int x = 0; x < tileSize * 4; ++x)
                 QCOMPARE(tile[static_cast<std::size_t>(y * tileSize * 4 + x)],
@@ -1462,7 +1527,7 @@ class TestPage : public QObject {
         settings.overprintSimulation = false;
         document.setSettings(settings);
         std::vector<std::uint8_t> restored(width * stride);
-        QVERIFY2(document.renderToBuffer({0, width, width, std::nullopt}, restored.data(), stride, &error),
+        QVERIFY2(document.renderToBuffer({ 0, width, width, std::nullopt }, restored.data(), stride, &error),
                  error.c_str());
         QVERIFY(restored == disabled);
     }
@@ -1472,17 +1537,18 @@ class TestPage : public QObject {
         paperbox::worker::engine::PdfDocument document;
         QVERIFY(openDocument(document, m_textPath));
         std::vector<std::uint8_t> buffer(400 * 400 * 4);
-        for (const auto& request : {paperbox::worker::engine::DocumentBase::RenderRequest{0, 0, 100, std::nullopt},
-                                    paperbox::worker::engine::DocumentBase::RenderRequest{0, -1, 100, std::nullopt},
-                                    paperbox::worker::engine::DocumentBase::RenderRequest{0, 100, 0, std::nullopt}}) {
+        for (const auto& request :
+             { paperbox::worker::engine::DocumentBase::RenderRequest { 0, 0, 100, std::nullopt },
+               paperbox::worker::engine::DocumentBase::RenderRequest { 0, -1, 100, std::nullopt },
+               paperbox::worker::engine::DocumentBase::RenderRequest { 0, 100, 0, std::nullopt } }) {
             std::string error;
             QVERIFY(!document.renderToBuffer(request, buffer.data(), 400 * 4, &error));
             QCOMPARE(error, std::string("render dimensions are invalid"));
         }
         std::vector<std::uint8_t> first(120 * 160 * 4);
         std::vector<std::uint8_t> second(120 * 160 * 4);
-        QVERIFY(document.renderToBuffer({0, 120, 160, std::nullopt}, first.data(), 120 * 4));
-        QVERIFY(document.renderToBuffer({0, 120, 160, std::nullopt}, second.data(), 120 * 4));
+        QVERIFY(document.renderToBuffer({ 0, 120, 160, std::nullopt }, first.data(), 120 * 4));
+        QVERIFY(document.renderToBuffer({ 0, 120, 160, std::nullopt }, second.data(), 120 * 4));
         QCOMPARE(first, second);
     }
 
@@ -1495,7 +1561,7 @@ class TestPage : public QObject {
         std::vector<std::uint8_t> buffer(40 * 60 * 4);
         std::string error;
         const auto render = [&](int page) {
-            return document.renderToBuffer({page, 40, 60, std::nullopt}, buffer.data(), 40 * 4, &error);
+            return document.renderToBuffer({ page, 40, 60, std::nullopt }, buffer.data(), 40 * 4, &error);
         };
 
         QVERIFY2(render(0), error.c_str());
@@ -1537,7 +1603,7 @@ class TestPage : public QObject {
         const auto render = [&document](std::vector<std::uint8_t>& pixels) {
             std::string error;
             pixels.resize(120 * 160 * 4);
-            return document.renderToBuffer({0, 120, 160, std::nullopt}, pixels.data(), 120 * 4, &error);
+            return document.renderToBuffer({ 0, 120, 160, std::nullopt }, pixels.data(), 120 * 4, &error);
         };
 
         std::vector<std::uint8_t> before;
@@ -1552,7 +1618,7 @@ class TestPage : public QObject {
         annotation.x1 = .5;
         annotation.y1 = .3;
         annotation.color = 0xffff0000U;
-        annotation.extras.quads.push_back({{.1, .2}, {.5, .2}, {.5, .3}, {.1, .3}});
+        annotation.extras.quads.push_back({ { .1, .2 }, { .5, .2 }, { .5, .3 }, { .1, .3 } });
         std::int32_t object = -1;
         std::string error;
         QVERIFY2(document.addAnnotation(0, annotation, &object, &error), error.c_str());
@@ -1579,7 +1645,7 @@ class TestPage : public QObject {
         std::vector<std::uint8_t> buffer(40 * 60 * 4);
         std::string error;
         for (int page = 0; page < 3; ++page) {
-            QVERIFY2(document.renderToBuffer({page, 40, 60, std::nullopt}, buffer.data(), 40 * 4, &error),
+            QVERIFY2(document.renderToBuffer({ page, 40, 60, std::nullopt }, buffer.data(), 40 * 4, &error),
                      error.c_str());
             QVERIFY(document.isPageCached(page));
         }
@@ -1696,8 +1762,8 @@ class TestPage : public QObject {
             pdf_drop_page(context, page);
             page = nullptr;
             pdf_obj* pageObject = pdf_lookup_page_obj(context, pdfDocument, 1);
-            pdf_dict_put_rect(context, pageObject, PDF_NAME(MediaBox), {10, 20, 510, 620});
-            pdf_dict_put_rect(context, pageObject, PDF_NAME(CropBox), {110, 120, 410, 520});
+            pdf_dict_put_rect(context, pageObject, PDF_NAME(MediaBox), { 10, 20, 510, 620 });
+            pdf_dict_put_rect(context, pageObject, PDF_NAME(CropBox), { 110, 120, 410, 520 });
             pdf_dict_put_int(context, pageObject, PDF_NAME(Rotate), 90);
         }
         fz_always(context)
@@ -1705,7 +1771,10 @@ class TestPage : public QObject {
             if (page)
                 pdf_drop_page(context, page);
         }
-        fz_catch(context) { QFAIL(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            QFAIL(fz_caught_message(context));
+        }
 
         const auto transformed = document.resolveLink("#page=2&zoom=nan,260,320");
         QVERIFY(transformed.valid);

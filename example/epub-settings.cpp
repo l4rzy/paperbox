@@ -11,7 +11,7 @@ int main(int argc, char** argv)
     }
 
     paperbox::WorkerClient client;
-    if (const auto started = client.startSession({.binary = argv[1]}); !started) {
+    if (const auto started = client.startSession({ .binary = argv[1] }); !started) {
         std::cerr << started.error().message << '\n';
         return 1;
     }
@@ -28,7 +28,7 @@ int main(int argc, char** argv)
         std::cerr << applied.error().message << '\n';
         return 1;
     }
-    const auto document = client.open(argv[2], {.type = model::DocumentType::Epub});
+    const auto document = client.open(argv[2], { .type = model::DocumentType::Epub });
     if (!document) {
         std::cerr << document.error().message << '\n';
         return 1;

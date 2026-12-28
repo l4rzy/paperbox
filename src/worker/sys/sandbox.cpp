@@ -48,11 +48,11 @@ Status reportLinuxStatus(const LinuxStatus& activation, bool disabled = false)
     result.platform = "linux";
     result.profile = activation.namespacesInherited ? "paperbox.linux.bwrap.v1" : "paperbox.linux.v1";
     const auto add = [&](std::string id, ProtectionCategory category, std::optional<bool> active, bool required) {
-        const auto state = disabled  ? ProtectionState::Disabled
-                           : !active ? ProtectionState::Unknown
-                           : *active ? ProtectionState::Enforced
-                                     : ProtectionState::Failed;
-        result.protections.push_back({std::move(id), category, state, required, {}, {}});
+        const auto state = disabled ? ProtectionState::Disabled
+            : !active               ? ProtectionState::Unknown
+            : *active               ? ProtectionState::Enforced
+                                    : ProtectionState::Failed;
+        result.protections.push_back({ std::move(id), category, state, required, { }, { } });
     };
     add("linux.no_new_privileges", ProtectionCategory::Process, activation.noNewPrivileges, true);
     add("linux.namespaces", ProtectionCategory::Process, activation.linuxNamespace, true);
@@ -147,13 +147,12 @@ bool activateLandlock(const std::vector<std::string>& readOnlyDirectories, Linux
 
     // Define access classes to restrict. Unhandled access classes are left unrestricted,
     // so we explicitly include all file creation, write, modification, device, and link rights.
-    landlock_ruleset_attr ruleset{};
-    ruleset.handled_access_fs =
-        LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_READ_FILE |
-        LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE |
-        LANDLOCK_ACCESS_FS_MAKE_CHAR | LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG |
-        LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO | LANDLOCK_ACCESS_FS_MAKE_BLOCK |
-        LANDLOCK_ACCESS_FS_MAKE_SYM;
+    landlock_ruleset_attr ruleset { };
+    ruleset.handled_access_fs = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE
+        | LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REMOVE_DIR
+        | LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_CHAR | LANDLOCK_ACCESS_FS_MAKE_DIR
+        | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO
+        | LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM;
 #ifdef LANDLOCK_ACCESS_FS_REFER
     if (abi >= 2)
         ruleset.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER;
@@ -180,7 +179,7 @@ bool activateLandlock(const std::vector<std::string>& readOnlyDirectories, Linux
         const int parentFd = ::open(directory.c_str(), O_PATH | O_CLOEXEC);
         if (parentFd < 0)
             return false;
-        landlock_path_beneath_attr rule{};
+        landlock_path_beneath_attr rule { };
         rule.allowed_access = allowedAccess;
         rule.parent_fd = parentFd;
         if (static_cast<int>(::syscall(SYS_landlock_add_rule, rulesetFd, LANDLOCK_RULE_PATH_BENEATH, &rule, 0)) < 0) {
@@ -299,7 +298,7 @@ static bool applyResourceLimits(LinuxStatus& status)
 #ifndef PAPERBOX_DEBUG_ENABLED
     // Disable core dumps (RLIMIT_CORE = 0 & PR_SET_DUMPABLE = 0) on release builds
     // Prevents sensitive document contents or crypto keys in worker RAM from being written to disk on crash.
-    struct rlimit rlCore{0, 0};
+    struct rlimit rlCore { 0, 0 };
     if (::setrlimit(RLIMIT_CORE, &rlCore) != 0) {
         recordErrno(status, "RLIMIT_CORE");
         ok = false;
@@ -313,7 +312,7 @@ static bool applyResourceLimits(LinuxStatus& status)
     // Cap virtual memory address space (RLIMIT_AS = 4 GB)
     // Guards against malicious or malformed documents triggering huge allocation rendering bombs.
     constexpr rlim_t AddressSpaceBytes = static_cast<rlim_t>(engine::constant::SandboxAddressSpaceBytes);
-    struct rlimit rlAs{AddressSpaceBytes, AddressSpaceBytes};
+    struct rlimit rlAs { AddressSpaceBytes, AddressSpaceBytes };
     if (::setrlimit(RLIMIT_AS, &rlAs) != 0) {
         recordErrno(status, "RLIMIT_AS");
         ok = false;
@@ -371,7 +370,7 @@ bool redirectStandardDescriptors(const std::vector<int>& preservedFds, LinuxStat
     }
 
     bool success = true;
-    for (const int standardFd : {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO}) {
+    for (const int standardFd : { STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO }) {
         if (std::find(preservedFds.begin(), preservedFds.end(), standardFd) != preservedFds.end())
             continue;
         if (::dup2(nullFd, standardFd) < 0) {
@@ -691,7 +690,7 @@ bool activateSeccomp(LinuxStatus& status)
 // where the thread flag can be checked directly.
 #ifdef __NR_clone
     if (!error) {
-        const struct scmp_arg_cmp cloneThread = {0, SCMP_CMP_MASKED_EQ, CLONE_THREAD, CLONE_THREAD};
+        const struct scmp_arg_cmp cloneThread = { 0, SCMP_CMP_MASKED_EQ, CLONE_THREAD, CLONE_THREAD };
         error = seccomp_rule_add_array(filter, SCMP_ACT_ALLOW, __NR_clone, 1, &cloneThread);
     }
 #else
@@ -733,7 +732,8 @@ bool activateSeccomp(LinuxStatus& status)
 ///
 /// Runs the sandbox phases in activation order. Primary controls are required for a fully
 /// hardened status; startup remains best-effort when a phase is unavailable.
-sandbox::Status activate(const std::vector<std::string>& readOnlyDirectories, const std::vector<int>& preservedFds,
+sandbox::Status activate(const std::vector<std::string>& readOnlyDirectories,
+                         const std::vector<int>& preservedFds,
                          bool namespacesProvidedByLauncher)
 {
 #ifndef __linux__

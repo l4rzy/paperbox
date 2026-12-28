@@ -37,13 +37,13 @@ namespace {
 
 PageGeometry geometryFromBounds(const fz_rect& bounds, const char* label)
 {
-    return {bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, -1.0, label};
+    return { bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, -1.0, label };
 }
 
 std::optional<PageGeometry> readUnannotatedPageGeometry(fz_context* context, fz_document* document, int page)
 {
-    fz_rect bounds{};
-    char label[64]{};
+    fz_rect bounds { };
+    char label[64] { };
     bool geometryRead = false;
     fz_try(context)
     {
@@ -88,8 +88,8 @@ bool hasDestinationCoordinate(fz_link_dest_type type, bool x)
 }
 
 /// Normalizes raw destination point coordinates into normalized [0.0, 1.0] viewport fractions.
-std::uint8_t normalizeDestination(const fz_link_dest& destination, fz_rect cropBox, fz_matrix pageCtm,
-                                  Viewport& viewport)
+std::uint8_t
+normalizeDestination(const fz_link_dest& destination, fz_rect cropBox, fz_matrix pageCtm, Viewport& viewport)
 {
     const bool hasX = hasDestinationCoordinate(destination.type, true) && std::isfinite(destination.x);
     const bool hasY = hasDestinationCoordinate(destination.type, false) && std::isfinite(destination.y);
@@ -99,7 +99,7 @@ std::uint8_t normalizeDestination(const fz_link_dest& destination, fz_rect cropB
     // fz_resolve_link_dest() returns coordinates in MuPDF's top-left page
     // coordinate system. Named destinations are transformed while resolving;
     // explicit URI destinations already use the same convention.
-    const fz_point pagePoint{hasX ? destination.x : 0, hasY ? destination.y : 0};
+    const fz_point pagePoint { hasX ? destination.x : 0, hasY ? destination.y : 0 };
     const fz_rect pageBounds = fz_transform_rect(cropBox, pageCtm);
     const float width = pageBounds.x1 - pageBounds.x0;
     const float height = pageBounds.y1 - pageBounds.y0;
@@ -128,22 +128,28 @@ PageGeometry PdfDocument::pageGeometry(int page, std::string* error) const
 {
     fz_page* nativePage = loadPage(page, error);
     if (!nativePage)
-        return {};
+        return { };
 
     PageGeometry geometry;
-    fz_try(m_context) { geometry = geometryFromPage(nativePage, fz_bound_page(m_context, nativePage)); }
-    fz_always(m_context) { fz_drop_page(m_context, nativePage); }
+    fz_try(m_context)
+    {
+        geometry = geometryFromPage(nativePage, fz_bound_page(m_context, nativePage));
+    }
+    fz_always(m_context)
+    {
+        fz_drop_page(m_context, nativePage);
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     return geometry;
 }
 
 PageGeometry PdfDocument::geometryFromPage(fz_page* page, const fz_rect& bounds) const
 {
-    char label[64]{};
+    char label[64] { };
     if (page)
         fz_page_label(m_context, page, label, sizeof(label));
     return geometryFromBounds(bounds, label);
@@ -157,7 +163,7 @@ std::vector<Annotation> PdfDocument::extractAnnotations(int page, std::string* e
 {
     fz_page* nativePage = loadPage(page, error);
     if (!nativePage)
-        return {};
+        return { };
 
     std::vector<Annotation> result;
     fz_try(m_context)
@@ -166,11 +172,14 @@ std::vector<Annotation> PdfDocument::extractAnnotations(int page, std::string* e
         ByteBudget budget;
         result = extractPageAnnotations(nativePage, bounds, error, budget);
     }
-    fz_always(m_context) { fz_drop_page(m_context, nativePage); }
+    fz_always(m_context)
+    {
+        fz_drop_page(m_context, nativePage);
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     return result;
 }
@@ -214,8 +223,8 @@ ResolvedLink PdfDocument::resolveLink(const std::string& uri, std::string* error
                         // Transform destination points into the target page coordinate system
                         pdf_obj* pageObject = pdf_lookup_page_obj(m_context, pdfDocument, destination.loc.page);
                         if (pageObject) {
-                            fz_rect cropBox{};
-                            fz_matrix pageCtm{};
+                            fz_rect cropBox { };
+                            fz_matrix pageCtm { };
                             pdf_page_obj_transform(m_context, pageObject, &cropBox, &pageCtm);
                             result.viewport.coordinateMask =
                                 normalizeDestination(destination, cropBox, pageCtm, result.viewport);
@@ -235,14 +244,14 @@ ResolvedLink PdfDocument::resolveLink(const std::string& uri, std::string* error
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
 
     // Cache only internal destinations: external URLs do not require page
     // coordinate resolution and the cache is discarded after aggregation.
-    if (m_resolvedLinkCacheEnabled && result.valid && !result.external &&
-        m_resolvedLinks.size() < constant::MaxResolvedLinkCacheEntries &&
-        uri.size() <= constant::MaxResolvedLinkCacheKeyBytes - m_resolvedLinkKeyBytes) {
+    if (m_resolvedLinkCacheEnabled && result.valid && !result.external
+        && m_resolvedLinks.size() < constant::MaxResolvedLinkCacheEntries
+        && uri.size() <= constant::MaxResolvedLinkCacheKeyBytes - m_resolvedLinkKeyBytes) {
         const auto [_, inserted] = m_resolvedLinks.emplace(uri, result);
         if (inserted)
             m_resolvedLinkKeyBytes += uri.size();
@@ -277,29 +286,32 @@ bool PdfDocument::pageMayHaveLinks(int page) const noexcept
 std::vector<Link> PdfDocument::extractLinks(int page, std::string* error, ExtractionBudgets* budgets) const
 {
     if (!pageMayHaveLinks(page))
-        return {};
+        return { };
     fz_page* nativePage = loadPage(page, error);
     if (!nativePage)
-        return {};
+        return { };
 
     std::vector<Link> result;
     ExtractionBudgets pageBudgets;
     fz_try(m_context)
     {
-        result = extractPageLinks(nativePage, fz_bound_page(m_context, nativePage), error,
-                                  (budgets ? *budgets : pageBudgets).links);
+        result = extractPageLinks(
+            nativePage, fz_bound_page(m_context, nativePage), error, (budgets ? *budgets : pageBudgets).links);
     }
-    fz_always(m_context) { fz_drop_page(m_context, nativePage); }
+    fz_always(m_context)
+    {
+        fz_drop_page(m_context, nativePage);
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     return result;
 }
 
-std::vector<Link> PdfDocument::extractPageLinks(fz_page* nativePage, const fz_rect& bounds, std::string* error,
-                                                ByteBudget& budget) const
+std::vector<Link>
+PdfDocument::extractPageLinks(fz_page* nativePage, const fz_rect& bounds, std::string* error, ByteBudget& budget) const
 {
     const float width = bounds.x1 - bounds.x0;
     const float height = bounds.y1 - bounds.y0;
@@ -322,10 +334,10 @@ std::vector<Link> PdfDocument::extractPageLinks(fz_page* nativePage, const fz_re
                 if (!link->uri)
                     continue;
 
-                if (!budget.charge(sizeof(Link)) ||
-                    !budget.chargeText(link->uri, ::paperbox::limit::MaxLinkStringBytes))
+                if (!budget.charge(sizeof(Link))
+                    || !budget.chargeText(link->uri, ::paperbox::limit::MaxLinkStringBytes))
                     fz_throw(m_context, FZ_ERROR_LIMIT, "%s", ExtractionBudgetError);
-                value = {};
+                value = { };
                 value.left = (link->rect.x0 - bounds.x0) / width;
                 value.top = (link->rect.y0 - bounds.y0) / height;
                 value.right = (link->rect.x1 - bounds.x0) / width;
@@ -335,8 +347,14 @@ std::vector<Link> PdfDocument::extractPageLinks(fz_page* nativePage, const fz_re
                     result.push_back(std::move(value));
             }
         }
-        fz_always(m_context) { fz_drop_link(m_context, list); }
-        fz_catch(m_context) { failed = true; }
+        fz_always(m_context)
+        {
+            fz_drop_link(m_context, list);
+        }
+        fz_catch(m_context)
+        {
+            failed = true;
+        }
         if (!failed)
             return result;
     }
@@ -348,8 +366,8 @@ std::vector<Link> PdfDocument::extractPageLinks(fz_page* nativePage, const fz_re
 // Combined Page Details (Single-Pass Geometry, Annotations, Links, Signatures)
 // =============================================================================
 
-DocumentBase::PageDetails PdfDocument::pageDetails(int page, std::string* error, bool includeLinks,
-                                                   ExtractionBudgets* budgets) const
+DocumentBase::PageDetails
+PdfDocument::pageDetails(int page, std::string* error, bool includeLinks, ExtractionBudgets* budgets) const
 {
     PageDetails result;
     // A loaded page can carry live state, so prefer it over its dictionary.
@@ -362,7 +380,7 @@ DocumentBase::PageDetails PdfDocument::pageDetails(int page, std::string* error,
 
     fz_page* nativePage = loadPage(page, error);
     if (!nativePage)
-        return {};
+        return { };
 
     ExtractionBudgets pageBudgets;
     ExtractionBudgets& budget = budgets ? *budgets : pageBudgets;
@@ -385,11 +403,14 @@ DocumentBase::PageDetails PdfDocument::pageDetails(int page, std::string* error,
         if (!extractionError.empty())
             fz_throw(m_context, FZ_ERROR_GENERIC, "%s", extractionError.c_str());
     }
-    fz_always(m_context) { fz_drop_page(m_context, nativePage); }
+    fz_always(m_context)
+    {
+        fz_drop_page(m_context, nativePage);
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     return result;
 }

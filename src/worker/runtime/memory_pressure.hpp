@@ -48,12 +48,12 @@ struct IdleTrimThresholds {
 {
     switch (idleTrim) {
     case ::paperbox::model::IdleTrimLevel::Conservative:
-        return {4000, 4000, 40, 256ULL * 1024ULL * 1024ULL, 64ULL * 1024ULL * 1024ULL, 8, 75};
+        return { 4000, 4000, 40, 256ULL * 1024ULL * 1024ULL, 64ULL * 1024ULL * 1024ULL, 8, 75 };
     case ::paperbox::model::IdleTrimLevel::Aggressive:
-        return {1000, 1000, 10, 64ULL * 1024ULL * 1024ULL, 16ULL * 1024ULL * 1024ULL, 2, 25};
+        return { 1000, 1000, 10, 64ULL * 1024ULL * 1024ULL, 16ULL * 1024ULL * 1024ULL, 2, 25 };
     case ::paperbox::model::IdleTrimLevel::Balanced:
     default:
-        return {};
+        return { };
     }
 }
 
@@ -70,8 +70,11 @@ struct IdleTrimThresholds {
 /// Pure idle-trim decision: true only after an idle pause with enough
 /// accumulated render pressure. Large frames arm early so zoomed pages do
 /// not wait for many small renders.
-[[nodiscard]] inline bool shouldIdleTrim(std::uint64_t rendersSinceTrim, std::uint64_t bytesSinceTrim, long long idleMs,
-                                         long long sinceTrimMs, IdleTrimThresholds thresholds = {}) noexcept
+[[nodiscard]] inline bool shouldIdleTrim(std::uint64_t rendersSinceTrim,
+                                         std::uint64_t bytesSinceTrim,
+                                         long long idleMs,
+                                         long long sinceTrimMs,
+                                         IdleTrimThresholds thresholds = { }) noexcept
 {
     if (idleMs < thresholds.idleMinMs || sinceTrimMs < thresholds.sinceTrimMinMs)
         return false;

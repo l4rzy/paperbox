@@ -45,7 +45,7 @@ bool verifyPeer(int fd, std::int64_t expectedPeerPid, std::string* error)
     // SO_PEERCRED is kernel-supplied for local sockets and cannot be spoofed by
     // the connecting process. UID matching is mandatory; PID matching is used
     // when the caller knows the expected peer process.
-    ucred credentials{};
+    ucred credentials { };
     socklen_t length = sizeof(credentials);
     if (::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &credentials, &length) != 0) {
         if (error)
@@ -86,8 +86,8 @@ bool decodeFrameLength(std::span<const std::byte> header, std::uint32_t* length,
         return false;
     }
     // Decode the same big-endian representation emitted by encodeFrameLength.
-    *length = (std::to_integer<std::uint32_t>(header[0]) << 24) | (std::to_integer<std::uint32_t>(header[1]) << 16) |
-              (std::to_integer<std::uint32_t>(header[2]) << 8) | std::to_integer<std::uint32_t>(header[3]);
+    *length = (std::to_integer<std::uint32_t>(header[0]) << 24) | (std::to_integer<std::uint32_t>(header[1]) << 16)
+        | (std::to_integer<std::uint32_t>(header[2]) << 8) | std::to_integer<std::uint32_t>(header[3]);
     if (!*length || *length > ::paperbox::internal::protocol::limit::MaxControlMessageBytes) {
         if (error)
             *error = "control frame has an invalid length";
@@ -97,8 +97,13 @@ bool decodeFrameLength(std::span<const std::byte> header, std::uint32_t* length,
 }
 
 template <typename Byte, typename Transfer>
-IoResult transferExact(const CtrlChannel& socket, std::span<Byte> bytes, short events, MonotonicDeadline& deadline,
-                       std::size_t& transferred, std::string* error, Transfer transfer)
+IoResult transferExact(const CtrlChannel& socket,
+                       std::span<Byte> bytes,
+                       short events,
+                       MonotonicDeadline& deadline,
+                       std::size_t& transferred,
+                       std::string* error,
+                       Transfer transfer)
 {
     // SOCK_STREAM may accept or return fewer bytes than requested. Repeatedly
     // transfer the remaining span while the shared monotonic deadline permits.
@@ -130,8 +135,11 @@ IoResult transferExact(const CtrlChannel& socket, std::span<Byte> bytes, short e
     return IoResult::Complete;
 }
 
-IoResult writeAll(const CtrlChannel& socket, std::span<const std::byte> bytes, MonotonicDeadline& deadline,
-                  std::size_t& transferred, std::string* error)
+IoResult writeAll(const CtrlChannel& socket,
+                  std::span<const std::byte> bytes,
+                  MonotonicDeadline& deadline,
+                  std::size_t& transferred,
+                  std::string* error)
 {
     return transferExact(socket, bytes, POLLOUT, deadline, transferred, error, [](int fd, auto chunk) {
         return ::send(fd, chunk.data(), chunk.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
@@ -144,14 +152,21 @@ IoResult writeAll(const CtrlChannel& socket, std::span<const std::byte> bytes, M
 // Control Socket Ownership & Connections
 // =============================================================================
 
-CtrlChannel::CtrlChannel(int fd) : m_fd(fd) {}
+CtrlChannel::CtrlChannel(int fd)
+    : m_fd(fd)
+{
+}
 
-CtrlChannel::~CtrlChannel() { close(); }
+CtrlChannel::~CtrlChannel()
+{
+    close();
+}
 
 CtrlChannel::CtrlChannel(CtrlChannel&& other) noexcept
-    : m_fd(std::exchange(other.m_fd, -1)), m_rxBuffer(std::move(other.m_rxBuffer)),
-      m_rxFrameLength(std::exchange(other.m_rxFrameLength, std::nullopt)),
-      m_rxPeerClosed(std::exchange(other.m_rxPeerClosed, false))
+    : m_fd(std::exchange(other.m_fd, -1))
+    , m_rxBuffer(std::move(other.m_rxBuffer))
+    , m_rxFrameLength(std::exchange(other.m_rxFrameLength, std::nullopt))
+    , m_rxPeerClosed(std::exchange(other.m_rxPeerClosed, false))
 {
 }
 
@@ -167,16 +182,22 @@ CtrlChannel& CtrlChannel::operator=(CtrlChannel&& other) noexcept
     return *this;
 }
 
-int CtrlChannel::fd() const { return m_fd; }
+int CtrlChannel::fd() const
+{
+    return m_fd;
+}
 
-bool CtrlChannel::valid() const { return m_fd >= 0; }
+bool CtrlChannel::valid() const
+{
+    return m_fd >= 0;
+}
 
 bool CtrlChannel::listen(const std::string& path, std::string* error)
 {
     // The listener remains nonblocking so accept and event-loop callers can use
     // the same readiness/deadline machinery as frame transfers.
     close();
-    sockaddr_un address{};
+    sockaddr_un address { };
     if (!makeAddress(path, address, error))
         return false;
     m_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -215,7 +236,7 @@ bool CtrlChannel::connect(const std::string& path, std::int64_t expectedPeerPid,
     // handshake deadline, then restore the descriptor's original flags before
     // authenticating and handing it to the caller.
     close();
-    sockaddr_un address{};
+    sockaddr_un address { };
     if (!makeAddress(path, address, error))
         return false;
     m_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -287,7 +308,7 @@ CtrlChannel CtrlChannel::accept(std::int64_t expectedPeerPid, int timeoutMs, std
         if (result)
             *result = waitResult;
         if (waitResult != IoResult::Complete)
-            return {};
+            return { };
         const int accepted = ::accept4(m_fd, nullptr, nullptr, SOCK_CLOEXEC);
         if (accepted >= 0) {
             std::string identityError;
@@ -305,7 +326,7 @@ CtrlChannel CtrlChannel::accept(std::int64_t expectedPeerPid, int timeoutMs, std
             *error = std::strerror(errno);
         if (result)
             *result = IoResult::Error;
-        return {};
+        return { };
     }
 }
 
@@ -444,7 +465,7 @@ ReadStatus CtrlChannel::receiveFrameBytes(std::vector<std::byte>* payload, std::
 {
     // Read in bounded chunks so an adversarial frame cannot force one oversized
     // temporary allocation before its declared length has been validated.
-    std::array<std::byte, FrameReadChunkBytes> chunk{};
+    std::array<std::byte, FrameReadChunkBytes> chunk { };
     for (;;) {
         const std::size_t bufferedBytes = m_rxBuffer.size();
         const std::size_t requiredBytes = m_rxFrameLength ? static_cast<std::size_t>(*m_rxFrameLength) - bufferedBytes
@@ -504,7 +525,7 @@ ReadStatus tryReadFrame(CtrlChannel& socket, std::vector<std::byte>* payload, st
 
     // Probe without blocking; readFrame() performs the blocking wait when it
     // needs to turn NoData or Partial into a completed frame.
-    pollfd readiness{socket.fd(), POLLIN | POLLERR | POLLHUP | POLLNVAL, 0};
+    pollfd readiness { socket.fd(), POLLIN | POLLERR | POLLHUP | POLLNVAL, 0 };
     const int ready = ::poll(&readiness, 1, 0);
     if (ready < 0) {
         if (errno == EINTR)

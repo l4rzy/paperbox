@@ -889,15 +889,15 @@ struct DocumentMimeType {
     /// Canonical MIME type for the format.
     std::string_view canonical;
     /// Additional accepted MIME type aliases.
-    std::array<std::string_view, 2> aliases{};
+    std::array<std::string_view, 2> aliases { };
 };
 
-inline constexpr std::array DocumentMimeTypes{
-    DocumentMimeType{DocumentType::Epub, "application/epub+zip"},
-    DocumentMimeType{DocumentType::Mobi, "application/x-mobipocket-ebook"},
-    DocumentMimeType{DocumentType::Kindle, "application/vnd.amazon.mobi8-ebook", {"application/x-mobi8-ebook"}},
-    DocumentMimeType{DocumentType::Pdf, "application/pdf", {"application/x-pdf"}},
-    DocumentMimeType{DocumentType::Xps, "application/vnd.ms-xpsdocument", {"application/xps", "application/oxps"}},
+inline constexpr std::array DocumentMimeTypes {
+    DocumentMimeType { DocumentType::Epub, "application/epub+zip" },
+    DocumentMimeType { DocumentType::Mobi, "application/x-mobipocket-ebook" },
+    DocumentMimeType { DocumentType::Kindle, "application/vnd.amazon.mobi8-ebook", { "application/x-mobi8-ebook" } },
+    DocumentMimeType { DocumentType::Pdf, "application/pdf", { "application/x-pdf" } },
+    DocumentMimeType { DocumentType::Xps, "application/vnd.ms-xpsdocument", { "application/xps", "application/oxps" } },
 };
 
 } // namespace detail
@@ -982,18 +982,17 @@ enum class SignatureElement : std::uint8_t {
     Labels = 1 << 0, // "Digitally signed by", "DN:", "Date:" prefixes
     DistinguishedName = 1 << 1,
     Date = 1 << 2,
-    TextName = 1 << 3,    // signer nickname as a text line
+    TextName = 1 << 3, // signer nickname as a text line
     GraphicName = 1 << 4, // signer common name as the left graphic text
     Logo = 1 << 5,
     Location = 1 << 6,
 };
 
 /// All appearance elements enabled.
-inline constexpr std::uint8_t SignatureElementDefault =
-    static_cast<std::uint8_t>(SignatureElement::Labels) |
-    static_cast<std::uint8_t>(SignatureElement::DistinguishedName) | static_cast<std::uint8_t>(SignatureElement::Date) |
-    static_cast<std::uint8_t>(SignatureElement::TextName) | static_cast<std::uint8_t>(SignatureElement::GraphicName) |
-    static_cast<std::uint8_t>(SignatureElement::Logo) | static_cast<std::uint8_t>(SignatureElement::Location);
+inline constexpr std::uint8_t SignatureElementDefault = static_cast<std::uint8_t>(SignatureElement::Labels)
+    | static_cast<std::uint8_t>(SignatureElement::DistinguishedName) | static_cast<std::uint8_t>(SignatureElement::Date)
+    | static_cast<std::uint8_t>(SignatureElement::TextName) | static_cast<std::uint8_t>(SignatureElement::GraphicName)
+    | static_cast<std::uint8_t>(SignatureElement::Logo) | static_cast<std::uint8_t>(SignatureElement::Location);
 
 /// Simple profile: signer name, reason, and time only. Location remains
 /// available as signature metadata but is omitted from the appearance.
@@ -1017,7 +1016,7 @@ struct SignatureAppearance {
     /// Draw a 1px border around the signature box.
     bool drawBorder = false;
     /// Optional PNG watermark behind signature text; mutually exclusive with Logo.
-    std::vector<std::uint8_t> emblemImage{};
+    std::vector<std::uint8_t> emblemImage { };
 };
 
 /// Links delivered with a render. A zero generation means no link metadata was delivered.
@@ -1035,7 +1034,7 @@ struct SigningInput {
     /// NSS certificate nickname selected for signing.
     std::string certificateNickname;
     /// SHA-256 digest of the byte range that must be signed.
-    std::array<std::uint8_t, 32> digest{};
+    std::array<std::uint8_t, 32> digest { };
 };
 
 /// Signing options; output descriptor transfer is owned by the host.

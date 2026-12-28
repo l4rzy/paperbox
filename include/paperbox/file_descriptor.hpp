@@ -8,7 +8,7 @@ namespace paperbox {
 
 /// Owns a POSIX file descriptor. A default-constructed or released handle is empty.
 class FileDescriptor {
-  public:
+public:
     FileDescriptor() noexcept;
     /// Adopts the descriptor and closes it on destruction.
     explicit FileDescriptor(int fd) noexcept;
@@ -28,9 +28,10 @@ class FileDescriptor {
     /// Closes the current descriptor and optionally adopts a different one.
     void reset(int fd = -1) noexcept;
 
-  private:
+private:
     int m_fd = -1;
 };
+
 } // namespace paperbox
 
 #endif

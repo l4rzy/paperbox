@@ -20,21 +20,21 @@ PageGeometry EpubDocument::pageGeometry(int page, std::string* error) const
 {
     if (!m_document || page < 0 || page >= m_pageCount) {
         fail(error, "page is unavailable");
-        return {};
+        return { };
     }
 
     const auto layout = layoutGeometry();
-    return {layout.paperWidth, layout.paperHeight, -1.0, std::to_string(page + 1)};
+    return { layout.paperWidth, layout.paperHeight, -1.0, std::to_string(page + 1) };
 }
 
 std::vector<Annotation> EpubDocument::extractAnnotations(int, std::string*) const
 {
     // EPUB documents do not support PDF-style native annotations
-    return {};
+    return { };
 }
 
-DocumentBase::PageDetails EpubDocument::pageDetails(int page, std::string* error, bool includeLinks,
-                                                    ExtractionBudgets* budgets) const
+DocumentBase::PageDetails
+EpubDocument::pageDetails(int page, std::string* error, bool includeLinks, ExtractionBudgets* budgets) const
 {
     if (!includeLinks) {
         PageDetails details;
@@ -42,35 +42,49 @@ DocumentBase::PageDetails EpubDocument::pageDetails(int page, std::string* error
         return details;
     }
 
-    fz_rect bounds{};
+    fz_rect bounds { };
     fz_page* pagePtr = loadPageWithBounds(page, &bounds, error);
     if (!pagePtr)
-        return {};
+        return { };
 
     // Only the POD label buffer lives across the protected call; all C++
     // construction happens after fz_catch so no destructor is skipped by longjmp.
-    char labelBuf[64]{};
-    fz_try(m_context) { fz_page_label(m_context, pagePtr, labelBuf, sizeof(labelBuf)); }
+    char labelBuf[64] { };
+    fz_try(m_context)
+    {
+        fz_page_label(m_context, pagePtr, labelBuf, sizeof(labelBuf));
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        fz_try(m_context) { fz_drop_page(m_context, pagePtr); }
-        fz_catch(m_context) {}
-        return {};
+        fz_try(m_context)
+        {
+            fz_drop_page(m_context, pagePtr);
+        }
+        fz_catch(m_context)
+        {
+        }
+        return { };
     }
 
     PageDetails details;
     const auto layout = layoutGeometry();
-    details.geometry = {layout.paperWidth, layout.paperHeight, -1.0,
-                        labelBuf[0] ? std::string(labelBuf) : std::to_string(page + 1)};
+    details.geometry = {
+        layout.paperWidth, layout.paperHeight, -1.0, labelBuf[0] ? std::string(labelBuf) : std::to_string(page + 1)
+    };
     // extractPageLinks never throws across C++: it reports via error only.
     ExtractionBudgets pageBudgets;
     details.links = extractPageLinks(pagePtr, bounds, error, (budgets ? *budgets : pageBudgets).links);
 
-    fz_try(m_context) { fz_drop_page(m_context, pagePtr); }
-    fz_catch(m_context) {}
+    fz_try(m_context)
+    {
+        fz_drop_page(m_context, pagePtr);
+    }
+    fz_catch(m_context)
+    {
+    }
     if (error && !error->empty())
-        return {};
+        return { };
     return details;
 }
 
@@ -108,7 +122,7 @@ ResolvedLink EpubDocument::resolveLink(const std::string& uri, std::string* erro
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
     if (isExternal) {
         // External URI link (e.g. http://, mailto:)
@@ -120,8 +134,8 @@ ResolvedLink EpubDocument::resolveLink(const std::string& uri, std::string* erro
         result.valid = true;
     }
     // External URLs need no engine resolution. Transport failures never enter this cache.
-    if (!result.external && m_resolvedLinks.size() < constant::MaxResolvedLinkCacheEntries &&
-        uri.size() <= constant::MaxResolvedLinkCacheKeyBytes - m_resolvedLinkKeyBytes) {
+    if (!result.external && m_resolvedLinks.size() < constant::MaxResolvedLinkCacheEntries
+        && uri.size() <= constant::MaxResolvedLinkCacheKeyBytes - m_resolvedLinkKeyBytes) {
         const auto [_, inserted] = m_resolvedLinks.emplace(uri, result);
         if (inserted)
             m_resolvedLinkKeyBytes += uri.size();
@@ -139,27 +153,32 @@ std::vector<Link> EpubDocument::extractLinkUris(int page, std::string* error, Ex
     return extractLinksImpl(page, error, budgets, false);
 }
 
-std::vector<Link> EpubDocument::extractLinksImpl(int page, std::string* error, ExtractionBudgets* budgets,
-                                                 bool resolve) const
+std::vector<Link>
+EpubDocument::extractLinksImpl(int page, std::string* error, ExtractionBudgets* budgets, bool resolve) const
 {
-    fz_rect bounds{};
+    fz_rect bounds { };
     fz_page* pagePtr = loadPageWithBounds(page, &bounds, error);
     if (!pagePtr)
-        return {};
+        return { };
 
     // extractPageLinks reports via error and never throws across C++.
     ExtractionBudgets pageBudgets;
     std::vector<Link> result =
         extractPageLinks(pagePtr, bounds, error, (budgets ? *budgets : pageBudgets).links, resolve);
-    fz_try(m_context) { fz_drop_page(m_context, pagePtr); }
-    fz_catch(m_context) {}
+    fz_try(m_context)
+    {
+        fz_drop_page(m_context, pagePtr);
+    }
+    fz_catch(m_context)
+    {
+    }
     if (error && !error->empty())
-        return {};
+        return { };
     return result;
 }
 
-std::vector<Link> EpubDocument::extractPageLinks(fz_page* pagePtr, const fz_rect& bounds, std::string* error,
-                                                 ByteBudget& budget, bool resolve) const
+std::vector<Link> EpubDocument::extractPageLinks(
+    fz_page* pagePtr, const fz_rect& bounds, std::string* error, ByteBudget& budget, bool resolve) const
 {
     std::vector<Link> result;
     const float width = bounds.x1 - bounds.x0;
@@ -172,7 +191,10 @@ std::vector<Link> EpubDocument::extractPageLinks(fz_page* pagePtr, const fz_rect
     // Load the C link list in a narrow protected region; iteration and all
     // C++ work happen outside so no destructor is skipped by longjmp.
     fz_link* volatile linkList = nullptr;
-    fz_try(m_context) { linkList = fz_load_links(m_context, pagePtr); }
+    fz_try(m_context)
+    {
+        linkList = fz_load_links(m_context, pagePtr);
+    }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
@@ -180,8 +202,14 @@ std::vector<Link> EpubDocument::extractPageLinks(fz_page* pagePtr, const fz_rect
     }
 
     const auto dropLinks = [this](fz_link* links) {
-        fz_try(m_context) { fz_drop_link(m_context, links); }
-        fz_catch(m_context) { fz_ignore_error(m_context); }
+        fz_try(m_context)
+        {
+            fz_drop_link(m_context, links);
+        }
+        fz_catch(m_context)
+        {
+            fz_ignore_error(m_context);
+        }
     };
     const std::unique_ptr<fz_link, decltype(dropLinks)> links(linkList, dropLinks);
 
@@ -214,14 +242,20 @@ std::vector<Link> EpubDocument::extractPageLinks(fz_page* pagePtr, const fz_rect
             } else {
                 // Classification does not load any destination chapter.
                 volatile bool external = false;
-                fz_try(m_context) { external = fz_is_external_link(m_context, link->uri); }
-                fz_catch(m_context) { fz_ignore_error(m_context); }
+                fz_try(m_context)
+                {
+                    external = fz_is_external_link(m_context, link->uri);
+                }
+                fz_catch(m_context)
+                {
+                    fz_ignore_error(m_context);
+                }
                 target.external = external;
                 target.valid = external;
                 target.uri = link->uri;
             }
         }
-        result.push_back({left, top, right, bottom, std::move(target)});
+        result.push_back({ left, top, right, bottom, std::move(target) });
     }
 
     return result;

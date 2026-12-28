@@ -24,8 +24,8 @@ inline int requestTimeoutFor(const ::paperbox::internal::protocol::RequestPayloa
             using T = std::decay_t<decltype(value)>;
             if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::RenderRequest>)
                 return timeout::RenderMs;
-            if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::OcrPageRequest> ||
-                          std::is_same_v<T, ::paperbox::internal::protocol::OcrResultRequest>)
+            if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::OcrPageRequest>
+                          || std::is_same_v<T, ::paperbox::internal::protocol::OcrResultRequest>)
                 return timeout::OcrMs;
             if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::OpenRequest>)
                 // Boko conversion might take longer, thus longer wait time

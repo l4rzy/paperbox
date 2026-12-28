@@ -63,8 +63,11 @@ fitRenderRequestToFrameBudget(const ::paperbox::internal::protocol::RenderReques
     const long double canvasScale =
         std::min(1.0L, static_cast<long double>(canvasLimit) / std::max(request.width, request.height));
     if (sourceDataBytes <= maxFrameDataBytes && canvasScale == 1.0L) {
-        return {request, static_cast<std::uint32_t>(sourceWidth), static_cast<std::uint32_t>(sourceHeight),
-                static_cast<std::uint32_t>(sourceWidth) * 4U, sourceDataBytes};
+        return { request,
+                 static_cast<std::uint32_t>(sourceWidth),
+                 static_cast<std::uint32_t>(sourceHeight),
+                 static_cast<std::uint32_t>(sourceWidth) * 4U,
+                 sourceDataBytes };
     }
 
     constexpr long double maxPixels = static_cast<long double>(maxFrameDataBytes / 4U);
@@ -87,15 +90,18 @@ fitRenderRequestToFrameBudget(const ::paperbox::internal::protocol::RenderReques
         // A subpixel edge tile must retain at least one pixel inside the canvas.
         const int tileX = std::min(detail::scaledCoordinate(tile->x, scale), fitted.width - 1);
         const int tileY = std::min(detail::scaledCoordinate(tile->y, scale), fitted.height - 1);
-        fitted.tile = ::paperbox::model::RenderTile{tileX, tileY, frameWidth, frameHeight};
+        fitted.tile = ::paperbox::model::RenderTile { tileX, tileY, frameWidth, frameHeight };
     } else {
         fitted.width = frameWidth;
         fitted.height = frameHeight;
     }
 
     const std::uint64_t frameDataBytes = detail::rgbaDataBytes(frameWidth, frameHeight);
-    return {std::move(fitted), static_cast<std::uint32_t>(frameWidth), static_cast<std::uint32_t>(frameHeight),
-            static_cast<std::uint32_t>(frameWidth) * 4U, frameDataBytes};
+    return { std::move(fitted),
+             static_cast<std::uint32_t>(frameWidth),
+             static_cast<std::uint32_t>(frameHeight),
+             static_cast<std::uint32_t>(frameWidth) * 4U,
+             frameDataBytes };
 }
 
 } // namespace paperbox::worker::runtime

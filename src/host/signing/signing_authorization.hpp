@@ -16,8 +16,8 @@ struct SigningAuthorization {
 
     bool accept(const ::paperbox::internal::protocol::SignInput& notification)
     {
-        if (requestId == 0 || consumed || notification.jobId != requestId ||
-            notification.input.certificateNickname != certificateNickname)
+        if (requestId == 0 || consumed || notification.jobId != requestId
+            || notification.input.certificateNickname != certificateNickname)
             return false;
         consumed = true;
         return true;

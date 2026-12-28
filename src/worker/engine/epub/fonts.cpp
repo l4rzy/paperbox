@@ -24,8 +24,9 @@ namespace {
 std::string lower(std::string_view value)
 {
     std::string result(value);
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::transform(result.begin(), result.end(), result.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
     return result;
 }
 
@@ -34,12 +35,12 @@ std::string fontExtension(std::string_view entry)
 {
     const std::size_t dot = entry.rfind('.');
     if (dot == std::string_view::npos)
-        return {};
+        return { };
 
     const std::string suffix = lower(entry.substr(dot));
-    if (suffix != ".ttf" && suffix != ".ttc" && suffix != ".otf" && suffix != ".otc" && suffix != ".woff" &&
-        suffix != ".woff2")
-        return {};
+    if (suffix != ".ttf" && suffix != ".ttc" && suffix != ".otf" && suffix != ".otc" && suffix != ".woff"
+        && suffix != ".woff2")
+        return { };
     return suffix;
 }
 
@@ -91,15 +92,22 @@ std::vector<Font> EpubDocument::fonts(const std::vector<int>&, std::string*) con
     {
         // Report the swallowed archive-open failure so callers can distinguish
         // an EPUB without embedded fonts from an unreadable ZIP container.
-        PAPERBOX_LOG(warning, "paperbox::worker::EpubFonts",
-               std::string("font archive open failed: ") + fz_caught_message(m_context));
+        PAPERBOX_LOG(warning,
+                     "paperbox::worker::EpubFonts",
+                     std::string("font archive open failed: ") + fz_caught_message(m_context));
         return *m_fonts;
     }
 
     for (int index = 0; index < entryCount; ++index) {
         const char* volatile entryName = nullptr;
-        fz_try(m_context) { entryName = fz_list_archive_entry(m_context, m_archive, index); }
-        fz_catch(m_context) { entryName = nullptr; }
+        fz_try(m_context)
+        {
+            entryName = fz_list_archive_entry(m_context, m_archive, index);
+        }
+        fz_catch(m_context)
+        {
+            entryName = nullptr;
+        }
         if (!entryName)
             continue;
 
@@ -109,7 +117,7 @@ std::vector<Font> EpubDocument::fonts(const std::vector<int>&, std::string*) con
             continue;
 
         m_fonts->push_back(
-            {fontNameFromEntry(entry), std::string(entry), fontType(extension), FontEmbedType::FullyEmbedded});
+            { fontNameFromEntry(entry), std::string(entry), fontType(extension), FontEmbedType::FullyEmbedded });
     }
 
     return *m_fonts;

@@ -13,8 +13,8 @@
 
 #include "engine/extraction_budget.hpp"
 #include "engine/signer.hpp"
-#include "sys/sys.hpp"
 #include "internal/protocol/limits.hpp"
+#include "sys/sys.hpp"
 #include <paperbox/model/types.hpp>
 
 namespace paperbox::worker::engine {
@@ -43,7 +43,7 @@ using ::paperbox::model::Timestamp;
  * digital signatures, font listing, attachment extraction).
  */
 class DocumentBase {
-  public:
+public:
     /// Combined metadata and element details for a single page.
     struct PageDetails {
         PageGeometry geometry;
@@ -84,7 +84,7 @@ class DocumentBase {
 
     [[nodiscard]] virtual ::paperbox::model::DocumentType type() const noexcept = 0;
 
-    [[nodiscard]] virtual ::paperbox::model::DocumentCapabilities capabilities() const { return {}; }
+    [[nodiscard]] virtual ::paperbox::model::DocumentCapabilities capabilities() const { return { }; }
 
     /// Opens a document from an inherited open file descriptor.
     /// Takes ownership of `fd` regardless of success or failure.
@@ -98,11 +98,11 @@ class DocumentBase {
 
     /// Trims eligible idle store entries and allocator pressure.
     /// Default is a no-op; engines override with their MuPDF context.
-    virtual void trimMemoryForIdle() noexcept {}
+    virtual void trimMemoryForIdle() noexcept { }
 
     /// Discards cached link-destination resolutions. Default is a no-op;
     /// engines override this to invalidate document/layout-specific destinations.
-    virtual void discardResolvedLinkCache() noexcept {}
+    virtual void discardResolvedLinkCache() noexcept { }
 
     /// Suspends caching of freshly loaded pages (open sweep visits every page
     /// exactly once, so storing them only churns the bounded cache).
@@ -130,15 +130,22 @@ class DocumentBase {
     [[nodiscard]] virtual std::vector<Annotation> extractAnnotations(int page, std::string* error = nullptr) const = 0;
 
     /// Queries page details, bounding copied form text by the caller's remaining document budget.
-    [[nodiscard]] virtual PageDetails pageDetails(int page, std::string* error = nullptr, bool includeLinks = true,
+    [[nodiscard]] virtual PageDetails pageDetails(int page,
+                                                  std::string* error = nullptr,
+                                                  bool includeLinks = true,
                                                   ExtractionBudgets* budgets = nullptr) const = 0;
 
     /// Renders a page or page tile directly into a pre-allocated target pixel buffer (RGBA8888).
-    [[nodiscard]] virtual bool renderToBuffer(const RenderRequest& request, void* dstPixels, std::size_t dstStride,
+    [[nodiscard]] virtual bool renderToBuffer(const RenderRequest& request,
+                                              void* dstPixels,
+                                              std::size_t dstStride,
                                               std::string* error = nullptr) const = 0;
 
     /// Extracts positioned text boxes for a page at given target DPI scale.
-    [[nodiscard]] virtual std::vector<TextBox> textBoxes(int page, double dpiX, double dpiY, std::size_t maxBoxes,
+    [[nodiscard]] virtual std::vector<TextBox> textBoxes(int page,
+                                                         double dpiX,
+                                                         double dpiY,
+                                                         std::size_t maxBoxes,
                                                          bool skipAnnots = false,
                                                          std::string* error = nullptr) const = 0;
 
@@ -156,8 +163,8 @@ class DocumentBase {
     [[nodiscard]] virtual bool pageMayHaveLinks(int) const noexcept { return true; }
 
     /// Extracts all hyper-links present on a given page index.
-    [[nodiscard]] virtual std::vector<Link> extractLinks(int page, std::string* error = nullptr,
-                                                         ExtractionBudgets* budgets = nullptr) const = 0;
+    [[nodiscard]] virtual std::vector<Link>
+    extractLinks(int page, std::string* error = nullptr, ExtractionBudgets* budgets = nullptr) const = 0;
 
     /// Extracts the table-of-contents outline tree.
     [[nodiscard]] virtual std::vector<OutlineNode> outline(std::string* error = nullptr) const = 0;
@@ -175,12 +182,15 @@ class DocumentBase {
     [[nodiscard]] virtual bool setLayer(std::int32_t id, bool selected, std::string* error = nullptr);
 
     /// Adds a new annotation to a page (PDF only).
-    [[nodiscard]] virtual bool addAnnotation(int page, const Annotation& annotation, std::int32_t* objectNumber,
-                                             std::string* error = nullptr);
+    [[nodiscard]] virtual bool
+    addAnnotation(int page, const Annotation& annotation, std::int32_t* objectNumber, std::string* error = nullptr);
 
     /// Modifies an existing annotation on a page (PDF only).
-    [[nodiscard]] virtual bool modifyAnnotation(int page, std::int32_t objectNumber, const Annotation& annotation,
-                                                bool appearanceChanged, std::string* error = nullptr);
+    [[nodiscard]] virtual bool modifyAnnotation(int page,
+                                                std::int32_t objectNumber,
+                                                const Annotation& annotation,
+                                                bool appearanceChanged,
+                                                std::string* error = nullptr);
 
     /// Removes an annotation from a page (PDF only).
     [[nodiscard]] virtual bool removeAnnotation(int page, std::int32_t objectNumber, std::string* error = nullptr);
@@ -188,12 +198,18 @@ class DocumentBase {
     using ExportProgressCallback = std::function<void(int completed, int total)>;
     [[nodiscard]] std::vector<::paperbox::model::OutputFormatInfo> outputFormats() const;
     /// Consumes fd on every path. No fallback to a different format/profile.
-    [[nodiscard]] bool exportFd(int fd, const ::paperbox::model::ExportOptions& options, bool asynchronous = false,
-                                std::string* error = nullptr, const ExportProgressCallback& progress = {});
+    [[nodiscard]] bool exportFd(int fd,
+                                const ::paperbox::model::ExportOptions& options,
+                                bool asynchronous = false,
+                                std::string* error = nullptr,
+                                const ExportProgressCallback& progress = { });
 
     /// Digitally signs a signature field or rectangle on a page (PDF only).
-    [[nodiscard]] virtual bool signFd(const ::paperbox::model::SignOptions& request, CmsCallback callback, int outputFd,
-                                      SigningResult* signingResult = nullptr, std::string* error = nullptr);
+    [[nodiscard]] virtual bool signFd(const ::paperbox::model::SignOptions& request,
+                                      CmsCallback callback,
+                                      int outputFd,
+                                      SigningResult* signingResult = nullptr,
+                                      std::string* error = nullptr);
 
     struct FieldMutation {
         int page = 0;
@@ -202,17 +218,21 @@ class DocumentBase {
     };
 
     /// Updates an interactive form field value (PDF only).
-    [[nodiscard]] virtual bool updateFormField(int page, std::int32_t objectNumber,
+    [[nodiscard]] virtual bool updateFormField(int page,
+                                               std::int32_t objectNumber,
                                                const ::paperbox::model::FormValue& value,
-                                               std::vector<FieldMutation>* mutations, std::string* error = nullptr);
+                                               std::vector<FieldMutation>* mutations,
+                                               std::string* error = nullptr);
 
     /// Resets an interactive form through a ResetForm push button (PDF only).
-    [[nodiscard]] virtual bool resetForm(int page, std::int32_t objectNumber, std::vector<FieldMutation>* mutations,
-                                         std::string* error = nullptr);
+    [[nodiscard]] virtual bool
+    resetForm(int page, std::int32_t objectNumber, std::vector<FieldMutation>* mutations, std::string* error = nullptr);
 
     /// Activates a JavaScript push button (PDF only).
-    [[nodiscard]] virtual bool clickFormButton(int page, std::int32_t objectNumber,
-                                               std::vector<FieldMutation>* mutations, std::string* error = nullptr);
+    [[nodiscard]] virtual bool clickFormButton(int page,
+                                               std::int32_t objectNumber,
+                                               std::vector<FieldMutation>* mutations,
+                                               std::string* error = nullptr);
 
     /// Lists embedded fonts used across specified pages (PDF only).
     [[nodiscard]] virtual std::vector<Font> fonts(const std::vector<int>& pages, std::string* error = nullptr) const;
@@ -221,10 +241,12 @@ class DocumentBase {
     [[nodiscard]] virtual std::vector<EmbeddedFile>
     embeddedFiles(std::size_t maxBytes, std::size_t maxFiles, bool* resourceLimit, std::string* error = nullptr) const;
 
-  protected:
+protected:
     /// Dispatches validated options with ownership of the output descriptor.
-    [[nodiscard]] virtual bool writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                                           std::string* error, const ExportProgressCallback& progress) = 0;
+    [[nodiscard]] virtual bool writeExport(sys::FileDescriptor output,
+                                           const ::paperbox::model::ExportOptions& options,
+                                           std::string* error,
+                                           const ExportProgressCallback& progress) = 0;
 
     /// Helper to populate an error string pointer and return false.
     static bool fail(std::string* error, const char* message);

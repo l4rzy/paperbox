@@ -23,6 +23,7 @@ enum class ProtectionCategory : std::uint8_t {
 };
 /// Result of detecting or applying an individual protection.
 enum class ProtectionState : std::uint8_t { Unknown, Enforced, Unavailable, Disabled, Failed };
+
 /// One protection and whether the active profile requires it.
 struct ProtectionStatus {
     /// Open platform-qualified protection ID.
@@ -54,9 +55,9 @@ struct SandboxStatus {
     /// Every required protection must have an ID and be enforced.
     [[nodiscard]] bool isFullyHardened() const noexcept
     {
-        return !platform.empty() && !profile.empty() &&
-               std::any_of(protections.begin(), protections.end(), [](const auto& p) { return p.required; }) &&
-               std::all_of(protections.begin(), protections.end(), [](const auto& p) {
+        return !platform.empty() && !profile.empty()
+            && std::any_of(protections.begin(), protections.end(), [](const auto& p) { return p.required; })
+            && std::all_of(protections.begin(), protections.end(), [](const auto& p) {
                    return !p.required || (!p.id.empty() && p.state == ProtectionState::Enforced);
                });
     }

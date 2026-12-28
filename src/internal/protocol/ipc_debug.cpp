@@ -184,7 +184,7 @@ inline void annotation(std::ostringstream& out, const ::paperbox::model::Annotat
     if (input.extras.style.borderWidth)
         field(out, "borderWidth", *input.extras.style.borderWidth);
     out << " extension=";
-    detail::value(out, ::paperbox::model::Value{input.extras.extension});
+    detail::value(out, ::paperbox::model::Value { input.extras.extension });
     out << "}}";
 }
 
@@ -251,7 +251,7 @@ inline void outline(std::ostringstream& out, const ::paperbox::model::OutlineNod
     out << "{title=" << std::quoted(value.title) << " open=" << value.open << " children=" << value.children.size()
         << " link=";
     if (value.link.valid)
-        link(out, ::paperbox::model::Link{0, 0, 0, 0, value.link});
+        link(out, ::paperbox::model::Link { 0, 0, 0, 0, value.link });
     else
         out << "invalid";
     for (const auto& child : value.children) {
@@ -290,9 +290,10 @@ inline void requestPayload(std::ostringstream& out, const ::paperbox::internal::
                 if (value.cancelTransferId)
                     field(out, "cancelTransfer", value.cancelTransferId);
                 if (value.tile)
-                    field(out, "tile",
-                          std::string("[") + std::to_string(value.tile->x) + "," + std::to_string(value.tile->y) + "," +
-                              std::to_string(value.tile->width) + "," + std::to_string(value.tile->height) + "]");
+                    field(out,
+                          "tile",
+                          std::string("[") + std::to_string(value.tile->x) + "," + std::to_string(value.tile->y) + ","
+                              + std::to_string(value.tile->width) + "," + std::to_string(value.tile->height) + "]");
             } else if constexpr (std::is_same_v<T, ::paperbox::internal::protocol::ResolveLinkRequest>) {
                 out << "resolve-link";
                 field(out, "generation", value.generation);
@@ -381,7 +382,11 @@ inline void requestPayload(std::ostringstream& out, const ::paperbox::internal::
                 field(out, "transfer", value.file.transferId);
                 field(out, "page", options.page);
                 field(out, "existingField", options.existingFieldObjectNumber);
-                rect(out, "rect", options.rectangle.left, options.rectangle.top, options.rectangle.right,
+                rect(out,
+                     "rect",
+                     options.rectangle.left,
+                     options.rectangle.top,
+                     options.rectangle.right,
                      options.rectangle.bottom);
                 field(out, "certificate", options.certificateNickname);
                 {

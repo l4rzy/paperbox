@@ -34,9 +34,9 @@ struct ByteBudget {
 
 // Keep independent limits while sharing their lifetime across document extraction.
 struct ExtractionBudgets {
-    ByteBudget forms{::paperbox::limit::MaxAggregateFormTextBytes};
-    ByteBudget metadata{::paperbox::limit::MaxAggregateMetadataBytes};
-    ByteBudget links{::paperbox::limit::MaxAggregateMetadataBytes};
+    ByteBudget forms { ::paperbox::limit::MaxAggregateFormTextBytes };
+    ByteBudget metadata { ::paperbox::limit::MaxAggregateMetadataBytes };
+    ByteBudget links { ::paperbox::limit::MaxAggregateMetadataBytes };
 };
 
 inline constexpr const char* ExtractionBudgetError = "resource limit: document metadata size exceeded";

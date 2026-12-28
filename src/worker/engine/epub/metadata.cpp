@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "internal/model/document_fingerprint.hpp"
 #include "engine/epub/document.hpp"
 #include "engine/mupdf_helpers.hpp"
+#include "internal/model/document_fingerprint.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,13 +34,13 @@ DocumentMetadata EpubDocument::metadata(const std::vector<std::string>& keys, st
     result.pageCount = m_pageCount;
     result.mimeType = documentTypeToMime(type());
 
-    constexpr std::array<std::pair<const char*, const char*>, 5> knownKeys{{
-        {"title", FZ_META_INFO_TITLE},
-        {"author", FZ_META_INFO_AUTHOR},
-        {"format", FZ_META_FORMAT},
-        {"publisher", "info:Publisher"},
-        {"language", "info:Language"},
-    }};
+    constexpr std::array<std::pair<const char*, const char*>, 5> knownKeys { {
+        { "title", FZ_META_INFO_TITLE },
+        { "author", FZ_META_INFO_AUTHOR },
+        { "format", FZ_META_FORMAT },
+        { "publisher", "info:Publisher" },
+        { "language", "info:Language" },
+    } };
 
     const auto wanted = [&keys](const char* name) {
         return keys.empty() || std::find(keys.begin(), keys.end(), name) != keys.end();
@@ -63,7 +63,7 @@ DocumentMetadata EpubDocument::metadata(const std::vector<std::string>& keys, st
         std::string value;
         bool found = false;
         if (!lookupMetadataValue(m_context, m_document, mupdfKey, value, found, error))
-            return {};
+            return { };
         if (!found)
             continue;
         if (wantHash)

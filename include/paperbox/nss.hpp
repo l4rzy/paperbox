@@ -11,6 +11,7 @@
 #include <vector>
 
 namespace paperbox {
+
 class WorkerClient;
 
 /// Optional NSS-backed certificate selection, signing, and verification.
@@ -30,7 +31,7 @@ struct Runtime {
 /// Selects the process-wide NSS database. Pass a canonical, scheme-qualified
 /// path for an existing directory. Empty uses the active runtime or starts
 /// NoDB mode. A conflicting selection returns Unavailable.
-[[nodiscard]] RuntimeMode initializeNss(const std::string& database = {});
+[[nodiscard]] RuntimeMode initializeNss(const std::string& database = { });
 /// Reads the current mode and database without initializing NSS.
 [[nodiscard]] Runtime activeRuntime();
 

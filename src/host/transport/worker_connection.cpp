@@ -14,52 +14,52 @@ namespace {
 
 std::size_t eventBytes(const Event& event)
 {
-    return sizeof(Event) + std::visit(
-                               [](const auto& value) -> std::size_t {
-                                   using T = std::decay_t<decltype(value)>;
-                                   if constexpr (std::is_same_v<T, signal::OperationFailedEvent>)
-                                       return value.message.capacity();
-                                   if constexpr (std::is_same_v<T, signal::ExportProgressEvent>)
-                                       return value.error.capacity();
-                                   if constexpr (std::is_same_v<T, signal::PageLinksReadyEvent>) {
-                                       std::size_t size = value.error.capacity() +
-                                                          value.pages.capacity() * sizeof(::paperbox::model::PageLinks);
-                                       for (const auto& page : value.pages) {
-                                           size += page.links.capacity() * sizeof(::paperbox::model::Link);
-                                           for (const auto& link : page.links)
-                                               size += link.target.uri.capacity();
-                                       }
-                                       return size;
-                                   }
-                                   return 0;
-                               },
-                               event);
+    return sizeof(Event)
+        + std::visit(
+               [](const auto& value) -> std::size_t {
+                   using T = std::decay_t<decltype(value)>;
+                   if constexpr (std::is_same_v<T, signal::OperationFailedEvent>)
+                       return value.message.capacity();
+                   if constexpr (std::is_same_v<T, signal::ExportProgressEvent>)
+                       return value.error.capacity();
+                   if constexpr (std::is_same_v<T, signal::PageLinksReadyEvent>) {
+                       std::size_t size =
+                           value.error.capacity() + value.pages.capacity() * sizeof(::paperbox::model::PageLinks);
+                       for (const auto& page : value.pages) {
+                           size += page.links.capacity() * sizeof(::paperbox::model::Link);
+                           for (const auto& link : page.links)
+                               size += link.target.uri.capacity();
+                       }
+                       return size;
+                   }
+                   return 0;
+               },
+               event);
 }
 
 } // namespace
 
 struct WorkerConnection::Wakeup {
-    ::paperbox::FileDescriptor descriptor{::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)};
+    ::paperbox::FileDescriptor descriptor { ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC) };
 
     void notify() const
     {
         const std::uint64_t one = 1;
-        while (::write(descriptor.get(), &one, sizeof(one)) < 0 && errno == EINTR) {
-        }
+        while (::write(descriptor.get(), &one, sizeof(one)) < 0 && errno == EINTR) { }
     }
 
     void drain() const
     {
         std::uint64_t count;
-        while (::read(descriptor.get(), &count, sizeof(count)) < 0 && errno == EINTR) {
-        }
+        while (::read(descriptor.get(), &count, sizeof(count)) < 0 && errno == EINTR) { }
     }
 };
 
 WorkerConnection::WorkerConnection(bool automaticRecovery)
-    : m_automaticRecovery(automaticRecovery), m_wakeup(std::make_shared<Wakeup>()),
-      m_session([this](Event event) { onSessionEvent(std::move(event)); }, [wake = m_wakeup] { wake->notify(); },
-                &m_stopping)
+    : m_automaticRecovery(automaticRecovery)
+    , m_wakeup(std::make_shared<Wakeup>())
+    , m_session(
+          [this](Event event) { onSessionEvent(std::move(event)); }, [wake = m_wakeup] { wake->notify(); }, &m_stopping)
 {
     if (!m_wakeup->descriptor)
         throw std::runtime_error("could not create host wakeup descriptor");
@@ -68,7 +68,7 @@ WorkerConnection::WorkerConnection(bool automaticRecovery)
 
 WorkerConnection::~WorkerConnection()
 {
-    setEventWakeup({});
+    setEventWakeup({ });
     stop();
     {
         const std::lock_guard lock(m_commandsMutex);
@@ -78,13 +78,16 @@ WorkerConnection::~WorkerConnection()
     m_thread.join();
 }
 
-void WorkerConnection::wake() { m_wakeup->notify(); }
+void WorkerConnection::wake()
+{
+    m_wakeup->notify();
+}
 
 Result<void> WorkerConnection::start(LaunchOptions options)
 {
     if (std::this_thread::get_id() == m_thread.get_id())
         return std::unexpected(
-            OperationError{model::ErrorCode::InvalidRequest, "cannot start a worker on its I/O thread"});
+            OperationError { model::ErrorCode::InvalidRequest, "cannot start a worker on its I/O thread" });
     const std::lock_guard startLock(m_startMutex);
     std::uint64_t generation;
     {
@@ -94,7 +97,7 @@ Result<void> WorkerConnection::start(LaunchOptions options)
     }
     m_session.interrupt();
     const auto interrupted = [] {
-        return std::unexpected(OperationError{model::ErrorCode::Cancelled, "worker startup was interrupted"});
+        return std::unexpected(OperationError { model::ErrorCode::Cancelled, "worker startup was interrupted" });
     };
     return submit(
         [this, generation, options = std::move(options), interrupted](WorkerSession& session) -> Result<void> {
@@ -115,7 +118,7 @@ Result<void> WorkerConnection::start(LaunchOptions options)
             m_restartAt.reset();
             m_launchOptions = options;
             m_state = State::Stopped;
-            publishInfo({});
+            publishInfo({ });
             auto started = session.start(options);
             // stop() may have interrupted startup before its control barrier runs.
             if (m_stopping.load()) {
@@ -126,9 +129,11 @@ Result<void> WorkerConnection::start(LaunchOptions options)
                 return std::unexpected(std::move(started.error()));
             publishInfo(std::move(*started));
             m_state = State::Ready;
-            return {};
+            return { };
         },
-        interrupted, true, true);
+        interrupted,
+        true,
+        true);
 }
 
 void WorkerConnection::stop()
@@ -151,12 +156,14 @@ void WorkerConnection::stop()
             m_restartAt.reset();
             m_restartPolicy.disable();
             session.stop();
-            publishInfo({});
+            publishInfo({ });
             m_state = State::Stopped;
             clearEvents();
             return true;
         },
-        [] { return false; }, true, true);
+        [] { return false; },
+        true,
+        true);
     m_eventsReady.notify_all();
 }
 
@@ -177,13 +184,13 @@ void WorkerConnection::pushEvent(Event event)
     if (m_events.size() >= 256 || bytes > Budget - m_eventBytes) {
         m_events.clear();
         m_eventBytes = 0;
-        m_events.emplace_back(signal::OperationFailedEvent{"worker event queue limit exceeded",
-                                                           ::paperbox::model::ErrorCode::ResourceLimit});
-        m_events.emplace_back(signal::WorkerUnavailableEvent{});
+        m_events.emplace_back(signal::OperationFailedEvent { "worker event queue limit exceeded",
+                                                             ::paperbox::model::ErrorCode::ResourceLimit });
+        m_events.emplace_back(signal::WorkerUnavailableEvent { });
         m_terminal = true;
         m_restartPolicy.disable();
         m_restartAt.reset();
-        publishInfo({});
+        publishInfo({ });
         m_state = State::Failed;
         m_eventOverflow = true;
         m_stopping = true;
@@ -250,7 +257,7 @@ void WorkerConnection::clearEvents()
 void WorkerConnection::onSessionEvent(Event event)
 {
     if (std::holds_alternative<signal::WorkerDiedEvent>(event)) {
-        publishInfo({});
+        publishInfo({ });
         m_state = State::Recovering;
         {
             const std::lock_guard lock(m_commandsMutex);
@@ -259,8 +266,8 @@ void WorkerConnection::onSessionEvent(Event event)
         {
             const std::lock_guard lock(m_eventsMutex);
             std::erase_if(m_events, [](const Event& e) {
-                return std::holds_alternative<signal::PageLinksReadyEvent>(e) ||
-                       std::holds_alternative<signal::OcrDoneEvent>(e);
+                return std::holds_alternative<signal::PageLinksReadyEvent>(e)
+                    || std::holds_alternative<signal::OcrDoneEvent>(e);
             });
             m_eventBytes = 0;
             for (const auto& retained : m_events)
@@ -280,7 +287,7 @@ void WorkerConnection::scheduleRestart()
         m_restartAt = std::chrono::steady_clock::now() + *delay;
     else {
         m_state = State::Failed;
-        pushEvent(signal::WorkerUnavailableEvent{});
+        pushEvent(signal::WorkerUnavailableEvent { });
     }
 }
 
@@ -294,7 +301,7 @@ void WorkerConnection::serviceRestart()
         m_restartPolicy.recordRestart(std::chrono::steady_clock::now());
         ++m_restartCount;
         m_state = State::Recovering;
-        pushEvent(signal::WorkerRestartedEvent{});
+        pushEvent(signal::WorkerRestartedEvent { });
     } else
         scheduleRestart();
 }
@@ -306,7 +313,8 @@ void WorkerConnection::commitSessionReady()
             m_state = State::Ready;
             return true;
         },
-        [] { return false; }, true);
+        [] { return false; },
+        true);
 }
 
 void WorkerConnection::commitSessionFailed()
@@ -316,7 +324,8 @@ void WorkerConnection::commitSessionFailed()
             m_state = State::Failed;
             return true;
         },
-        [] { return false; }, true);
+        [] { return false; },
+        true);
 }
 
 void WorkerConnection::run()
@@ -350,7 +359,8 @@ void WorkerConnection::run()
             if (!m_commands.empty() || m_quitting)
                 continue;
         }
-        pollfd descriptors[]{{m_wakeup->descriptor.get(), POLLIN, 0}, {m_session.controlDescriptor(), POLLIN, 0}};
+        pollfd descriptors[] { { m_wakeup->descriptor.get(), POLLIN, 0 },
+                               { m_session.controlDescriptor(), POLLIN, 0 } };
         int timeout = m_session.pollTimeout();
         if (m_restartAt) {
             const auto remaining =

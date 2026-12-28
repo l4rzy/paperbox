@@ -118,7 +118,7 @@ void writePath(const fs::path& path, std::string_view text)
 std::string readPath(const fs::path& path)
 {
     std::ifstream file(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    return { std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
 }
 
 std::size_t descriptorCount()
@@ -128,7 +128,7 @@ std::size_t descriptorCount()
 
 bool retainedSourcesHaveIndependentOffsets()
 {
-    for (const bool replace : {false, true}) {
+    for (const bool replace : { false, true }) {
         Directory directory;
         CHECK(!directory.path.empty());
         const auto path = directory.path / "source.pdf";
@@ -164,7 +164,7 @@ bool retainedSourcesHaveIndependentOffsets()
 bool stagedInputsHandleWriteFailures()
 {
     for (const auto fault :
-         {WriteFault::None, WriteFault::Partial, WriteFault::Interrupted, WriteFault::Failed, WriteFault::Zero}) {
+         { WriteFault::None, WriteFault::Partial, WriteFault::Interrupted, WriteFault::Failed, WriteFault::Zero }) {
         Directory directory;
         CHECK(!directory.path.empty());
         constexpr std::string_view text = "staged document bytes";
@@ -180,7 +180,7 @@ bool stagedInputsHandleWriteFailures()
             CHECK(readPath(stagedPath) == text);
             CHECK((::fcntl(input->descriptor(), F_GETFL) & O_ACCMODE) == O_RDONLY);
             CHECK(::lseek(input->descriptor(), 0, SEEK_CUR) == 0);
-            struct stat info{};
+            struct stat info { };
             CHECK(::fstat(input->descriptor(), &info) == 0 && (info.st_mode & 0777) == 0600);
             auto reader = input->openReader();
             CHECK(reader);
@@ -195,7 +195,7 @@ bool stagedInputsHandleWriteFailures()
     }
     Directory directory;
     CHECK(!directory.path.empty());
-    auto empty = ::paperbox::InputFile::stage({}, directory.path);
+    auto empty = ::paperbox::InputFile::stage({ }, directory.path);
     CHECK(empty && fs::file_size(empty->path()) == 0);
     return true;
 }
@@ -203,7 +203,7 @@ bool stagedInputsHandleWriteFailures()
 bool outputsPublishOnlyAfterSuccess()
 {
     enum class Outcome { Success, Abandoned, SyncFailure, RenameFailure };
-    for (const auto outcome : {Outcome::Success, Outcome::Abandoned, Outcome::SyncFailure, Outcome::RenameFailure}) {
+    for (const auto outcome : { Outcome::Success, Outcome::Abandoned, Outcome::SyncFailure, Outcome::RenameFailure }) {
         Directory directory;
         CHECK(!directory.path.empty());
         const auto target = directory.path / "output.pdf";
@@ -241,8 +241,8 @@ bool outputsPublishOnlyAfterSuccess()
         }
         CHECK(!fs::exists(staged));
         CHECK(::fcntl(descriptor, F_GETFD) == -1 && errno == EBADF);
-        CHECK(readPath(outcome == Outcome::RenameFailure ? target / "keep" : target) ==
-              (outcome == Outcome::Success ? "new PDF" : "original"));
+        CHECK(readPath(outcome == Outcome::RenameFailure ? target / "keep" : target)
+              == (outcome == Outcome::Success ? "new PDF" : "original"));
     }
     return true;
 }
@@ -253,8 +253,8 @@ bool movesAndFailuresDoNotLeak()
     CHECK(!directory.path.empty());
     const auto before = descriptorCount();
     for (int attempt = 0; attempt < 64; ++attempt) {
-        auto first = ::paperbox::InputFile::stage({}, directory.path);
-        auto second = ::paperbox::InputFile::stage({}, directory.path);
+        auto first = ::paperbox::InputFile::stage({ }, directory.path);
+        auto second = ::paperbox::InputFile::stage({ }, directory.path);
         CHECK(first && second);
         const auto removed = first->path();
         *first = std::move(*second);
@@ -266,13 +266,13 @@ bool movesAndFailuresDoNotLeak()
         *output = std::move(*other);
         CHECK(!fs::exists(discarded));
         CHECK(!::paperbox::InputFile::open(directory.path / "missing.pdf"));
-        CHECK(!::paperbox::InputFile::stage({}, directory.path / "missing"));
+        CHECK(!::paperbox::InputFile::stage({ }, directory.path / "missing"));
         CHECK(!::paperbox::host::OutputFile::create(directory.path / "missing" / "output.pdf"));
     }
     CHECK(fs::is_empty(directory.path) && descriptorCount() == before);
     CHECK(!::paperbox::InputFile::open(fs::path(std::string("bad\0path", 8))));
-    CHECK(!::paperbox::host::OutputFile::create({}));
-    CHECK(!::paperbox::InputFile::stage({}, {}));
+    CHECK(!::paperbox::host::OutputFile::create({ }));
+    CHECK(!::paperbox::InputFile::stage({ }, { }));
     return true;
 }
 
@@ -292,8 +292,11 @@ bool inputsRejectSpecialFiles()
         bool accepted;
     };
 
-    for (const auto& row : {Case{regular, true}, Case{link, true}, Case{fifo, false}, Case{directory.path, false},
-                            Case{"/dev/null", false}}) {
+    for (const auto& row : { Case { regular, true },
+                             Case { link, true },
+                             Case { fifo, false },
+                             Case { directory.path, false },
+                             Case { "/dev/null", false } }) {
         std::string error;
         auto input = ::paperbox::InputFile::open(row.path, &error);
         CHECK(bool(input) == row.accepted);
@@ -306,8 +309,8 @@ bool inputsRejectSpecialFiles()
 
 int main()
 {
-    return retainedSourcesHaveIndependentOffsets() && stagedInputsHandleWriteFailures() &&
-                   outputsPublishOnlyAfterSuccess() && movesAndFailuresDoNotLeak() && inputsRejectSpecialFiles()
-               ? 0
-               : 1;
+    return retainedSourcesHaveIndependentOffsets() && stagedInputsHandleWriteFailures()
+            && outputsPublishOnlyAfterSuccess() && movesAndFailuresDoNotLeak() && inputsRejectSpecialFiles()
+        ? 0
+        : 1;
 }

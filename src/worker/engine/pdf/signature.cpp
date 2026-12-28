@@ -23,9 +23,9 @@ extern "C" {
 #include "engine/mupdf_helpers.hpp"
 #include "engine/signer.hpp"
 #include "internal/logging/logging.hpp"
+#include "internal/model/validation_helpers.hpp"
 #include "internal/protocol/limits.hpp"
 #include <paperbox/model/types.hpp>
-#include "internal/model/validation_helpers.hpp"
 
 namespace paperbox::worker::engine {
 
@@ -33,8 +33,8 @@ using namespace paperbox::model;
 
 namespace {
 
-fz_display_list* addSignatureEmblem(fz_context* context, fz_display_list* text, fz_rect rect,
-                                    const std::vector<std::uint8_t>& png)
+fz_display_list*
+addSignatureEmblem(fz_context* context, fz_display_list* text, fz_rect rect, const std::vector<std::uint8_t>& png)
 {
     fz_display_list* volatile appearance = nullptr;
     fz_device* volatile device = nullptr;
@@ -49,19 +49,19 @@ fz_display_list* addSignatureEmblem(fz_context* context, fz_display_list* text, 
             fz_throw(context, FZ_ERROR_FORMAT, "%.*s", static_cast<int>(reason.size()), reason.data());
         buffer = fz_new_buffer_from_copied_data(context, png.data(), png.size());
         emblem = fz_new_image_from_buffer(context, buffer);
-        if (emblem->w <= 0 || emblem->h <= 0 ||
-            emblem->w > static_cast<int>(::paperbox::limit::MaxSignatureEmblemDimension) ||
-            emblem->h > static_cast<int>(::paperbox::limit::MaxSignatureEmblemDimension))
+        if (emblem->w <= 0 || emblem->h <= 0
+            || emblem->w > static_cast<int>(::paperbox::limit::MaxSignatureEmblemDimension)
+            || emblem->h > static_cast<int>(::paperbox::limit::MaxSignatureEmblemDimension))
             fz_throw(context, FZ_ERROR_FORMAT, "signature emblem dimensions exceed limit");
         const float width = static_cast<float>(emblem->w);
         const float height = static_cast<float>(emblem->h);
         const float scale = std::min((rect.x1 - rect.x0) / width, (rect.y1 - rect.y0) / height);
-        const fz_matrix transform{scale * width,
-                                  0,
-                                  0,
-                                  scale * height,
-                                  (rect.x0 + rect.x1 - scale * width) / 2,
-                                  (rect.y0 + rect.y1 - scale * height) / 2};
+        const fz_matrix transform { scale * width,
+                                    0,
+                                    0,
+                                    scale * height,
+                                    (rect.x0 + rect.x1 - scale * width) / 2,
+                                    (rect.y0 + rect.y1 - scale * height) / 2 };
         fz_fill_image(context, device, emblem, transform, 1, fz_default_color_params);
         fz_run_display_list(context, text, device, fz_identity, rect, nullptr);
         fz_close_device(context, device);
@@ -88,7 +88,7 @@ struct RawSignatureField {
     bool visible = false;
     bool signedField = false;
     std::int64_t signingSeconds = 0;
-    fz_rect rectangle{};
+    fz_rect rectangle { };
     const char* partialName = nullptr;
     const char* signerName = nullptr;
     const char* reason = nullptr;
@@ -97,7 +97,7 @@ struct RawSignatureField {
     char* fullyQualifiedName = nullptr;
     char* contents = nullptr;
     std::size_t contentsSize = 0;
-    std::int64_t byteRange[4]{};
+    std::int64_t byteRange[4] { };
     int byteRangeCount = 0;
 };
 
@@ -137,9 +137,13 @@ bool hasElement(std::uint8_t elements, SignatureElement element)
     return (elements & static_cast<std::uint8_t>(element)) != 0;
 }
 
-fz_display_list* signatureAppearanceWithCustomFont(fz_context* context, const char* fontPath, fz_rect rectangle,
-                                                   fz_text_language language, const char* nickname,
-                                                   const char* rightText, int includeLogo)
+fz_display_list* signatureAppearanceWithCustomFont(fz_context* context,
+                                                   const char* fontPath,
+                                                   fz_rect rectangle,
+                                                   fz_text_language language,
+                                                   const char* nickname,
+                                                   const char* rightText,
+                                                   int includeLogo)
 {
     // volatile, not fz_var: fz_var_imp is a no-op that LTO inlines away, so the
     // cleanup reads below would otherwise see indeterminate values.
@@ -150,7 +154,10 @@ fz_display_list* signatureAppearanceWithCustomFont(fz_context* context, const ch
         font = fz_new_font_from_file(context, "Allura", fontPath, 0, 0);
         fontLoaded = font != nullptr;
     }
-    fz_catch(context) { fontLoaded = false; }
+    fz_catch(context)
+    {
+        fontLoaded = false;
+    }
     if (!fontLoaded) {
         fz_drop_font(context, font);
         return pdf_signature_appearance_signed(context, rectangle, language, nullptr, nickname, rightText, includeLogo);
@@ -192,10 +199,11 @@ fz_display_list* signatureAppearanceWithCustomFont(fz_context* context, const ch
             scale = std::min(scale, availableHeight / textHeight);
         const float textCenterY = (textBounds.y0 + textBounds.y1) / 2.0f;
         const float rectangleCenterY = (rectangle.y0 + rectangle.y1) / 2.0f;
-        const fz_matrix textTransform{
-            scale, 0.0f, 0.0f, scale, nameRectangle.x0 - textBounds.x0 * scale, rectangleCenterY - textCenterY * scale};
+        const fz_matrix textTransform {
+            scale, 0.0f, 0.0f, scale, nameRectangle.x0 - textBounds.x0 * scale, rectangleCenterY - textCenterY * scale
+        };
         colorspace = fz_device_rgb(context);
-        constexpr float black[] = {0.0f, 0.0f, 0.0f};
+        constexpr float black[] = { 0.0f, 0.0f, 0.0f };
         fz_fill_text(context, device, text, textTransform, colorspace, black, 1.0f, fz_default_color_params);
         fz_close_device(context, device);
     }
@@ -214,10 +222,14 @@ fz_display_list* signatureAppearanceWithCustomFont(fz_context* context, const ch
     return appearance;
 }
 
-std::optional<SignatureField> extractSignatureField(fz_context* context, pdf_annot* annotation,
-                                                    pdf_document* pdfDocument, const fz_rect& bounds,
-                                                    std::int64_t fileSize, std::size_t& totalCmsBytes,
-                                                    ByteBudget& budget, std::string* error)
+std::optional<SignatureField> extractSignatureField(fz_context* context,
+                                                    pdf_annot* annotation,
+                                                    pdf_document* pdfDocument,
+                                                    const fz_rect& bounds,
+                                                    std::int64_t fileSize,
+                                                    std::size_t& totalCmsBytes,
+                                                    ByteBudget& budget,
+                                                    std::string* error)
 {
     const float width = bounds.x1 - bounds.x0;
     const float height = bounds.y1 - bounds.y0;
@@ -231,24 +243,23 @@ std::optional<SignatureField> extractSignatureField(fz_context* context, pdf_ann
     fz_try(context)
     {
         pdf_obj* field = pdf_annot_obj(context, annotation);
-        const bool signatureWidget =
-            pdf_widget_type(context, annotation) == PDF_WIDGET_TYPE_SIGNATURE ||
-            (field && pdf_name_eq(context, pdf_dict_get_inheritable(context, field, PDF_NAME(FT)), PDF_NAME(Sig)));
+        const bool signatureWidget = pdf_widget_type(context, annotation) == PDF_WIDGET_TYPE_SIGNATURE
+            || (field && pdf_name_eq(context, pdf_dict_get_inheritable(context, field, PDF_NAME(FT)), PDF_NAME(Sig)));
         if (signatureWidget) {
             raw->page = pdf_lookup_page_number(context, pdfDocument, pdf_dict_get(context, field, PDF_NAME(P)));
             raw->objectNumber = pdf_to_num(context, field);
             raw->partialName = pdf_to_text_string(context, pdf_dict_get_inheritable(context, field, PDF_NAME(T)));
             raw->fullyQualifiedName = pdf_load_field_name(context, field);
             raw->annotationFlags = pdf_dict_get_int(context, field, PDF_NAME(F));
-            raw->readOnly = (pdf_field_flags(context, field) & PDF_FIELD_IS_READ_ONLY) != 0 ||
-                            (raw->annotationFlags & PDF_ANNOT_IS_READ_ONLY) != 0;
+            raw->readOnly = (pdf_field_flags(context, field) & PDF_FIELD_IS_READ_ONLY) != 0
+                || (raw->annotationFlags & PDF_ANNOT_IS_READ_ONLY) != 0;
             raw->visible =
                 (raw->annotationFlags & (PDF_ANNOT_IS_INVISIBLE | PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)) == 0;
             raw->signedField = pdf_signature_is_signed(context, pdfDocument, field) != 0;
             raw->rectangle = pdf_bound_annot(context, annotation);
 
-            if (!budget.charge(sizeof(SignatureField)) || !budget.chargeText(raw->partialName) ||
-                !budget.chargeText(raw->fullyQualifiedName))
+            if (!budget.charge(sizeof(SignatureField)) || !budget.chargeText(raw->partialName)
+                || !budget.chargeText(raw->fullyQualifiedName))
                 fz_throw(context, FZ_ERROR_LIMIT, "%s", ExtractionBudgetError);
 
             if (raw->signedField) {
@@ -275,19 +286,19 @@ std::optional<SignatureField> extractSignatureField(fz_context* context, pdf_ann
                         raw->byteRange[index] = pdf_to_int64(context, pdf_array_get(context, byteRange, index));
                 }
 
-                if (!budget.charge(static_cast<std::size_t>(raw->byteRangeCount) * sizeof(std::int64_t)) ||
-                    !budget.chargeText(raw->signerName) || !budget.chargeText(raw->reason) ||
-                    !budget.chargeText(raw->location) || !budget.chargeText(raw->subFilter))
+                if (!budget.charge(static_cast<std::size_t>(raw->byteRangeCount) * sizeof(std::int64_t))
+                    || !budget.chargeText(raw->signerName) || !budget.chargeText(raw->reason)
+                    || !budget.chargeText(raw->location) || !budget.chargeText(raw->subFilter))
                     fz_throw(context, FZ_ERROR_LIMIT, "%s", ExtractionBudgetError);
 
                 // Avoid asking MuPDF to allocate an oversized /Contents string.
                 pdf_obj* contents = pdf_dict_get(context, signature, PDF_NAME(Contents));
                 const std::size_t remainingCmsBytes = totalCmsBytes < constant::MaxPageSignatureCmsBytes
-                                                          ? constant::MaxPageSignatureCmsBytes - totalCmsBytes
-                                                          : 0;
+                    ? constant::MaxPageSignatureCmsBytes - totalCmsBytes
+                    : 0;
                 const std::size_t maxContentsBytes = std::min(constant::MaxSignatureCmsBytes, remainingCmsBytes);
-                if (contents && pdf_is_string(context, contents) &&
-                    pdf_to_str_len(context, contents) <= maxContentsBytes) {
+                if (contents && pdf_is_string(context, contents)
+                    && pdf_to_str_len(context, contents) <= maxContentsBytes) {
                     if (!budget.charge(pdf_to_str_len(context, contents)))
                         fz_throw(context, FZ_ERROR_LIMIT, "%s", ExtractionBudgetError);
                     const auto expectedBytes = pdf_to_str_len(context, contents);
@@ -342,7 +353,7 @@ std::optional<SignatureField> extractSignatureField(fz_context* context, pdf_ann
             if (raw->location)
                 value.location = raw->location;
             if (raw->signingSeconds > 0)
-                value.signingTime = {true, raw->signingSeconds * constant::MillisecondsPerSecond};
+                value.signingTime = { true, raw->signingSeconds * constant::MillisecondsPerSecond };
             if (raw->subFilter)
                 value.subFilter = raw->subFilter;
 
@@ -360,16 +371,15 @@ std::optional<SignatureField> extractSignatureField(fz_context* context, pdf_ann
             if (raw->byteRangeCount == 4) {
                 for (const auto range : raw->byteRange)
                     value.byteRange.push_back(range);
-                const auto validRange = value.byteRange[0] == 0 && value.byteRange[1] >= 0 &&
-                                        value.byteRange[2] >= value.byteRange[1] && value.byteRange[3] >= 0 &&
-                                        value.byteRange[2] <= fileSize &&
-                                        value.byteRange[3] <= fileSize - value.byteRange[2];
+                const auto validRange = value.byteRange[0] == 0 && value.byteRange[1] >= 0
+                    && value.byteRange[2] >= value.byteRange[1] && value.byteRange[3] >= 0
+                    && value.byteRange[2] <= fileSize && value.byteRange[3] <= fileSize - value.byteRange[2];
                 value.signsTotalDocument =
                     validRange && fileSize > 0 && value.byteRange[2] + value.byteRange[3] == fileSize;
             }
 
-            if (raw->contents && raw->contentsSize <= constant::MaxSignatureCmsBytes &&
-                raw->contentsSize <= constant::MaxPageSignatureCmsBytes - totalCmsBytes) {
+            if (raw->contents && raw->contentsSize <= constant::MaxSignatureCmsBytes
+                && raw->contentsSize <= constant::MaxPageSignatureCmsBytes - totalCmsBytes) {
                 value.cmsSignature.assign(reinterpret_cast<std::uint8_t*>(raw->contents),
                                           reinterpret_cast<std::uint8_t*>(raw->contents) + raw->contentsSize);
                 totalCmsBytes += raw->contentsSize;
@@ -391,8 +401,11 @@ std::optional<SignatureField> extractSignatureField(fz_context* context, pdf_ann
 
 // The original revision is copied to the output before MuPDF appends a signed
 // incremental update, preserving any existing signatures.
-bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallback callback, int outputFd,
-                         SigningResult* signingResult, std::string* error)
+bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request,
+                         CmsCallback callback,
+                         int outputFd,
+                         SigningResult* signingResult,
+                         std::string* error)
 {
     if (signingResult)
         *signingResult = SigningResult::GenericError;
@@ -421,7 +434,9 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
     // MuPDF must seek back and read the serialized PDF to calculate the
     // signature byte ranges before invoking the CMS callback.
     // Keep scoped ownership while preparing strings that may throw.
-    const auto closeFile = [](FILE* file) { ::fclose(file); };
+    const auto closeFile = [](FILE* file) {
+        ::fclose(file);
+    };
     std::unique_ptr<FILE, decltype(closeFile)> stream(::fdopen(outputFd, "w+b"), closeFile);
     if (!stream) {
         ::close(outputFd);
@@ -441,13 +456,13 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
     volatile bool createdWidget = false;
     volatile bool widgetMutationPending = false;
 
-    std::array<unsigned char, constant::FileCopyChunkBytes> copyBuffer{};
+    std::array<unsigned char, constant::FileCopyChunkBytes> copyBuffer { };
 
     // Hoisted above the MuPDF error domain: fz_try/fz_catch is setjmp/longjmp,
     // which would bypass these destructors on the error path.
     const std::int64_t signingTime = request.appearance.signingEpochSeconds > 0
-                                         ? request.appearance.signingEpochSeconds
-                                         : static_cast<std::int64_t>(::time(nullptr));
+        ? request.appearance.signingEpochSeconds
+        : static_cast<std::int64_t>(::time(nullptr));
     std::string displayDate = !request.appearance.signingDisplayDate.empty() ? request.appearance.signingDisplayDate
                                                                              : formatSignatureDate(signingTime);
     std::string signatureText;
@@ -521,10 +536,9 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
                 fz_throw(m_context, FZ_ERROR_GENERIC, "signature field is read-only");
         } else {
             // Create a new visual signature field widget with an O(1) 6-digit hex timestamp suffix
-            const auto suffix =
-                static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count()) &
-                constant::SignatureNameSuffixMask;
-            char sigName[64]{};
+            const auto suffix = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())
+                & constant::SignatureNameSuffixMask;
+            char sigName[64] { };
             std::snprintf(sigName, sizeof(sigName), "PaperboxSignature_%06x", suffix);
             widget = pdf_create_signature_widget(m_context, nativePage, sigName);
             createdWidget = true;
@@ -532,11 +546,12 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
             pdf_dict_del(m_context, pdf_annot_obj(m_context, widget), PDF_NAME(Lock));
             const fz_rect bounds = pdf_bound_page(m_context, nativePage, FZ_CROP_BOX);
             const float width = bounds.x1 - bounds.x0, height = bounds.y1 - bounds.y0;
-            pdf_set_annot_rect(m_context, widget,
-                               {bounds.x0 + static_cast<float>(request.rectangle.left * width),
-                                bounds.y0 + static_cast<float>(request.rectangle.top * height),
-                                bounds.x0 + static_cast<float>(request.rectangle.right * width),
-                                bounds.y0 + static_cast<float>(request.rectangle.bottom * height)});
+            pdf_set_annot_rect(m_context,
+                               widget,
+                               { bounds.x0 + static_cast<float>(request.rectangle.left * width),
+                                 bounds.y0 + static_cast<float>(request.rectangle.top * height),
+                                 bounds.x0 + static_cast<float>(request.rectangle.right * width),
+                                 bounds.y0 + static_cast<float>(request.rectangle.bottom * height) });
         }
 
         // Optional: Load background image graphic if provided
@@ -544,12 +559,18 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
             fz_buffer* volatile imgBuf = nullptr;
             fz_try(m_context)
             {
-                imgBuf = fz_new_buffer_from_copied_data(m_context, request.appearance.backgroundImage.data(),
-                                                        request.appearance.backgroundImage.size());
+                imgBuf = fz_new_buffer_from_copied_data(
+                    m_context, request.appearance.backgroundImage.data(), request.appearance.backgroundImage.size());
                 graphic = fz_new_image_from_buffer(m_context, imgBuf);
             }
-            fz_always(m_context) { fz_drop_buffer(m_context, imgBuf); }
-            fz_catch(m_context) { graphic = nullptr; }
+            fz_always(m_context)
+            {
+                fz_drop_buffer(m_context, imgBuf);
+            }
+            fz_catch(m_context)
+            {
+                graphic = nullptr;
+            }
         }
 
         // Step 3: Register signer with MuPDF and compute incremental write.
@@ -573,8 +594,10 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
                 info = pdf_signature_info(
                     m_context,
                     hasElement(request.appearance.elements, SignatureElement::TextName) ? signerNickname : nullptr,
-                    hasElement(request.appearance.elements, SignatureElement::DistinguishedName) ? dn : nullptr, reason,
-                    hasElement(request.appearance.elements, SignatureElement::Location) ? location : nullptr, -1,
+                    hasElement(request.appearance.elements, SignatureElement::DistinguishedName) ? dn : nullptr,
+                    reason,
+                    hasElement(request.appearance.elements, SignatureElement::Location) ? location : nullptr,
+                    -1,
                     hasElement(request.appearance.elements, SignatureElement::Labels) ? 1 : 0);
                 signatureText = info ? info : "";
                 if (hasElement(request.appearance.elements, SignatureElement::Date) && !displayDate.empty()) {
@@ -596,8 +619,8 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
                     dlist =
                         pdf_signature_appearance_signed(m_context, rect, lang, graphic, nullptr, appearanceText, logo);
                 else if (hasElement(request.appearance.elements, SignatureElement::GraphicName))
-                    dlist = signatureAppearanceWithCustomFont(m_context, signatureFontPath.c_str(), rect, lang,
-                                                              signerNickname, appearanceText, logo);
+                    dlist = signatureAppearanceWithCustomFont(
+                        m_context, signatureFontPath.c_str(), rect, lang, signerNickname, appearanceText, logo);
                 else
                     dlist =
                         pdf_signature_appearance_signed(m_context, rect, lang, nullptr, nullptr, appearanceText, logo);
@@ -624,13 +647,20 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
                         borderDevice = fz_new_list_device(m_context, bordered);
                         fz_run_display_list(m_context, dlist, borderDevice, fz_identity, rect, nullptr);
                         borderPath = fz_new_path(m_context);
-                        fz_rectto(m_context, borderPath, rect.x0 + 0.5f, rect.y0 + 0.5f, rect.x1 - 0.5f,
-                                  rect.y1 - 0.5f);
+                        fz_rectto(
+                            m_context, borderPath, rect.x0 + 0.5f, rect.y0 + 0.5f, rect.x1 - 0.5f, rect.y1 - 0.5f);
                         borderStroke = fz_new_stroke_state(m_context);
                         borderStroke->linewidth = 1;
-                        const float grey[3] = {0x9a / 255.0f, 0x9a / 255.0f, 0x9a / 255.0f};
-                        fz_stroke_path(m_context, borderDevice, borderPath, borderStroke, fz_identity,
-                                       fz_device_rgb(m_context), grey, 1.0f, fz_default_color_params);
+                        const float grey[3] = { 0x9a / 255.0f, 0x9a / 255.0f, 0x9a / 255.0f };
+                        fz_stroke_path(m_context,
+                                       borderDevice,
+                                       borderPath,
+                                       borderStroke,
+                                       fz_identity,
+                                       fz_device_rgb(m_context),
+                                       grey,
+                                       1.0f,
+                                       fz_default_color_params);
                         fz_close_device(m_context, borderDevice);
                         fz_drop_device(m_context, borderDevice);
                         borderDevice = nullptr;
@@ -644,7 +674,10 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
                         fz_drop_path(m_context, borderPath);
                         fz_drop_stroke_state(m_context, borderStroke);
                     }
-                    fz_catch(m_context) { fz_drop_display_list(m_context, bordered); }
+                    fz_catch(m_context)
+                    {
+                        fz_drop_display_list(m_context, bordered);
+                    }
                 }
 
                 // The same epoch drives /M, keeping the dictionary and the appearance consistent.
@@ -671,9 +704,15 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
                 pdf_signature_drop_distinguished_name(m_context, dn);
                 fz_drop_display_list(m_context, dlist);
             }
-            fz_catch(m_context) { fz_rethrow(m_context); }
+            fz_catch(m_context)
+            {
+                fz_rethrow(m_context);
+            }
         }
-        fz_catch(m_context) { fz_rethrow(m_context); }
+        fz_catch(m_context)
+        {
+            fz_rethrow(m_context);
+        }
 
         pdf_update_open_pages(m_context, pdf);
         output = takeOutputFile(m_context, file);
@@ -695,8 +734,13 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
     }
     fz_catch(m_context)
     {
-        fz_try(m_context) { fz_close_output(m_context, output); }
-        fz_catch(m_context) {}
+        fz_try(m_context)
+        {
+            fz_close_output(m_context, output);
+        }
+        fz_catch(m_context)
+        {
+        }
         fz_drop_output(m_context, output);
         output = nullptr;
         if (file) {
@@ -712,8 +756,13 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
         // Rejected existing targets have not been mutated and must retain
         // their signed value/read-only flag. Only undo changes we started.
         if (widget && nativePage && widgetMutationPending) {
-            fz_try(m_context) { clearSignatureMutation(m_context, nativePage, widget, createdWidget); }
-            fz_catch(m_context) {}
+            fz_try(m_context)
+            {
+                clearSignatureMutation(m_context, nativePage, widget, createdWidget);
+            }
+            fz_catch(m_context)
+            {
+            }
         }
 
         PAPERBOX_LOG(warning, "paperbox::worker", std::string("signing failed: ") + fz_caught_message(m_context));
@@ -738,23 +787,25 @@ bool PdfDocument::signFd(const ::paperbox::model::SignOptions& request, CmsCallb
 // Signature Field Discovery & Inspection
 // =============================================================================
 
-std::vector<SignatureField> PdfDocument::extractPageSignatures(fz_page* nativePage, const fz_rect& bounds,
-                                                               std::string* error, ByteBudget* metadataBudget) const
+std::vector<SignatureField> PdfDocument::extractPageSignatures(fz_page* nativePage,
+                                                               const fz_rect& bounds,
+                                                               std::string* error,
+                                                               ByteBudget* metadataBudget) const
 {
     if (!m_hasAcroForm || !nativePage || bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0)
-        return {};
+        return { };
 
     pdf_page* pdfPage = pdf_page_from_fz_page(m_context, nativePage);
     if (!pdfPage)
-        return {};
+        return { };
 
     pdf_annot* firstWidget = pdf_first_widget(m_context, pdfPage);
     if (!firstWidget)
-        return {};
+        return { };
 
     pdf_document* pdfDocument = pdf_specifics(m_context, m_document);
     if (!pdfDocument)
-        return {};
+        return { };
 
     std::vector<SignatureField> result;
     std::optional<SignatureField> field;
@@ -768,8 +819,8 @@ std::vector<SignatureField> PdfDocument::extractPageSignatures(fz_page* nativePa
             if (result.size() >= constant::MaxPageSignatures)
                 fz_throw(m_context, FZ_ERROR_LIMIT, "resource limit: page signature limit exceeded");
 
-            field = extractSignatureField(m_context, annotation, pdfDocument, bounds, m_sourceSize, totalCmsBytes,
-                                          budget, &extractionError);
+            field = extractSignatureField(
+                m_context, annotation, pdfDocument, bounds, m_sourceSize, totalCmsBytes, budget, &extractionError);
             if (!extractionError.empty())
                 fz_throw(m_context, FZ_ERROR_LIMIT, "%s", extractionError.c_str());
             if (field)
@@ -779,7 +830,7 @@ std::vector<SignatureField> PdfDocument::extractPageSignatures(fz_page* nativePa
     fz_catch(m_context)
     {
         fail(error, fz_convert_error(m_context, nullptr));
-        return {};
+        return { };
     }
     return result;
 }

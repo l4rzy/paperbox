@@ -9,8 +9,8 @@
 #include <expected>
 #include <vector>
 
-#include "sys/sys.hpp"
 #include "internal/protocol/types.hpp"
+#include "sys/sys.hpp"
 
 namespace paperbox::worker::runtime {
 
@@ -26,11 +26,11 @@ class FramePool {
         bool leased = false;
     };
 
-  public:
+public:
     /// New storage is owned here until publication; discarding it rolls back
     /// allocation automatically. Existing idle slots remain owned by the pool.
     class Frame {
-      public:
+    public:
         Frame(Frame&&) noexcept = default;
         Frame& operator=(Frame&&) noexcept = default;
         Frame(const Frame&) = delete;
@@ -41,7 +41,7 @@ class FramePool {
 
         [[nodiscard]] bool needsTransfer() const noexcept { return !m_slot; }
 
-      private:
+    private:
         friend class FramePool;
         Frame() = default;
 
@@ -72,7 +72,7 @@ class FramePool {
     /// Retains the ID sequence so old document leases cannot match new slots.
     void clearFrames() noexcept;
 
-  private:
+private:
     std::vector<Slot> m_slots;
     std::uint64_t m_bytes = 0;
     std::uint64_t m_nextSlotId = 1;

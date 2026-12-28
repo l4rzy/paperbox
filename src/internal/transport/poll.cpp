@@ -21,7 +21,7 @@ MonotonicDeadline::MonotonicDeadline(std::chrono::milliseconds timeout)
 MonotonicDeadline MonotonicDeadline::never() noexcept
 {
     // An empty expiry is passed to poll as -1, its conventional infinite wait.
-    return {};
+    return { };
 }
 
 MonotonicDeadline MonotonicDeadline::fromMilliseconds(int ms) noexcept
@@ -44,9 +44,9 @@ int MonotonicDeadline::pollTimeoutMilliseconds() const noexcept
     // wider duration. Truncate toward zero and clamp to the API's int range.
     const auto remaining =
         std::chrono::duration_cast<std::chrono::milliseconds>(*m_expiry - std::chrono::steady_clock::now()).count();
-    return remaining <= 0                                ? 0
-           : remaining > std::numeric_limits<int>::max() ? std::numeric_limits<int>::max()
-                                                         : static_cast<int>(remaining);
+    return remaining <= 0                             ? 0
+        : remaining > std::numeric_limits<int>::max() ? std::numeric_limits<int>::max()
+                                                      : static_cast<int>(remaining);
 }
 
 IoResult waitForFd(int fd, short events, MonotonicDeadline& deadline, std::string* error)
@@ -57,7 +57,7 @@ IoResult waitForFd(int fd, short events, MonotonicDeadline& deadline, std::strin
         return IoResult::Invalid;
     }
 
-    pollfd pfd{fd, events, 0};
+    pollfd pfd { fd, events, 0 };
     int result;
     // Reusing the same deadline means signal interruptions cannot reset the
     // timeout budget.
@@ -108,7 +108,7 @@ bool PollLoop::watch(int fd, short events, Callback callback)
             return true;
         }
     }
-    m_watches.push_back({fd, events, std::move(callback)});
+    m_watches.push_back({ fd, events, std::move(callback) });
     return true;
 }
 
@@ -126,7 +126,7 @@ int PollLoop::runOnce(MonotonicDeadline& deadline, std::string* error)
     std::vector<pollfd> descriptors;
     descriptors.reserve(m_watches.size());
     for (const auto& item : m_watches)
-        descriptors.push_back({item.fd, item.events, 0});
+        descriptors.push_back({ item.fd, item.events, 0 });
     if (descriptors.empty())
         return 0;
 

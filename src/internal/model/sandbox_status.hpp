@@ -71,9 +71,10 @@ enum class IsolationLevel : std::uint8_t { Unknown, Full, Degraded, None };
         return IsolationLevel::Full;
     if (status.isPartiallyActive())
         return IsolationLevel::Degraded;
-    if (status.protections.empty() ||
-        std::any_of(status.protections.begin(), status.protections.end(),
-                    [](const auto& p) { return p.required && p.state == ProtectionState::Unknown; }))
+    if (status.protections.empty()
+        || std::any_of(status.protections.begin(), status.protections.end(), [](const auto& p) {
+               return p.required && p.state == ProtectionState::Unknown;
+           }))
         return IsolationLevel::Unknown;
     return IsolationLevel::None;
 }

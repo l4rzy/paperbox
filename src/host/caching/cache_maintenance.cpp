@@ -25,9 +25,9 @@ struct CacheTree {
 };
 
 constexpr CacheTree cacheTrees[] = {
-    {CacheKind::Ocr, OcrDirectory, &CacheUsage::ocrBytes},
-    {CacheKind::EpubAccelerator, EpubAcceleratorDirectory, &CacheUsage::epubAcceleratorBytes},
-    {CacheKind::PdfToc, PdfTocDirectory, &CacheUsage::pdfTocBytes},
+    { CacheKind::Ocr, OcrDirectory, &CacheUsage::ocrBytes },
+    { CacheKind::EpubAccelerator, EpubAcceleratorDirectory, &CacheUsage::epubAcceleratorBytes },
+    { CacheKind::PdfToc, PdfTocDirectory, &CacheUsage::pdfTocBytes },
 };
 
 FileDescriptor openDirectory(int parent, const char* name, int& errors)
@@ -35,10 +35,10 @@ FileDescriptor openDirectory(int parent, const char* name, int& errors)
     FileDescriptor fd(::openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
     if (fd && ::faccessat(fd.get(), ".", X_OK, AT_EACCESS) != 0) {
         ++errors;
-        return {};
+        return { };
     }
     if (!fd && errno != ENOENT) {
-        struct stat status{};
+        struct stat status { };
         const int found = ::fstatat(parent, name, &status, AT_SYMLINK_NOFOLLOW);
         if (found == 0 ? !S_ISLNK(status.st_mode) : errno != ENOENT)
             ++errors;
@@ -50,7 +50,9 @@ FileDescriptor openDirectory(int parent, const char* name, int& errors)
 // make the walk follow a symlink. Visit directories after their contents.
 template <class Visit> void visitCacheTree(FileDescriptor fd, int& errors, const Visit& visit)
 {
-    const auto closeDirectory = [](DIR* directory) { ::closedir(directory); };
+    const auto closeDirectory = [](DIR* directory) {
+        ::closedir(directory);
+    };
     std::unique_ptr<DIR, decltype(closeDirectory)> directory(::fdopendir(fd.get()), closeDirectory);
     if (!directory) {
         ++errors;
@@ -68,7 +70,7 @@ template <class Visit> void visitCacheTree(FileDescriptor fd, int& errors, const
         const std::string_view name(entry->d_name);
         if (name == "." || name == "..")
             continue;
-        struct stat status{};
+        struct stat status { };
         if (::fstatat(parent, entry->d_name, &status, AT_SYMLINK_NOFOLLOW) != 0) {
             if (errno != ENOENT)
                 ++errors;
@@ -112,7 +114,8 @@ void visitCaches(const std::filesystem::path& root, CacheKind kind, int& errors,
     }
 }
 
-CacheCleanup removeCaches(const std::filesystem::path& root, CacheKind kind,
+CacheCleanup removeCaches(const std::filesystem::path& root,
+                          CacheKind kind,
                           std::optional<std::chrono::system_clock::time_point> cutoff)
 {
     CacheCleanup result;
@@ -127,8 +130,8 @@ CacheCleanup removeCaches(const std::filesystem::path& root, CacheKind kind,
         if (cutoff) {
             const auto second = std::chrono::floor<std::chrono::seconds>(*cutoff);
             const auto modifiedSecond = std::chrono::sys_seconds(std::chrono::seconds(st.st_mtim.tv_sec));
-            if (modifiedSecond > second ||
-                (modifiedSecond == second && std::chrono::nanoseconds(st.st_mtim.tv_nsec) > *cutoff - second))
+            if (modifiedSecond > second
+                || (modifiedSecond == second && std::chrono::nanoseconds(st.st_mtim.tv_nsec) > *cutoff - second))
                 return;
         } else if (std::string_view(name).starts_with(host::OutputStagingPrefix)) {
             // Atomic writes may still be staging here.
@@ -147,11 +150,11 @@ CacheCleanup removeCaches(const std::filesystem::path& root, CacheKind kind,
 CacheUsage measureCacheUsage(const std::filesystem::path& root)
 {
     CacheUsage usage;
-    visitCaches(root, CacheKind::All, usage.errors,
-                [&](const CacheTree& tree, int, const char* name, const struct stat& st) {
-                    if (S_ISREG(st.st_mode) && !std::string_view(name).starts_with(host::OutputStagingPrefix))
-                        usage.*(tree.bytes) += static_cast<std::uint64_t>(st.st_size);
-                });
+    visitCaches(
+        root, CacheKind::All, usage.errors, [&](const CacheTree& tree, int, const char* name, const struct stat& st) {
+            if (S_ISREG(st.st_mode) && !std::string_view(name).starts_with(host::OutputStagingPrefix))
+                usage.*(tree.bytes) += static_cast<std::uint64_t>(st.st_size);
+        });
     return usage;
 }
 

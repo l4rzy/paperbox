@@ -9,6 +9,7 @@
 #include <paperbox/frame.hpp>
 #include <string>
 #include <unordered_map>
+
 namespace paperbox::host {
 
 struct FrameRelease {
@@ -19,7 +20,7 @@ class FrameStore;
 
 /// Used on the transport thread; only frame copies/destruction may run elsewhere.
 class FrameStore {
-  public:
+public:
     FrameStore() = default;
     ~FrameStore();
     FrameStore(const FrameStore&) = delete;
@@ -37,9 +38,11 @@ class FrameStore {
     /// Consumes descriptor on every path (-1 for an already mapped slot).
     /// Rejecting a pooled frame also queues its lease for release.
     [[nodiscard]] RenderedFrame acquire(const ::paperbox::internal::protocol::RenderFrame& frame,
-                                        std::uint64_t requestId, int descriptor, std::string* error = nullptr);
+                                        std::uint64_t requestId,
+                                        int descriptor,
+                                        std::string* error = nullptr);
 
-  private:
+private:
     friend struct ::paperbox::RenderedFrame::Storage;
     struct ReleaseQueue;
     std::shared_ptr<ReleaseQueue> m_releases;

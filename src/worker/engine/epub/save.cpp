@@ -46,9 +46,10 @@ struct FlatOutline {
 
 /// Writes a preorder sequence using MuPDF's outline insertion cursor.
 class PdfOutlineWriter {
-  public:
+public:
     PdfOutlineWriter(fz_context* context, const std::vector<FlatOutline>& entries)
-        : m_context(context), m_entries(entries)
+        : m_context(context)
+        , m_entries(entries)
     {
         // A frame is stored for each level, including the root at depth zero.
         m_openFrames.reserve(std::min(m_entries.size(), constant::MaxOutlineDepth + 1));
@@ -60,7 +61,10 @@ class PdfOutlineWriter {
         m_iterator = pdf_new_outline_iterator(m_context, destination);
         // The writer belongs to the caller: its frame stack and pending URI
         // outlive this function's setjmp and remain available after a longjmp.
-        fz_try(m_context) { writeEntries(); }
+        fz_try(m_context)
+        {
+            writeEntries();
+        }
         fz_always(m_context)
         {
             releaseUri();
@@ -68,12 +72,13 @@ class PdfOutlineWriter {
         }
         fz_catch(m_context)
         {
-            PAPERBOX_LOG(warning, "paperbox::worker::Epub",
-                   std::string("PDF outline build failed: ") + fz_caught_message(m_context));
+            PAPERBOX_LOG(warning,
+                         "paperbox::worker::Epub",
+                         std::string("PDF outline build failed: ") + fz_caught_message(m_context));
         }
     }
 
-  private:
+private:
     struct OpenFrame {
         std::size_t entry;
         bool hasChildren;
@@ -95,7 +100,7 @@ class PdfOutlineWriter {
     void insertEntry(std::size_t index)
     {
         const FlatOutline& entry = m_entries[index];
-        fz_outline_item item{};
+        fz_outline_item item { };
         fillItem(item, entry);
         fz_outline_iterator_insert(m_context, m_iterator, &item);
         releaseUri();
@@ -103,7 +108,7 @@ class PdfOutlineWriter {
         // and descend, leaving the cursor ready to insert its first child.
         fz_outline_iterator_prev(m_context, m_iterator);
         fz_outline_iterator_down(m_context, m_iterator);
-        m_openFrames.push_back({index, index + 1 < m_entries.size() && m_entries[index + 1].depth > entry.depth});
+        m_openFrames.push_back({ index, index + 1 < m_entries.size() && m_entries[index + 1].depth > entry.depth });
     }
 
     void finishSubtree()
@@ -114,7 +119,7 @@ class PdfOutlineWriter {
         fz_outline_iterator_up(m_context, m_iterator);
         if (frame.hasChildren && !entry.node->open) {
             // Apply the source's collapsed state after writing its children.
-            fz_outline_item item{};
+            fz_outline_item item { };
             fillItem(item, entry);
             fz_outline_iterator_update(m_context, m_iterator, &item);
             releaseUri();
@@ -159,19 +164,26 @@ class PdfOutlineWriter {
 // EPUB-to-PDF Printing and Export
 // =============================================================================
 
-bool EpubDocument::writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                               std::string* error, const ExportProgressCallback& progress)
+bool EpubDocument::writeExport(sys::FileDescriptor output,
+                               const ::paperbox::model::ExportOptions& options,
+                               std::string* error,
+                               const ExportProgressCallback& progress)
 {
     if (options.profileId == model::ExportProfileId::Converted)
         return writeConvertedBook(std::move(output), options.formatId, error);
-    return writePdf(std::move(output), options.pages, options.profileId != model::ExportProfileId::Print, error,
-                    progress);
+    return writePdf(
+        std::move(output), options.pages, options.profileId != model::ExportProfileId::Print, error, progress);
 }
 
-bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>& pages, bool withReferences,
-                            std::string* error, const ExportProgressCallback& progress)
+bool EpubDocument::writePdf(sys::FileDescriptor outputFd,
+                            const std::vector<int>& pages,
+                            bool withReferences,
+                            std::string* error,
+                            const ExportProgressCallback& progress)
 {
-    const auto closeFile = [](FILE* file) { ::fclose(file); };
+    const auto closeFile = [](FILE* file) {
+        ::fclose(file);
+    };
     std::unique_ptr<FILE, decltype(closeFile)> stream(::fdopen(outputFd.get(), "wb"), closeFile);
     if (!stream)
         return fail(error, "could not adopt output FD");
@@ -212,7 +224,7 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
             };
 
             std::vector<FlatFrame> stack;
-            stack.push_back({&outlineNodes, 0});
+            stack.push_back({ &outlineNodes, 0 });
             while (!stack.empty()) {
                 FlatFrame& frame = stack.back();
                 if (frame.index >= frame.list->size()) {
@@ -226,9 +238,9 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
                     if (target != destinationPages.end())
                         destIndex = target->second;
                 }
-                flatOutline.push_back({&node, destIndex, static_cast<std::int32_t>(stack.size() - 1)});
+                flatOutline.push_back({ &node, destIndex, static_cast<std::int32_t>(stack.size() - 1) });
                 if (!node.children.empty())
-                    stack.push_back({&node.children, 0});
+                    stack.push_back({ &node.children, 0 });
             }
         }
     }
@@ -237,10 +249,10 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
     // application below only reads these owning values. Title/Author come from
     // the EPUB, the Producer identifies this exporter.
     std::string metadataError;
-    const DocumentMetadata sourceMetadata = metadata({"title", "author"}, &metadataError);
+    const DocumentMetadata sourceMetadata = metadata({ "title", "author" }, &metadataError);
     if (!metadataError.empty())
-        PAPERBOX_LOG(warning, "paperbox::worker::Epub",
-                     "could not read EPUB metadata for PDF export: " + metadataError);
+        PAPERBOX_LOG(
+            warning, "paperbox::worker::Epub", "could not read EPUB metadata for PDF export: " + metadataError);
     std::vector<std::pair<const char*, std::string>> infoFields;
     for (const auto& [name, value] : sourceMetadata.values) {
         if (const char* key = pdfInfoKey(name))
@@ -287,8 +299,9 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
         }
         fz_catch(m_context)
         {
-            PAPERBOX_LOG(warning, "paperbox::worker::Epub",
-                   std::string("could not apply PDF metadata: ") + fz_caught_message(m_context));
+            PAPERBOX_LOG(warning,
+                         "paperbox::worker::Epub",
+                         std::string("could not apply PDF metadata: ") + fz_caught_message(m_context));
         }
 
         pdf_write_options options = pdf_default_write_options;
@@ -297,18 +310,20 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
         const auto layout = layoutGeometry();
         if (layout.paperWidth <= 0 || layout.paperHeight <= 0)
             fz_throw(m_context, FZ_ERROR_GENERIC, "EPUB page size is invalid");
-        const fz_rect mediaBox{0, 0, layout.paperWidth, layout.paperHeight};
+        const fz_rect mediaBox { 0, 0, layout.paperWidth, layout.paperHeight };
 
         // Pass 1: render every requested page into the destination. Links are
         // deliberately not created here.
         int completedPages = 0;
         bool reportProgress = static_cast<bool>(progress);
         for (const int pageNumber : targetPages) {
-            fz_rect bounds{};
+            fz_rect bounds { };
             pageError.clear();
             page = loadPageWithBounds(pageNumber, &bounds, &pageError);
             if (!page) {
-                fz_throw(m_context, FZ_ERROR_GENERIC, "%s",
+                fz_throw(m_context,
+                         FZ_ERROR_GENERIC,
+                         "%s",
                          pageError.empty() ? "could not load EPUB page for PDF export" : pageError.c_str());
             }
 
@@ -364,7 +379,7 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
             const float quietNaN = std::numeric_limits<float>::quiet_NaN();
             int destinationIndex = 0;
             for (const int pageNumber : targetPages) {
-                fz_rect bounds{};
+                fz_rect bounds { };
                 pageError.clear();
                 page = loadPageWithBounds(pageNumber, &bounds, &pageError);
                 if (!page) {
@@ -388,14 +403,14 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
                     if (!link.target.valid)
                         continue;
 
-                    fz_rect linkRect{
+                    fz_rect linkRect {
                         static_cast<float>(link.left * layout.paperWidth),
                         static_cast<float>(link.top * layout.paperHeight),
                         static_cast<float>(link.right * layout.paperWidth),
                         static_cast<float>(link.bottom * layout.paperHeight),
                     };
-                    if (!std::isfinite(linkRect.x0) || !std::isfinite(linkRect.y0) || !std::isfinite(linkRect.x1) ||
-                        !std::isfinite(linkRect.y1))
+                    if (!std::isfinite(linkRect.x0) || !std::isfinite(linkRect.y0) || !std::isfinite(linkRect.x1)
+                        || !std::isfinite(linkRect.y1))
                         continue;
                     linkRect.x0 = std::clamp(linkRect.x0, 0.0f, layout.paperWidth);
                     linkRect.y0 = std::clamp(linkRect.y0, 0.0f, layout.paperHeight);
@@ -473,8 +488,13 @@ bool EpubDocument::writePdf(sys::FileDescriptor outputFd, const std::vector<int>
     }
     fz_catch(m_context)
     {
-        fz_try(m_context) { fz_close_output(m_context, output); }
-        fz_catch(m_context) {}
+        fz_try(m_context)
+        {
+            fz_close_output(m_context, output);
+        }
+        fz_catch(m_context)
+        {
+        }
         discardOutput();
         return fail(error, fz_caught_message(m_context));
     }

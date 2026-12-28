@@ -88,7 +88,7 @@ struct OpenRequest {
 };
 
 /// Closes the active document.
-struct CloseRequest {};
+struct CloseRequest { };
 
 /// Page render request, optionally restricted to a tile. A response may use a
 /// lower raster resolution when the requested RGBA frame exceeds its limit.
@@ -137,7 +137,7 @@ struct OcrResultRequest {
 };
 
 /// Cancels all pending OCR jobs.
-struct CancelOcrJobsRequest {};
+struct CancelOcrJobsRequest { };
 
 /// Requests selected metadata keys from the open document.
 struct MetadataRequest {
@@ -150,7 +150,7 @@ struct SynopsisRequest {
     bool generateFallback = false;
 };
 
-struct LayersRequest {};
+struct LayersRequest { };
 
 /// Requests font metadata for a page.
 struct FontsRequest {
@@ -158,7 +158,7 @@ struct FontsRequest {
 };
 
 /// Requests all embedded files in the open document.
-struct EmbeddedFilesRequest {};
+struct EmbeddedFilesRequest { };
 
 /// Adds an annotation to a page.
 struct AnnotationAddRequest {
@@ -190,7 +190,7 @@ struct SettingsRequest {
     DocumentSettings settings;
 };
 
-struct OutputFormatsRequest {};
+struct OutputFormatsRequest { };
 
 struct ExportRequest {
     FileTransfer output;
@@ -206,12 +206,33 @@ struct SignRequest {
 };
 
 /// All request body alternatives supported by the worker protocol.
-using RequestPayload =
-    std::variant<PingRequest, OpenRequest, CloseRequest, RenderRequest, ReleaseFrameSlotRequest, TextBoxesRequest,
-                 OcrPageRequest, OcrResultRequest, CancelOcrJobsRequest, MetadataRequest, SynopsisRequest, FontsRequest,
-                 EmbeddedFilesRequest, AnnotationAddRequest, AnnotationModifyRequest, AnnotationRemoveRequest,
-                 SettingsRequest, OutputFormatsRequest, ExportRequest, SignRequest, SignReply, FormUpdateRequest,
-                 FormResetRequest, FormButtonClickRequest, LayersRequest, SetLayerRequest, ResolveLinkRequest>;
+using RequestPayload = std::variant<PingRequest,
+                                    OpenRequest,
+                                    CloseRequest,
+                                    RenderRequest,
+                                    ReleaseFrameSlotRequest,
+                                    TextBoxesRequest,
+                                    OcrPageRequest,
+                                    OcrResultRequest,
+                                    CancelOcrJobsRequest,
+                                    MetadataRequest,
+                                    SynopsisRequest,
+                                    FontsRequest,
+                                    EmbeddedFilesRequest,
+                                    AnnotationAddRequest,
+                                    AnnotationModifyRequest,
+                                    AnnotationRemoveRequest,
+                                    SettingsRequest,
+                                    OutputFormatsRequest,
+                                    ExportRequest,
+                                    SignRequest,
+                                    SignReply,
+                                    FormUpdateRequest,
+                                    FormResetRequest,
+                                    FormButtonClickRequest,
+                                    LayersRequest,
+                                    SetLayerRequest,
+                                    ResolveLinkRequest>;
 
 /// Correlated request envelope sent over the control channel.
 struct RequestMessage {
@@ -298,10 +319,23 @@ struct PingResponse {
 };
 
 /// All successful response body alternatives supported by the worker protocol.
-using ResponsePayload = std::variant<std::monostate, OpenResponse, RenderResponse, JobResponse, OutputFormatsResponse,
-                                     TextBoxesResponse, OcrResponse, MetadataResponse, OutlineResponse, FontsResponse,
-                                     EmbeddedFilesResponse, AnnotationResponse, PingResponse, SignResponse,
-                                     FormUpdateResponse, LayersResponse, ResolveLinkResponse>;
+using ResponsePayload = std::variant<std::monostate,
+                                     OpenResponse,
+                                     RenderResponse,
+                                     JobResponse,
+                                     OutputFormatsResponse,
+                                     TextBoxesResponse,
+                                     OcrResponse,
+                                     MetadataResponse,
+                                     OutlineResponse,
+                                     FontsResponse,
+                                     EmbeddedFilesResponse,
+                                     AnnotationResponse,
+                                     PingResponse,
+                                     SignResponse,
+                                     FormUpdateResponse,
+                                     LayersResponse,
+                                     ResolveLinkResponse>;
 
 struct ResponseMessage {
     /// Identifier matching the request that produced this response.
@@ -318,7 +352,7 @@ using NotificationPayload =
 
 /// Event sent by the worker outside the request-response exchange.
 struct NotificationMessage {
-    NotificationPayload payload = signal::OcrDoneEvent{0, -1};
+    NotificationPayload payload = signal::OcrDoneEvent { 0, -1 };
 };
 
 } // namespace paperbox::internal::protocol

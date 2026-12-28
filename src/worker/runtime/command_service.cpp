@@ -3,8 +3,8 @@
 
 #include "runtime/command_service.hpp"
 #include "internal/model/validation_helpers.hpp"
-#include "internal/protocol/validation.hpp"
 #include "internal/protocol/limits.hpp"
+#include "internal/protocol/validation.hpp"
 #include "runtime/memory_pressure.hpp"
 #include "runtime/render_budget.hpp"
 #include "runtime/response.hpp"
@@ -33,12 +33,15 @@ namespace paperbox::worker::runtime {
 
 namespace {
 
-bool isResourceLimitError(std::string_view error) noexcept { return error.starts_with("resource limit:"); }
+bool isResourceLimitError(std::string_view error) noexcept
+{
+    return error.starts_with("resource limit:");
+}
 
 std::uint64_t objectKey(int page, std::int32_t objectNumber)
 {
-    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(page)) << 32) |
-           static_cast<std::uint32_t>(objectNumber);
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(page)) << 32)
+        | static_cast<std::uint32_t>(objectNumber);
 }
 
 } // namespace
@@ -66,7 +69,7 @@ std::optional<ResponseMessage> validateInboundRequest(std::uint64_t id, const Re
 {
     std::string_view reason;
     std::string_view operation = "request";
-    const bool valid = std::visit(Overloaded{
+    const bool valid = std::visit(Overloaded {
                                       [&](const OpenRequest& request) {
                                           operation = "open";
                                           return isValidFileTransfer(request.file, &reason);
@@ -158,13 +161,16 @@ ResponseMessage makeOcrResponse(std::uint64_t id, const OcrResult& result)
             return failure(id, ErrorCode::ResourceLimit, "ocr", "OCR response exceeds its text limit");
         bytes += box.text.size();
     }
-    return success(id, OcrResponse{result});
+    return success(id, OcrResponse { result });
 }
 
 } // namespace
 
 // Lifecycle & IPC Channel Setup
-CommandService::CommandService(SessionContext session) : m_session(std::move(session)) {}
+CommandService::CommandService(SessionContext session)
+    : m_session(std::move(session))
+{
+}
 
 // =============================================================================
 // IPC Deferred Request Queue Management
@@ -196,11 +202,14 @@ std::optional<std::vector<std::byte>> CommandService::takeDeferredIncoming()
 // Document Lifecycle & File Management
 // =============================================================================
 
-bool CommandService::openFd(int fd, std::string displayName, DocumentType type, std::string* error,
+bool CommandService::openFd(int fd,
+                            std::string displayName,
+                            DocumentType type,
+                            std::string* error,
                             const std::vector<std::uint8_t>& epubAccelerator)
 {
-    if (type != DocumentType::Pdf && type != DocumentType::Epub && type != DocumentType::Mobi &&
-        type != DocumentType::Kindle && type != DocumentType::Xps) {
+    if (type != DocumentType::Pdf && type != DocumentType::Epub && type != DocumentType::Mobi
+        && type != DocumentType::Kindle && type != DocumentType::Xps) {
         ::close(fd);
         if (error)
             *error = "document type is unknown";
@@ -233,16 +242,19 @@ bool CommandService::openFd(int fd, std::string displayName, DocumentType type, 
     m_document->setSettings(m_settings);
     // DocumentBase::openFd takes ownership of fd on every exit path.
     const bool opened = type == DocumentType::Epub && !epubAccelerator.empty()
-                            ? static_cast<engine::EpubDocument*>(m_document.get())
-                                  ->openFdWithAccelerator(fd, std::move(displayName), epubAccelerator, error)
-                            : m_document->openFd(fd, std::move(displayName), error);
+        ? static_cast<engine::EpubDocument*>(m_document.get())
+              ->openFdWithAccelerator(fd, std::move(displayName), epubAccelerator, error)
+        : m_document->openFd(fd, std::move(displayName), error);
     if (!opened)
         m_document.reset();
     return opened;
 }
 
-ResponseMessage CommandService::openFdResponse(std::uint64_t id, int fd, std::string displayName,
-                                               const std::string& password, DocumentType type,
+ResponseMessage CommandService::openFdResponse(std::uint64_t id,
+                                               int fd,
+                                               std::string displayName,
+                                               const std::string& password,
+                                               DocumentType type,
                                                const std::vector<std::uint8_t>& epubAccelerator)
 {
     sys::FileDescriptor ownedFd(fd);
@@ -286,15 +298,15 @@ ResponseMessage CommandService::openFdResponse(std::uint64_t id, int fd, std::st
         auto details = m_document->pageDetails(page, &error, false, &budgets);
         if (!error.empty()) {
             closeDocument();
-            return failure(id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal, "open",
-                           error);
+            return failure(
+                id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal, "open", error);
         }
 
         annotations += details.annotations.size();
         signatures += details.signatures.size();
         formFields += details.formFields.size();
-        if (annotations > MaxOpenAnnotations || signatures > MaxOpenSignatures ||
-            formFields > ::paperbox::limit::MaxOpenFormFields) {
+        if (annotations > MaxOpenAnnotations || signatures > MaxOpenSignatures
+            || formFields > ::paperbox::limit::MaxOpenFormFields) {
             closeDocument();
             return failure(id, ErrorCode::ResourceLimit, "open", "document metadata exceeds its limit");
         }
@@ -309,8 +321,12 @@ ResponseMessage CommandService::openFdResponse(std::uint64_t id, int fd, std::st
             field.handle = formFieldHandle(page, field.pdfObjectNumber);
         }
 
-        output.pages.push_back({page, details.geometry, std::move(details.annotations), std::move(details.signatures),
-                                std::move(details.links), std::move(details.formFields)});
+        output.pages.push_back({ page,
+                                 details.geometry,
+                                 std::move(details.annotations),
+                                 std::move(details.signatures),
+                                 std::move(details.links),
+                                 std::move(details.formFields) });
     }
 
     if (type == DocumentType::Epub) {
@@ -323,15 +339,15 @@ ResponseMessage CommandService::openFdResponse(std::uint64_t id, int fd, std::st
         if (!acceleratorError.empty())
             PAPERBOX_LOG(warning, "paperbox::worker::Epub", "could not export EPUB accelerator: " + acceleratorError);
     } else {
-        m_pendingPageLinks = PendingPageLinks{linkGeneration, 0, 0, {}, std::move(budgets)};
+        m_pendingPageLinks = PendingPageLinks { linkGeneration, 0, 0, { }, std::move(budgets) };
     }
     return success(id, std::move(output));
 }
 
 ResponseMessage CommandService::openRequestResponse(std::uint64_t requestId, int fd, const OpenRequest& request)
 {
-    return openFdResponse(requestId, fd, request.displayName, request.password, request.documentType,
-                          request.epubAccelerator);
+    return openFdResponse(
+        requestId, fd, request.displayName, request.password, request.documentType, request.epubAccelerator);
 }
 
 // =============================================================================
@@ -386,10 +402,11 @@ bool CommandService::maybeIdleTrim(std::chrono::milliseconds idleDuration) noexc
     if (!m_document)
         return false;
 
-    PAPERBOX_LOG(debug, "paperbox::worker",
-           std::string("idle memory trim attempt: idleTrim=") + std::to_string(idleTrim) +
-               " renders=" + std::to_string(m_rendersSinceTrim) + " bytes=" + std::to_string(m_bytesSinceTrim) +
-               " idle_ms=" + std::to_string(idleMs) + " since_trim_ms=" + std::to_string(sinceTrimMs));
+    PAPERBOX_LOG(debug,
+                 "paperbox::worker",
+                 std::string("idle memory trim attempt: idleTrim=") + std::to_string(idleTrim)
+                     + " renders=" + std::to_string(m_rendersSinceTrim) + " bytes=" + std::to_string(m_bytesSinceTrim)
+                     + " idle_ms=" + std::to_string(idleMs) + " since_trim_ms=" + std::to_string(sinceTrimMs));
     const sys::OperationBudget budget;
     m_document->trimMemoryForIdle();
     m_rendersSinceTrim = 0;
@@ -405,16 +422,22 @@ int CommandService::idleTrimPollMs() const noexcept
         memory_pressure::idleTrimPollMsForLevel(memory_pressure::normalizeIdleTrim(m_settings.idleTrimAggressiveness)));
 }
 
-const DocumentBase* CommandService::document() const noexcept { return m_document.get(); }
+const DocumentBase* CommandService::document() const noexcept
+{
+    return m_document.get();
+}
 
-bool CommandService::hasOpenDocument() const noexcept { return m_document && m_document->isOpen(); }
+bool CommandService::hasOpenDocument() const noexcept
+{
+    return m_document && m_document->isOpen();
+}
 
 // =============================================================================
 // Page Rendering & Shared Memory Frame Buffer Management
 // =============================================================================
 
-std::optional<ResponseMessage> CommandService::receiveRenderCookie(std::uint64_t requestId, std::uint64_t transferId,
-                                                                   Mapping& mapping)
+std::optional<ResponseMessage>
+CommandService::receiveRenderCookie(std::uint64_t requestId, std::uint64_t transferId, Mapping& mapping)
 {
     if (!transferId)
         return std::nullopt;
@@ -423,19 +446,19 @@ std::optional<ResponseMessage> CommandService::receiveRenderCookie(std::uint64_t
     sys::FileDescriptor fd(receiveFd(requestId, "render", transferId, &fdError));
     if (!fd)
         return fdError;
-    struct stat info{};
+    struct stat info { };
     const int seals = ::fcntl(fd.get(), F_GET_SEALS);
     constexpr int requiredSeals = F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL;
-    if (::fstat(fd.get(), &info) != 0 || info.st_size != ::paperbox::internal::ipc::RenderCookieBytes || seals < 0 ||
-        (seals & requiredSeals) != requiredSeals)
+    if (::fstat(fd.get(), &info) != 0 || info.st_size != ::paperbox::internal::ipc::RenderCookieBytes || seals < 0
+        || (seals & requiredSeals) != requiredSeals)
         return failure(requestId, ErrorCode::InvalidRequest, "render", "invalid cancellation cookie");
     mapping = Mapping(
         ::mmap(nullptr, ::paperbox::internal::ipc::RenderCookieBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0),
         ::paperbox::internal::ipc::RenderCookieBytes);
     if (!mapping)
         return failure(requestId, ErrorCode::InvalidRequest, "render", "could not map cancellation cookie");
-    static_assert(offsetof(fz_cookie, abort) == 0 && sizeof(fz_cookie::abort) == sizeof(std::int32_t) &&
-                  sizeof(fz_cookie) <= ::paperbox::internal::ipc::RenderCookieBytes);
+    static_assert(offsetof(fz_cookie, abort) == 0 && sizeof(fz_cookie::abort) == sizeof(std::int32_t)
+                  && sizeof(fz_cookie) <= ::paperbox::internal::ipc::RenderCookieBytes);
     auto* cookie = static_cast<fz_cookie*>(mapping.data());
     // The host owns only abort. Preserve an abort written before dispatch;
     // initialize the remaining fields without racing that first word.
@@ -469,8 +492,9 @@ ResponseMessage CommandService::renderResponse(const RequestMessage& request, co
     std::optional<DocumentBase::RenderTile> tile;
     if (fitted.request.tile) {
         const auto& t = *fitted.request.tile;
-        tile = DocumentBase::RenderTile{t.x, t.y, std::min(t.width, fitted.request.width - t.x),
-                                        std::min(t.height, fitted.request.height - t.y)};
+        tile = DocumentBase::RenderTile {
+            t.x, t.y, std::min(t.width, fitted.request.width - t.x), std::min(t.height, fitted.request.height - t.y)
+        };
     }
 
     const auto rw = fitted.frameWidth;
@@ -481,24 +505,26 @@ ResponseMessage CommandService::renderResponse(const RequestMessage& request, co
 
     auto frame = m_framePool.acquireFrame(total);
     if (!frame)
-        return {request.id, std::monostate{}, std::move(frame.error())};
+        return { request.id, std::monostate { }, std::move(frame.error()) };
     void* address = frame->data();
 
     auto* header = static_cast<::paperbox::internal::ipc::FrameBufferHeader*>(address);
-    *header = {::paperbox::internal::ipc::FRAME_SHM_MAGIC,
-               ::paperbox::internal::ipc::FRAME_SHM_VERSION,
-               request.id,
-               static_cast<std::uint32_t>(rw),
-               static_cast<std::uint32_t>(rh),
-               outputStride,
-               1,
-               {}};
+    *header = { ::paperbox::internal::ipc::FRAME_SHM_MAGIC,
+                ::paperbox::internal::ipc::FRAME_SHM_VERSION,
+                request.id,
+                static_cast<std::uint32_t>(rw),
+                static_cast<std::uint32_t>(rh),
+                outputStride,
+                1,
+                { } };
 
     // Render into the mapped frame before publishing its descriptor or lease.
     std::string error;
     const bool rendered =
-        m_document->renderToBuffer({fitted.request.page, fitted.request.width, fitted.request.height, tile, cookie},
-                                   ::paperbox::internal::ipc::framePixelData(address), outputStride, &error);
+        m_document->renderToBuffer({ fitted.request.page, fitted.request.width, fitted.request.height, tile, cookie },
+                                   ::paperbox::internal::ipc::framePixelData(address),
+                                   outputStride,
+                                   &error);
     if (!rendered || (cookie && cookie->abort)) {
         if (cookie && cookie->abort)
             return failure(request.id, ErrorCode::Cancelled, "render", "render cancelled");
@@ -512,10 +538,11 @@ ResponseMessage CommandService::renderResponse(const RequestMessage& request, co
         const auto rowBytes = static_cast<std::size_t>(tile->width) * 4;
         if (rowBytes < outputStride)
             for (int row = 0; row < tile->height; ++row)
-                std::memset(pixels + static_cast<std::size_t>(row) * outputStride + rowBytes, 0,
-                            outputStride - rowBytes);
+                std::memset(
+                    pixels + static_cast<std::size_t>(row) * outputStride + rowBytes, 0, outputStride - rowBytes);
         if (static_cast<std::uint32_t>(tile->height) < rh)
-            std::memset(pixels + static_cast<std::size_t>(tile->height) * outputStride, 0,
+            std::memset(pixels + static_cast<std::size_t>(tile->height) * outputStride,
+                        0,
                         (static_cast<std::size_t>(rh) - static_cast<std::size_t>(tile->height)) * outputStride);
     }
 
@@ -533,13 +560,18 @@ ResponseMessage CommandService::renderResponse(const RequestMessage& request, co
     ++m_rendersSinceTrim;
     m_bytesSinceTrim += dataSize;
 
-    auto response =
-        success(request.id, RenderResponse{{transferId, lease.slotId, lease.leaseId, static_cast<std::int32_t>(rw),
-                                            static_cast<std::int32_t>(rh), static_cast<std::int32_t>(outputStride), 1},
-                                           std::nullopt});
+    auto response = success(request.id,
+                            RenderResponse { { transferId,
+                                               lease.slotId,
+                                               lease.leaseId,
+                                               static_cast<std::int32_t>(rw),
+                                               static_cast<std::int32_t>(rh),
+                                               static_cast<std::int32_t>(outputStride),
+                                               1 },
+                                             std::nullopt });
     if (render.includeLinks && m_document->type() == DocumentType::Epub) {
         auto& metadata = std::get<RenderResponse>(response.payload).links;
-        metadata = ::paperbox::model::RenderLinks{m_linkGeneration, {}, {}};
+        metadata = ::paperbox::model::RenderLinks { m_linkGeneration, { }, { } };
         if (render.generation != m_linkGeneration) {
             metadata->error = "obsolete document generation";
         } else {
@@ -554,8 +586,8 @@ ResponseMessage CommandService::renderResponse(const RequestMessage& request, co
             const auto bytes = initialBytes - budgets.links.remainingBytes;
             auto charged = m_renderLinkCharged.at(static_cast<std::size_t>(render.page));
             if (metadata->error.empty() && !charged) {
-                if (bytes > ::paperbox::limit::MaxAggregateMetadataBytes - m_renderLinkBytes ||
-                    metadata->links.size() > MaxOpenLinks - m_renderLinkCount) {
+                if (bytes > ::paperbox::limit::MaxAggregateMetadataBytes - m_renderLinkBytes
+                    || metadata->links.size() > MaxOpenLinks - m_renderLinkCount) {
                     metadata->error = "resource limit: document links exceeded";
                 } else {
                     charged = true; // Empty pages are charged once as well.
@@ -587,7 +619,7 @@ ResponseMessage CommandService::releaseFrameSlotResponse(const RequestMessage& r
 std::string CommandService::annotationHandle(int page, std::int32_t objectNumber)
 {
     if (page < 0 || objectNumber <= 0)
-        return {};
+        return { };
 
     const auto key = objectKey(page, objectNumber);
     if (const auto it = m_annotationObjectHandles.find(key); it != m_annotationObjectHandles.end())
@@ -596,11 +628,11 @@ std::string CommandService::annotationHandle(int page, std::int32_t objectNumber
     // Bound the handle maps to the document annotation ceiling so a client
     // cannot grow worker memory without limit by adding annotations.
     if (m_annotationHandles.size() >= ::paperbox::limit::MaxAnnotationsPerDocument)
-        return {};
+        return { };
 
-    auto h = "g" + std::to_string(m_annotationGeneration) + "-p" + std::to_string(page) + "-o" +
-             std::to_string(objectNumber);
-    m_annotationHandles.emplace(h, HandleLocation{page, objectNumber});
+    auto h = "g" + std::to_string(m_annotationGeneration) + "-p" + std::to_string(page) + "-o"
+        + std::to_string(objectNumber);
+    m_annotationHandles.emplace(h, HandleLocation { page, objectNumber });
     m_annotationObjectHandles.emplace(key, h);
     return h;
 }
@@ -621,7 +653,7 @@ ResponseMessage CommandService::annotationAdd(const RequestMessage& r, const Ann
     if (!m_document->addAnnotation(a.page, a.annotation, &object, &e))
         return failure(r.id, ErrorCode::Internal, "annot_add", e);
 
-    return success(r.id, AnnotationResponse{{annotationHandle(a.page, object)}});
+    return success(r.id, AnnotationResponse { { annotationHandle(a.page, object) } });
 }
 
 ResponseMessage CommandService::annotationModify(const RequestMessage& r, const AnnotationModifyRequest& m)
@@ -633,8 +665,8 @@ ResponseMessage CommandService::annotationModify(const RequestMessage& r, const 
         return failure(r.id, ErrorCode::InvalidRequest, "annot_modify", "invalid annotation handle");
 
     std::string e;
-    if (!m_document->modifyAnnotation(m.mutation.page, it->second.objectNumber, m.mutation.annotation,
-                                      m.mutation.appearanceChanged, &e))
+    if (!m_document->modifyAnnotation(
+            m.mutation.page, it->second.objectNumber, m.mutation.annotation, m.mutation.appearanceChanged, &e))
         return failure(r.id, ErrorCode::Internal, "annot_modify", e);
 
     return success(r.id);
@@ -664,15 +696,15 @@ ResponseMessage CommandService::annotationRemove(const RequestMessage& r, const 
 std::string CommandService::formFieldHandle(int page, std::int32_t objectNumber)
 {
     if (page < 0 || objectNumber <= 0)
-        return {};
+        return { };
 
     const auto key = objectKey(page, objectNumber);
     if (const auto it = m_formObjectHandles.find(key); it != m_formObjectHandles.end())
         return it->second;
 
-    auto h = "g" + std::to_string(m_annotationGeneration) + "-f" + std::to_string(page) + "-o" +
-             std::to_string(objectNumber);
-    m_formFieldHandles.emplace(h, HandleLocation{page, objectNumber});
+    auto h = "g" + std::to_string(m_annotationGeneration) + "-f" + std::to_string(page) + "-o"
+        + std::to_string(objectNumber);
+    m_formFieldHandles.emplace(h, HandleLocation { page, objectNumber });
     m_formObjectHandles.emplace(key, h);
     return h;
 }
@@ -692,8 +724,8 @@ ResponseMessage CommandService::formUpdate(const RequestMessage& r, const FormUp
     std::vector<engine::DocumentBase::FieldMutation> mutations;
     std::string error;
     if (!m_document->updateFormField(targetPage, targetObject, u.value, &mutations, &error))
-        return failure(r.id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal,
-                       "form_update", error);
+        return failure(
+            r.id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal, "form_update", error);
 
     return success(r.id, formUpdateResponse(mutations));
 }
@@ -710,8 +742,8 @@ ResponseMessage CommandService::formReset(const RequestMessage& r, const FormRes
     std::vector<engine::DocumentBase::FieldMutation> mutations;
     std::string error;
     if (!m_document->resetForm(it->second.page, it->second.objectNumber, &mutations, &error))
-        return failure(r.id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal, "form_reset",
-                       error);
+        return failure(
+            r.id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal, "form_reset", error);
 
     return success(r.id, formUpdateResponse(mutations));
 }
@@ -728,8 +760,10 @@ ResponseMessage CommandService::formButtonClick(const RequestMessage& r, const F
     std::vector<engine::DocumentBase::FieldMutation> mutations;
     std::string error;
     if (!m_document->clickFormButton(it->second.page, it->second.objectNumber, &mutations, &error))
-        return failure(r.id, isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal,
-                       "form_button_click", error);
+        return failure(r.id,
+                       isResourceLimitError(error) ? ErrorCode::ResourceLimit : ErrorCode::Internal,
+                       "form_button_click",
+                       error);
 
     return success(r.id, formUpdateResponse(mutations));
 }
@@ -741,9 +775,9 @@ CommandService::formUpdateResponse(const std::vector<engine::DocumentBase::Field
     for (const auto& mutation : mutations) {
         const auto handle = m_formObjectHandles.find(objectKey(mutation.page, mutation.objectNumber));
         if (handle != m_formObjectHandles.end())
-            response.affectedFields.push_back({handle->second, mutation.actualValue});
-        if (std::find(response.affectedPages.begin(), response.affectedPages.end(), mutation.page) ==
-            response.affectedPages.end()) {
+            response.affectedFields.push_back({ handle->second, mutation.actualValue });
+        if (std::find(response.affectedPages.begin(), response.affectedPages.end(), mutation.page)
+            == response.affectedPages.end()) {
             response.affectedPages.push_back(mutation.page);
         }
     }
@@ -755,11 +789,20 @@ CommandService::formUpdateResponse(const std::vector<engine::DocumentBase::Field
 // OCR Processing
 // =============================================================================
 
-int CommandService::ocrCompletionFd() const noexcept { return m_ocrJobs.eventFd(); }
+int CommandService::ocrCompletionFd() const noexcept
+{
+    return m_ocrJobs.eventFd();
+}
 
-std::vector<signal::OcrDoneEvent> CommandService::drainOcrNotifications() { return m_ocrJobs.drainNotifications(); }
+std::vector<signal::OcrDoneEvent> CommandService::drainOcrNotifications()
+{
+    return m_ocrJobs.drainNotifications();
+}
 
-std::optional<OcrResult> CommandService::takeOcrResult(std::uint64_t id) { return m_ocrJobs.take(id); }
+std::optional<OcrResult> CommandService::takeOcrResult(std::uint64_t id)
+{
+    return m_ocrJobs.take(id);
+}
 
 ResponseMessage CommandService::ocrPage(const RequestMessage& r, const OcrPageRequest& o, int inputFd)
 {
@@ -780,12 +823,12 @@ ResponseMessage CommandService::ocrPage(const RequestMessage& r, const OcrPageRe
         return failure(r.id, ErrorCode::Unavailable, "ocr_page", "OCR model not found in configured data directories");
     // Recognition always runs in the background pool; the host collects the
     // result with a follow-up request once its completion notification arrives.
-    auto job = m_ocrJobs.submit(ownedFd.release(), m_documentPassword, o.page, language, static_cast<float>(o.dpi),
-                                *directory);
+    auto job = m_ocrJobs.submit(
+        ownedFd.release(), m_documentPassword, o.page, language, static_cast<float>(o.dpi), *directory);
     if (!job) {
         return failure(r.id, ErrorCode::ResourceLimit, "ocr_page", "too many jobs");
     }
-    return success(r.id, JobResponse{*job});
+    return success(r.id, JobResponse { *job });
 }
 
 ResponseMessage CommandService::ocrResult(const RequestMessage& r, const OcrResultRequest& o)
@@ -830,7 +873,7 @@ std::optional<PageLinksNotification> CommandService::processPageLinks()
         cancelPageLinks();
     } else {
         pending.totalLinks += links.size();
-        pending.pages.push_back({pending.nextPage, std::move(links)});
+        pending.pages.push_back({ pending.nextPage, std::move(links) });
         ++pending.nextPage;
         if (pending.nextPage < m_document->pageCount())
             return std::nullopt;
@@ -862,8 +905,12 @@ void CommandService::cancelPageLinks() noexcept
 
 ResponseMessage CommandService::ping(std::uint64_t id) const
 {
-    return success(id, PingResponse{std::string(::paperbox::internal::ipc::COMPAT), ::getpid(), m_session.sandbox,
-                                    FZ_VERSION, PAPERBOX_WORKER_USE_SYSTEM_MUPDF != 0});
+    return success(id,
+                   PingResponse { std::string(::paperbox::internal::ipc::COMPAT),
+                                  ::getpid(),
+                                  m_session.sandbox,
+                                  FZ_VERSION,
+                                  PAPERBOX_WORKER_USE_SYSTEM_MUPDF != 0 });
 }
 
 ResponseMessage CommandService::textBoxes(const RequestMessage& r, const TextBoxesRequest& b)
@@ -878,7 +925,7 @@ ResponseMessage CommandService::textBoxes(const RequestMessage& r, const TextBox
     if (!e.empty())
         return failure(r.id, ErrorCode::Internal, "text_boxes", e);
 
-    return success(r.id, TextBoxesResponse{std::move(values)});
+    return success(r.id, TextBoxesResponse { std::move(values) });
 }
 
 ResponseMessage CommandService::documentInfo(const RequestMessage& r, const MetadataRequest& m)
@@ -892,9 +939,9 @@ ResponseMessage CommandService::documentInfo(const RequestMessage& r, const Meta
         return failure(r.id, ErrorCode::Internal, "metadata", e);
 
     value.capabilities = m_document->capabilities();
-    const ExportOptions nativePdf{.formatId = "pdf", .profileId = ExportProfileId::Native, .pages = {}};
+    const ExportOptions nativePdf { .formatId = "pdf", .profileId = ExportProfileId::Native, .pages = { } };
     value.capabilities.saveChanges = findExportProfile(outputFormats(), nativePdf, false, value.pageCount) != nullptr;
-    return success(r.id, MetadataResponse{std::move(value)});
+    return success(r.id, MetadataResponse { std::move(value) });
 }
 
 ResponseMessage CommandService::synopsis(const RequestMessage& r)
@@ -914,7 +961,7 @@ ResponseMessage CommandService::synopsis(const RequestMessage& r)
     if (countOutlineNodes(nodes, MaxOutlineResponseNodes) > MaxOutlineResponseNodes)
         return failure(r.id, ErrorCode::ResourceLimit, "synopsis", "outline exceeds its limit");
 
-    return success(r.id, OutlineResponse{std::move(nodes)});
+    return success(r.id, OutlineResponse { std::move(nodes) });
 }
 
 ResponseMessage CommandService::layers(const RequestMessage& request)
@@ -925,7 +972,7 @@ ResponseMessage CommandService::layers(const RequestMessage& request)
     auto entries = m_document->layers(&error);
     if (!error.empty())
         return failure(request.id, ErrorCode::Internal, "layers", error);
-    return success(request.id, ::paperbox::model::LayersResponse{m_linkGeneration, std::move(entries)});
+    return success(request.id, ::paperbox::model::LayersResponse { m_linkGeneration, std::move(entries) });
 }
 
 ResponseMessage CommandService::setLayer(const RequestMessage& request,
@@ -961,7 +1008,7 @@ ResponseMessage CommandService::fonts(const RequestMessage& r, const FontsReques
     if (!e.empty())
         return failure(r.id, ErrorCode::Internal, "fonts", e);
 
-    return success(r.id, FontsResponse{std::move(values)});
+    return success(r.id, FontsResponse { std::move(values) });
 }
 
 ResponseMessage CommandService::settings(const RequestMessage& r, const SettingsRequest& s)
@@ -986,14 +1033,16 @@ ResponseMessage CommandService::embeddedFiles(const RequestMessage& r)
     if (limit)
         return failure(r.id, ErrorCode::ResourceLimit, "embedded_files", "attachments exceed transfer limit");
 
-    return success(r.id, EmbeddedFilesResponse{std::move(files)});
+    return success(r.id, EmbeddedFilesResponse { std::move(files) });
 }
 
 // =============================================================================
 // Main Request Dispatcher
 // =============================================================================
 
-int CommandService::receiveFd(std::uint64_t requestId, const char* method, std::uint64_t transferId,
+int CommandService::receiveFd(std::uint64_t requestId,
+                              const char* method,
+                              std::uint64_t transferId,
                               ResponseMessage* failureResponse)
 {
     // Keep this fail-closed adapter guard even though dispatch validates the
@@ -1029,20 +1078,21 @@ ResponseMessage CommandService::dispatch(const RequestMessage& request)
     };
 
     return std::visit(
-        Overloaded{
+        Overloaded {
             [&](const PingRequest&) { return ping(request.id); },
             [&](const CloseRequest&) {
                 closeDocument();
                 return success(request.id);
             },
             [&](const OpenRequest& payload) {
-                return dispatchWithFd("open", payload.file.transferId,
-                                      [&](int fd) { return openRequestResponse(request.id, fd, payload); });
+                return dispatchWithFd("open", payload.file.transferId, [&](int fd) {
+                    return openRequestResponse(request.id, fd, payload);
+                });
             },
             [&](const OutputFormatsRequest&) {
                 if (!hasOpenDocument())
                     return failure(request.id, ErrorCode::NotOpen, "output_formats", "no document is open");
-                return success(request.id, OutputFormatsResponse{outputFormats()});
+                return success(request.id, OutputFormatsResponse { outputFormats() });
             },
             [&](const ExportRequest& payload) {
                 ResponseMessage error;
@@ -1058,20 +1108,20 @@ ResponseMessage CommandService::dispatch(const RequestMessage& request)
                 return exportResponse(request.id, payload, output.release(), input.release());
             },
             [&](const SignRequest& payload) {
-                return dispatchWithFd("sign", payload.file.transferId,
-                                      [&](int fd) { return signFdResponse(request, payload, fd); });
+                return dispatchWithFd(
+                    "sign", payload.file.transferId, [&](int fd) { return signFdResponse(request, payload, fd); });
             },
             [&](const ::paperbox::internal::protocol::ResolveLinkRequest& payload) {
                 if (!hasOpenDocument())
                     return failure(request.id, ErrorCode::NotOpen, "resolve-link", "no document is open");
                 if (payload.generation != m_linkGeneration)
-                    return failure(request.id, ErrorCode::InvalidRequest, "resolve-link",
-                                   "obsolete document generation");
+                    return failure(
+                        request.id, ErrorCode::InvalidRequest, "resolve-link", "obsolete document generation");
                 auto target = m_document->resolveLink(payload.uri, nullptr);
                 // A missing anchor is a normal unresolved outcome, never page zero.
                 if (target.external)
-                    target = {};
-                return success(request.id, ::paperbox::internal::protocol::ResolveLinkResponse{std::move(target)});
+                    target = { };
+                return success(request.id, ::paperbox::internal::protocol::ResolveLinkResponse { std::move(target) });
             },
             [&](const RenderRequest& payload) { return renderResponse(request, payload); },
             [&](const ReleaseFrameSlotRequest& payload) { return releaseFrameSlotResponse(request, payload); },
@@ -1079,8 +1129,8 @@ ResponseMessage CommandService::dispatch(const RequestMessage& request)
             [&](const AnnotationModifyRequest& payload) { return annotationModify(request, payload); },
             [&](const AnnotationRemoveRequest& payload) { return annotationRemove(request, payload); },
             [&](const OcrPageRequest& payload) {
-                return dispatchWithFd("ocr_page", payload.file.transferId,
-                                      [&](int fd) { return ocrPage(request, payload, fd); });
+                return dispatchWithFd(
+                    "ocr_page", payload.file.transferId, [&](int fd) { return ocrPage(request, payload, fd); });
             },
             [&](const OcrResultRequest& payload) { return ocrResult(request, payload); },
             [&](const CancelOcrJobsRequest&) {
@@ -1099,8 +1149,8 @@ ResponseMessage CommandService::dispatch(const RequestMessage& request)
             [&](const FormResetRequest& payload) { return formReset(request, payload); },
             [&](const FormButtonClickRequest& payload) { return formButtonClick(request, payload); },
             [&](const SignReply&) {
-                return failure(request.id, ErrorCode::InvalidRequest, "request",
-                               "sign replies are only valid as nested messages");
+                return failure(
+                    request.id, ErrorCode::InvalidRequest, "request", "sign replies are only valid as nested messages");
             },
         },
         request.payload);

@@ -22,7 +22,7 @@ struct FileStorage;
 
 /// Pins an opened regular file. Staged input is removed on destruction or replacement.
 class InputFile {
-  public:
+public:
     ~InputFile();
     InputFile(InputFile&&) noexcept;
     InputFile& operator=(InputFile&&) noexcept;
@@ -33,8 +33,8 @@ class InputFile {
     // Acquire an independent regular-file reader without changing the borrowed
     // descriptor's flags or offset. Failure leaves the descriptor untouched.
     static std::optional<InputFile> borrow(int fd, std::string* error = nullptr);
-    static std::optional<InputFile> stage(std::span<const std::byte> bytes, const std::filesystem::path& directory,
-                                          std::string* error = nullptr);
+    static std::optional<InputFile>
+    stage(std::span<const std::byte> bytes, const std::filesystem::path& directory, std::string* error = nullptr);
     /// Borrowed descriptor; sending it over IPC does not transfer this ownership.
     [[nodiscard]] int descriptor() const noexcept;
 
@@ -43,7 +43,7 @@ class InputFile {
     /// Independent read-only open description, even after pathname replacement/unlink.
     [[nodiscard]] FileDescriptor openReader(std::string* error = nullptr) const;
 
-  private:
+private:
     InputFile();
     std::unique_ptr<::paperbox::host::detail::FileStorage> m_storage;
     std::filesystem::path m_path;

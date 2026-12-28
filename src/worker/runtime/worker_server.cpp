@@ -48,11 +48,10 @@ bool requiresOperationBudget(const ::paperbox::internal::protocol::RequestPayloa
             if constexpr (std::is_same_v<T, ExportRequest>)
                 return !value.asynchronous;
             // Background OCR and async export jobs own their own budgets.
-            constexpr bool trivial =
-                std::is_same_v<T, PingRequest> || std::is_same_v<T, ReleaseFrameSlotRequest> ||
-                std::is_same_v<T, OcrPageRequest> || std::is_same_v<T, OcrResultRequest> ||
-                std::is_same_v<T, CancelOcrJobsRequest> || std::is_same_v<T, OutputFormatsRequest> ||
-                std::is_same_v<T, SignReply>;
+            constexpr bool trivial = std::is_same_v<T, PingRequest> || std::is_same_v<T, ReleaseFrameSlotRequest>
+                || std::is_same_v<T, OcrPageRequest> || std::is_same_v<T, OcrResultRequest>
+                || std::is_same_v<T, CancelOcrJobsRequest> || std::is_same_v<T, OutputFormatsRequest>
+                || std::is_same_v<T, SignReply>;
             return !trivial;
         },
         payload);
@@ -62,18 +61,33 @@ bool requiresOperationBudget(const ::paperbox::internal::protocol::RequestPayloa
 // Construction & Socket Listening
 // =============================================================================
 
-WorkerServer::WorkerServer(std::string socketPath, FdChannel* fdChannel, sandbox::Status sandbox,
-                           std::int64_t expectedPluginPid, std::vector<std::string> tessDataDirectories)
-    : m_socketPath(std::move(socketPath)), m_expectedPluginPid(expectedPluginPid), m_fdChannel(fdChannel),
-      m_sandbox(std::move(sandbox)), m_tessDataDirectories(std::move(tessDataDirectories))
+WorkerServer::WorkerServer(std::string socketPath,
+                           FdChannel* fdChannel,
+                           sandbox::Status sandbox,
+                           std::int64_t expectedPluginPid,
+                           std::vector<std::string> tessDataDirectories)
+    : m_socketPath(std::move(socketPath))
+    , m_expectedPluginPid(expectedPluginPid)
+    , m_fdChannel(fdChannel)
+    , m_sandbox(std::move(sandbox))
+    , m_tessDataDirectories(std::move(tessDataDirectories))
 {
 }
 
-WorkerServer::~WorkerServer() { disconnectClient(); }
+WorkerServer::~WorkerServer()
+{
+    disconnectClient();
+}
 
-bool WorkerServer::listen(std::string* error) { return m_server.listen(m_socketPath, error); }
+bool WorkerServer::listen(std::string* error)
+{
+    return m_server.listen(m_socketPath, error);
+}
 
-void WorkerServer::setSandboxStatus(sandbox::Status sandbox) { m_sandbox = std::move(sandbox); }
+void WorkerServer::setSandboxStatus(sandbox::Status sandbox)
+{
+    m_sandbox = std::move(sandbox);
+}
 
 // =============================================================================
 // Client Connection & Session Management
@@ -89,7 +103,7 @@ bool WorkerServer::acceptClient(std::string* error, ::paperbox::internal::ipc::I
         return false;
 
     m_client = std::make_unique<CtrlChannel>(std::move(client));
-    m_commandService = std::make_unique<CommandService>(SessionContext{
+    m_commandService = std::make_unique<CommandService>(SessionContext {
         .sandbox = m_sandbox,
         .fdChannel = m_fdChannel,
         .controlChannel = m_client.get(),
@@ -121,18 +135,20 @@ bool WorkerServer::writeResponse(const ResponseMessage& response, std::string* e
             return false;
         }
 
-        ResponseMessage limitResponse{response.id, std::monostate{}, std::nullopt};
+        ResponseMessage limitResponse { response.id, std::monostate { }, std::nullopt };
         if (const auto* render = std::get_if<::paperbox::internal::protocol::RenderResponse>(&response.payload);
             render && render->links) {
             // Optional links must not discard an already-published image frame.
-            limitResponse.payload = ::paperbox::internal::protocol::RenderResponse{
-                render->frame, ::paperbox::model::RenderLinks{render->links->generation,
-                                                              {},
-                                                              "resource limit: render links exceed control message"}};
+            limitResponse.payload = ::paperbox::internal::protocol::RenderResponse {
+                render->frame,
+                ::paperbox::model::RenderLinks {
+                    render->links->generation, { }, "resource limit: render links exceed control message" }
+            };
         } else {
             // Preserve the request ID so the plugin receives a terminal response.
-            limitResponse.error = ::paperbox::internal::protocol::Error{
-                ::paperbox::model::ErrorCode::ResourceLimit, "response", "response exceeds control-message limit"};
+            limitResponse.error = ::paperbox::internal::protocol::Error { ::paperbox::model::ErrorCode::ResourceLimit,
+                                                                          "response",
+                                                                          "response exceeds control-message limit" };
         }
         if (error)
             error->clear();
@@ -178,17 +194,18 @@ bool WorkerServer::processFrame(std::string* error, std::optional<std::vector<st
     }
 
 #ifdef PAPERBOX_DEBUG_ENABLED
-    PAPERBOX_LOG(debug, "Worker -> Plugin",
-           ::paperbox::internal::ipc::debug::response(response, true) + " elapsedMs=" +
-               std::to_string(
-                   std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
-                       .count()));
+    PAPERBOX_LOG(debug,
+                 "Worker -> Plugin",
+                 ::paperbox::internal::ipc::debug::response(response, true) + " elapsedMs="
+                     + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now() - started)
+                                          .count()));
 #endif
 
     // Step 3: Serialize and transmit the response back to the plugin host
     if (!writeResponse(response, error)) {
-        PAPERBOX_LOG(warning, "paperbox::worker",
-               std::string("response write failed: ") + (error ? *error : "unknown error"));
+        PAPERBOX_LOG(
+            warning, "paperbox::worker", std::string("response write failed: ") + (error ? *error : "unknown error"));
         return false;
     }
 
@@ -203,12 +220,13 @@ bool WorkerServer::writeOcrNotifications(std::string* error)
 {
     // Drain all queued completion events from the background OCR thread pool
     for (const auto& notification : m_commandService->drainOcrNotifications()) {
-        const NotificationMessage message{notification};
+        const NotificationMessage message { notification };
 
         PAPERBOX_LOG(debug, "Worker -> Plugin", ::paperbox::internal::ipc::debug::notification(message, true));
         if (!zpp_codec::writeMessage(*m_client, message, timeout::ControlWriteMs, error, "worker")) {
-            PAPERBOX_LOG(warning, "paperbox::worker",
-                   std::string("notification write failed: ") + (error ? *error : "unknown error"));
+            PAPERBOX_LOG(warning,
+                         "paperbox::worker",
+                         std::string("notification write failed: ") + (error ? *error : "unknown error"));
             return false;
         }
     }
@@ -219,12 +237,13 @@ bool WorkerServer::writeOcrNotifications(std::string* error)
 bool WorkerServer::writeExportNotifications(std::string* error)
 {
     for (const auto& notification : m_commandService->drainExportNotifications()) {
-        const NotificationMessage message{notification};
+        const NotificationMessage message { notification };
 
         PAPERBOX_LOG(debug, "Worker -> Plugin", ::paperbox::internal::ipc::debug::notification(message, true));
         if (!zpp_codec::writeMessage(*m_client, message, timeout::ControlWriteMs, error, "worker")) {
-            PAPERBOX_LOG(warning, "paperbox::worker",
-                   std::string("notification write failed: ") + (error ? *error : "unknown error"));
+            PAPERBOX_LOG(warning,
+                         "paperbox::worker",
+                         std::string("notification write failed: ") + (error ? *error : "unknown error"));
             return false;
         }
     }
@@ -241,19 +260,19 @@ bool WorkerServer::writePageLinks(std::string* error)
         return true;
 
     const auto generation = notification->generation;
-    const NotificationMessage message{std::move(*notification)};
+    const NotificationMessage message { std::move(*notification) };
     PAPERBOX_LOG(debug, "Worker -> Plugin", ::paperbox::internal::ipc::debug::notification(message, true));
     zpp_codec::EncodeError encodeError = zpp_codec::EncodeError::None;
     std::string serializationError;
     const auto data = zpp_codec::encode(message, &serializationError, &encodeError);
     if (!data && encodeError == zpp_codec::EncodeError::ControlMessageLimit) {
         m_commandService->cancelPageLinks();
-        const NotificationMessage limitMessage{::paperbox::internal::protocol::PageLinksNotification{
+        const NotificationMessage limitMessage { ::paperbox::internal::protocol::PageLinksNotification {
             generation,
-            {},
+            { },
             true,
             "page-link notification exceeds control-message limit",
-        }};
+        } };
         return zpp_codec::writeMessage(*m_client, limitMessage, timeout::ControlWriteMs, error, "worker");
     }
     if (!data) {
@@ -262,8 +281,9 @@ bool WorkerServer::writePageLinks(std::string* error)
         return false;
     }
     if (!::paperbox::internal::ipc::writeFrame(*m_client, *data, timeout::ControlWriteMs, error)) {
-        PAPERBOX_LOG(warning, "paperbox::worker",
-               std::string("page-link notification write failed: ") + (error ? *error : "unknown error"));
+        PAPERBOX_LOG(warning,
+                     "paperbox::worker",
+                     std::string("page-link notification write failed: ") + (error ? *error : "unknown error"));
         return false;
     }
     return true;
@@ -278,7 +298,7 @@ bool WorkerServer::writePageLinks(std::string* error)
 // not an error.
 int WorkerServer::run(std::string* error)
 {
-    std::chrono::milliseconds idleDuration{0};
+    std::chrono::milliseconds idleDuration { 0 };
     for (;;) {
         // Step 1: Ensure active client connection
         if (!m_client) {
@@ -345,7 +365,7 @@ int WorkerServer::run(std::string* error)
 
         if (m_commandService->exportCompletionFd() >= 0) {
             // Wake for phase changes; drain alongside periodic progress below.
-            loop.watch(m_commandService->exportCompletionFd(), POLLIN, [](short) {});
+            loop.watch(m_commandService->exportCompletionFd(), POLLIN, [](short) { });
         }
 
         // Step 4: Run single poll cycle. Idle polls time out so accumulated
@@ -371,7 +391,7 @@ int WorkerServer::run(std::string* error)
             idleDuration += std::chrono::ceil<std::chrono::milliseconds>(std::chrono::steady_clock::now() - pollStart);
             m_commandService->maybeIdleTrim(idleDuration);
         } else {
-            idleDuration = std::chrono::milliseconds{0};
+            idleDuration = std::chrono::milliseconds { 0 };
         }
 
         // Step 5: Handle session termination

@@ -15,8 +15,8 @@ extern "C" {
 }
 
 #include "engine/constants.hpp"
-#include <paperbox/model/types.hpp>
 #include "internal/model/validation_helpers.hpp"
+#include <paperbox/model/types.hpp>
 
 namespace paperbox::worker::engine {
 
@@ -29,12 +29,14 @@ std::string copyAnnotationText(fz_context* context, const char* text, ByteBudget
 {
     if (!budget.chargeText(text))
         fz_throw(context, FZ_ERROR_LIMIT, "%s", ExtractionBudgetError);
-    return text ? std::string(text) : std::string{};
+    return text ? std::string(text) : std::string { };
 }
 
 void normalizeAnnotationForWrite(Annotation& annotation)
 {
-    const auto coordinate = [](double value) { return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0; };
+    const auto coordinate = [](double value) {
+        return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0;
+    };
     const auto point = [&coordinate](Point& value) {
         value.x = coordinate(value.x);
         value.y = coordinate(value.y);
@@ -94,18 +96,20 @@ struct PageCoordinates {
 
     [[nodiscard]] constexpr Point fromPdfPoint(fz_point value) const noexcept
     {
-        return {(value.x - bounds.x0) / width, (value.y - bounds.y0) / height};
+        return { (value.x - bounds.x0) / width, (value.y - bounds.y0) / height };
     }
 
     [[nodiscard]] constexpr fz_point toPdfPoint(const Point& value) const noexcept
     {
-        return {bounds.x0 + static_cast<float>(value.x * width), bounds.y0 + static_cast<float>(value.y * height)};
+        return { bounds.x0 + static_cast<float>(value.x * width), bounds.y0 + static_cast<float>(value.y * height) };
     }
 
     [[nodiscard]] constexpr fz_rect toPdfRect(const Annotation& value) const noexcept
     {
-        return {bounds.x0 + static_cast<float>(value.x0 * width), bounds.y0 + static_cast<float>(value.y0 * height),
-                bounds.x0 + static_cast<float>(value.x1 * width), bounds.y0 + static_cast<float>(value.y1 * height)};
+        return { bounds.x0 + static_cast<float>(value.x0 * width),
+                 bounds.y0 + static_cast<float>(value.y0 * height),
+                 bounds.x0 + static_cast<float>(value.x1 * width),
+                 bounds.y0 + static_cast<float>(value.y1 * height) };
     }
 };
 
@@ -118,8 +122,8 @@ constexpr int boundedGeometryCount(int count) noexcept
 /// Returns true if an annotation subtype is a text markup annotation (highlight, underline, etc.).
 constexpr bool isMarkupAnnotation(enum pdf_annot_type type) noexcept
 {
-    return type == PDF_ANNOT_HIGHLIGHT || type == PDF_ANNOT_UNDERLINE || type == PDF_ANNOT_SQUIGGLY ||
-           type == PDF_ANNOT_STRIKE_OUT;
+    return type == PDF_ANNOT_HIGHLIGHT || type == PDF_ANNOT_UNDERLINE || type == PDF_ANNOT_SQUIGGLY
+        || type == PDF_ANNOT_STRIKE_OUT;
 }
 
 constexpr AnnotationType modelAnnotationType(enum pdf_annot_type type) noexcept
@@ -420,8 +424,8 @@ std::uint32_t pdfColorToArgb(fz_context* context, int components, const float va
         red = values[0], green = values[1], blue = values[2];
     else if (components == 4) {
         float rgb[3];
-        fz_convert_color(context, fz_device_cmyk(context), values, fz_device_rgb(context), rgb, nullptr,
-                         fz_default_color_params);
+        fz_convert_color(
+            context, fz_device_cmyk(context), values, fz_device_rgb(context), rgb, nullptr, fz_default_color_params);
         red = rgb[0], green = rgb[1], blue = rgb[2];
     } else
         return 0xffffffffU;
@@ -430,7 +434,10 @@ std::uint32_t pdfColorToArgb(fz_context* context, int components, const float va
 }
 
 /// Extracts float channel intensity [0.0, 1.0] from an 8-bit ARGB channel component.
-float argbChannel(std::uint32_t value) { return static_cast<float>(value & 0xffU) / 255.0f; }
+float argbChannel(std::uint32_t value)
+{
+    return static_cast<float>(value & 0xffU) / 255.0f;
+}
 
 } // namespace
 
@@ -463,8 +470,14 @@ bool PdfDocument::withAnnotation(int page, std::int32_t objectNumber, std::strin
         if (!found)
             fz_throw(m_context, FZ_ERROR_ARGUMENT, "annotation not found");
     }
-    fz_always(m_context) { fz_drop_page(m_context, nativePage); }
-    fz_catch(m_context) { return fail(error, fz_caught_message(m_context)); }
+    fz_always(m_context)
+    {
+        fz_drop_page(m_context, nativePage);
+    }
+    fz_catch(m_context)
+    {
+        return fail(error, fz_caught_message(m_context));
+    }
 
     return true;
 }
@@ -519,19 +532,25 @@ bool PdfDocument::addAnnotation(int page, const Annotation& annotation, std::int
                     pdf_page* pdfPage = pdf_page_from_fz_page(m_context, nativePage);
                     pdf_delete_annot(m_context, pdfPage, created);
                 }
-                fz_catch(m_context) { fz_ignore_error(m_context); }
+                fz_catch(m_context)
+                {
+                    fz_ignore_error(m_context);
+                }
             }
             pdf_drop_annot(m_context, created);
         }
         fz_drop_page(m_context, nativePage);
     }
-    fz_catch(m_context) { return fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        return fail(error, fz_caught_message(m_context));
+    }
 
     return true;
 }
 
-bool PdfDocument::modifyAnnotation(int page, std::int32_t objectNumber, const Annotation& annotation,
-                                   bool appearanceChanged, std::string* error)
+bool PdfDocument::modifyAnnotation(
+    int page, std::int32_t objectNumber, const Annotation& annotation, bool appearanceChanged, std::string* error)
 {
     std::string_view reason;
     if (!isValidAnnotation(annotation, &reason))
@@ -543,22 +562,25 @@ bool PdfDocument::modifyAnnotation(int page, std::int32_t objectNumber, const An
         if (!isEditableAnnotationType(targetType) || annotation.subtype != targetType)
             fz_throw(m_context, FZ_ERROR_ARGUMENT, "annotation type mismatch");
 
-        applyAnnotation(m_context, target, normalized, pdf_bound_page(m_context, pdfPage, FZ_CROP_BOX),
-                        appearanceChanged);
+        applyAnnotation(
+            m_context, target, normalized, pdf_bound_page(m_context, pdfPage, FZ_CROP_BOX), appearanceChanged);
     });
 }
 
 bool PdfDocument::removeAnnotation(int page, std::int32_t objectNumber, std::string* error)
 {
-    return withAnnotation(page, objectNumber, error,
-                          [&](pdf_page* pdfPage, pdf_annot* target) { pdf_delete_annot(m_context, pdfPage, target); });
+    return withAnnotation(page, objectNumber, error, [&](pdf_page* pdfPage, pdf_annot* target) {
+        pdf_delete_annot(m_context, pdfPage, target);
+    });
 }
 
-std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage, const fz_rect& bounds,
-                                                            std::string* error, ByteBudget& budget) const
+std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
+                                                            const fz_rect& bounds,
+                                                            std::string* error,
+                                                            ByteBudget& budget) const
 {
     // All annotation geometry is reported to the model as normalized page coordinates.
-    const PageCoordinates coordinates{bounds, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
+    const PageCoordinates coordinates { bounds, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0 };
     std::vector<Annotation> result;
     Annotation value;
     pdf_page* pdfPage = nullptr;
@@ -578,7 +600,7 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
             if (result.size() >= constant::MaxPageAnnotations)
                 fz_throw(m_context, FZ_ERROR_LIMIT, "resource limit: page annotation limit exceeded");
 
-            value = {};
+            value = { };
             fz_try(m_context)
             {
                 // Read fields shared by every annotation before decoding type-specific data.
@@ -603,29 +625,29 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
                 const auto creation = pdf_annot_creation_date(m_context, annotation);
                 const auto modification = pdf_annot_modification_date(m_context, annotation);
                 if (creation > 0)
-                    value.creationDate = {true, creation * constant::MillisecondsPerSecond};
+                    value.creationDate = { true, creation * constant::MillisecondsPerSecond };
                 if (modification > 0)
-                    value.modificationDate = {true, modification * constant::MillisecondsPerSecond};
+                    value.modificationDate = { true, modification * constant::MillisecondsPerSecond };
 
                 // MuPDF's display bounds include a FreeText callout leader;
                 // XFDF rect must remain the text box's PDF /Rect.
                 const fz_rect rectangle = type == PDF_ANNOT_FREE_TEXT ? pdf_annot_rect(m_context, annotation)
                                                                       : pdf_bound_annot(m_context, annotation);
-                const Point topLeft = coordinates.fromPdfPoint({rectangle.x0, rectangle.y0});
-                const Point bottomRight = coordinates.fromPdfPoint({rectangle.x1, rectangle.y1});
+                const Point topLeft = coordinates.fromPdfPoint({ rectangle.x0, rectangle.y0 });
+                const Point bottomRight = coordinates.fromPdfPoint({ rectangle.x1, rectangle.y1 });
                 value.x0 = topLeft.x;
                 value.y0 = topLeft.y;
                 value.x1 = bottomRight.x;
                 value.y1 = bottomRight.y;
 
                 int components = 0;
-                float color[4]{0, 0, 0, 1};
+                float color[4] { 0, 0, 0, 1 };
                 pdf_annot_color(m_context, annotation, &components, color);
                 value.color = pdfColorToArgb(m_context, components, color, pdf_annot_opacity(m_context, annotation));
 
                 if (pdf_annot_has_interior_color(m_context, annotation)) {
                     int interiorComponents = 0;
-                    float interior[4]{0, 0, 0, 1};
+                    float interior[4] { 0, 0, 0, 1 };
                     pdf_annot_interior_color(m_context, annotation, &interiorComponents, interior);
                     value.extras.style.interiorColor = pdfColorToArgb(m_context, interiorComponents, interior, 1.0f);
                 }
@@ -661,9 +683,10 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
                     value.extras.quads.reserve(static_cast<std::size_t>(count));
                     for (int quad = 0; quad < count; ++quad) {
                         const fz_quad raw = pdf_annot_quad_point(m_context, annotation, quad);
-                        value.extras.quads.push_back(
-                            {coordinates.fromPdfPoint(raw.ul), coordinates.fromPdfPoint(raw.ur),
-                             coordinates.fromPdfPoint(raw.lr), coordinates.fromPdfPoint(raw.ll)});
+                        value.extras.quads.push_back({ coordinates.fromPdfPoint(raw.ul),
+                                                       coordinates.fromPdfPoint(raw.ur),
+                                                       coordinates.fromPdfPoint(raw.lr),
+                                                       coordinates.fromPdfPoint(raw.ll) });
                     }
                     break;
                 }
@@ -699,11 +722,11 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
                     }
                     value.extras.style.closed = (type == PDF_ANNOT_POLYGON);
                     if (type == PDF_ANNOT_LINE) {
-                        fz_point first{}, second{};
+                        fz_point first { }, second { };
                         pdf_annot_line(m_context, annotation, &first, &second);
                         if (!budget.charge(2 * sizeof(Point)))
                             fz_throw(m_context, FZ_ERROR_LIMIT, "%s", ExtractionBudgetError);
-                        value.extras.points = {coordinates.fromPdfPoint(first), coordinates.fromPdfPoint(second)};
+                        value.extras.points = { coordinates.fromPdfPoint(first), coordinates.fromPdfPoint(second) };
                     } else {
                         const int count = boundedGeometryCount(pdf_annot_vertex_count(m_context, annotation));
                         if (!budget.charge(static_cast<std::size_t>(count) * sizeof(Point)))
@@ -720,7 +743,7 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
                     const char* font = nullptr;
                     float fontSize = 0;
                     int textComponents = 0;
-                    float textColor[4]{0, 0, 0, 1};
+                    float textColor[4] { 0, 0, 0, 1 };
                     pdf_annot_default_appearance(m_context, annotation, &font, &fontSize, &textComponents, textColor);
                     value.extras.style.appearance.emplace();
                     auto& appearance = *value.extras.style.appearance;
@@ -731,9 +754,9 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
                         appearance.textColor = pdfColorToArgb(m_context, textComponents, textColor, 1.0f);
                     if (pdf_annot_has_quadding(m_context, annotation))
                         appearance.alignment = pdf_annot_quadding(m_context, annotation);
-                    if (pdf_annot_has_callout(m_context, annotation) && value.extras.style.intent &&
-                        *value.extras.style.intent == AnnotationIntent::FreeTextCallout) {
-                        fz_point points[3]{};
+                    if (pdf_annot_has_callout(m_context, annotation) && value.extras.style.intent
+                        && *value.extras.style.intent == AnnotationIntent::FreeTextCallout) {
+                        fz_point points[3] { };
                         int count = 0;
                         pdf_annot_callout_line(m_context, annotation, points, &count);
                         if (!budget.charge(static_cast<std::size_t>(count) * sizeof(Point)))
@@ -764,7 +787,7 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
     fz_catch(m_context)
     {
         fail(error, fz_convert_error(m_context, nullptr));
-        return {};
+        return { };
     }
     return result;
 }
@@ -775,8 +798,11 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
 
 // Maps normalized [0,1] page coordinates to absolute PDF user-space points, applies styling
 // (color, opacity, border), and writes geometry (rects, quads, vertices, ink lists).
-void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const Annotation& annotation,
-                                  const fz_rect& pageBounds, bool updateAppearance)
+void PdfDocument::applyAnnotation(fz_context* context,
+                                  pdf_annot* target,
+                                  const Annotation& annotation,
+                                  const fz_rect& pageBounds,
+                                  bool updateAppearance)
 {
     // volatile, not fz_var: these buffers are freed in fz_always after a
     // potential longjmp, and LTO defeats fz_var's non-volatile address escape.
@@ -792,14 +818,14 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
         const float pageWidth = pageBounds.x1 - pageBounds.x0;
         const float pageHeight = pageBounds.y1 - pageBounds.y0;
 
-        const PageCoordinates coordinates{pageBounds, pageWidth, pageHeight};
+        const PageCoordinates coordinates { pageBounds, pageWidth, pageHeight };
 
         // Validate before any mutation, and use each subtype's own setter:
         // a two-vertex polyline is valid but is not a Line annotation.
         const auto vertices = annotation.extras.points.size();
-        if ((annotation.subtype == AnnotationType::Line && vertices != 2) ||
-            (annotation.subtype == AnnotationType::Polygon && vertices < 3) ||
-            (annotation.subtype == AnnotationType::PolyLine && vertices < 2))
+        if ((annotation.subtype == AnnotationType::Line && vertices != 2)
+            || (annotation.subtype == AnnotationType::Polygon && vertices < 3)
+            || (annotation.subtype == AnnotationType::PolyLine && vertices < 2))
             fz_throw(context, FZ_ERROR_ARGUMENT, "annotation has an invalid vertex count");
 
         // Decode and embed before mutating an existing annotation, so corrupt
@@ -808,9 +834,9 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
             const auto& png = *annotation.extras.stampImage;
             stampBuffer = fz_new_buffer_from_copied_data(context, png.data(), png.size());
             stampImage = fz_new_image_from_buffer(context, stampBuffer);
-            if (stampImage->w <= 0 || stampImage->h <= 0 ||
-                stampImage->w > static_cast<int>(::paperbox::limit::MaxStampImageDimension) ||
-                stampImage->h > static_cast<int>(::paperbox::limit::MaxStampImageDimension))
+            if (stampImage->w <= 0 || stampImage->h <= 0
+                || stampImage->w > static_cast<int>(::paperbox::limit::MaxStampImageDimension)
+                || stampImage->h > static_cast<int>(::paperbox::limit::MaxStampImageDimension))
                 fz_throw(context, FZ_ERROR_LIMIT, "stamp image dimensions exceed limit");
             stampImageObject = pdf_add_image(context, pdf_annot_page(context, target)->doc, stampImage);
         }
@@ -822,16 +848,17 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
         pdf_set_annot_author(context, target, annotation.author.c_str());
 
         if (annotation.creationDate.valid)
-            pdf_set_annot_creation_date(context, target,
-                                        annotation.creationDate.unixMilliseconds / constant::MillisecondsPerSecond);
+            pdf_set_annot_creation_date(
+                context, target, annotation.creationDate.unixMilliseconds / constant::MillisecondsPerSecond);
         if (annotation.modificationDate.valid)
             pdf_set_annot_modification_date(
                 context, target, annotation.modificationDate.unixMilliseconds / constant::MillisecondsPerSecond);
 
         const float rawOpacity = argbChannel(annotation.color >> 24);
         const float opacity = rawOpacity > 0.0f ? rawOpacity : 1.0f;
-        const float color[3]{argbChannel(annotation.color >> 16), argbChannel(annotation.color >> 8),
-                             argbChannel(annotation.color)};
+        const float color[3] { argbChannel(annotation.color >> 16),
+                               argbChannel(annotation.color >> 8),
+                               argbChannel(annotation.color) };
 
         if ((annotation.color >> 24) > 0)
             pdf_set_annot_color(context, target, 3, color);
@@ -842,7 +869,9 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
         const auto type = pdf_annot_type(context, target);
         const bool markup = isMarkupAnnotation(type);
 
-        const auto point = [&coordinates](const Point& value) { return coordinates.toPdfPoint(value); };
+        const auto point = [&coordinates](const Point& value) {
+            return coordinates.toPdfPoint(value);
+        };
         const fz_rect normalizedRect = coordinates.toPdfRect(annotation);
 
         if (pdf_annot_has_rect(context, target))
@@ -851,8 +880,8 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
         if (!markup && annotation.extras.style.borderWidth && pdf_annot_has_border(context, target))
             pdf_set_annot_border_width(context, target, static_cast<float>(*annotation.extras.style.borderWidth));
 
-        if (annotation.extras.style.appearance && !annotation.extras.style.appearance->icon.empty() &&
-            pdf_annot_has_icon_name(context, target))
+        if (annotation.extras.style.appearance && !annotation.extras.style.appearance->icon.empty()
+            && pdf_annot_has_icon_name(context, target))
             pdf_set_annot_icon_name(context, target, annotation.extras.style.appearance->icon.c_str());
 
         if (annotation.extras.stampImage) {
@@ -877,12 +906,14 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
 
         if (annotation.extras.style.interiorColor) {
             const auto value = *annotation.extras.style.interiorColor;
-            const float interior[]{argbChannel(value >> 16), argbChannel(value >> 8), argbChannel(value)};
+            const float interior[] { argbChannel(value >> 16), argbChannel(value >> 8), argbChannel(value) };
             pdf_set_annot_interior_color(context, target, 3, interior);
         }
 
         if (annotation.extras.style.firstLineEnding && annotation.extras.style.lastLineEnding)
-            pdf_set_annot_line_ending_styles(context, target, pdfLineEnding(*annotation.extras.style.firstLineEnding),
+            pdf_set_annot_line_ending_styles(context,
+                                             target,
+                                             pdfLineEnding(*annotation.extras.style.firstLineEnding),
                                              pdfLineEnding(*annotation.extras.style.lastLineEnding));
 
         // PDF 1.7 Specification (Table 174): QuadPoints require 8 numbers per quad in the order:
@@ -893,15 +924,15 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
                 const Quad& quad = annotation.extras.quads[index];
                 const fz_point ul = point(quad.upperLeft), ur = point(quad.upperRight);
                 const fz_point lr = point(quad.lowerRight), ll = point(quad.lowerLeft);
-                quads[index] = {ul, ur, ll, lr};
+                quads[index] = { ul, ur, ll, lr };
             }
             pdf_set_annot_quad_points(context, target, static_cast<int>(annotation.extras.quads.size()), quads);
         }
 
         if (type == PDF_ANNOT_LINE || type == PDF_ANNOT_POLYGON || type == PDF_ANNOT_POLY_LINE) {
             if (type == PDF_ANNOT_LINE)
-                pdf_set_annot_line(context, target, point(annotation.extras.points[0]),
-                                   point(annotation.extras.points[1]));
+                pdf_set_annot_line(
+                    context, target, point(annotation.extras.points[0]), point(annotation.extras.points[1]));
             else {
                 linePoints = fz_malloc_array(context, annotation.extras.points.size(), fz_point);
                 for (std::size_t index = 0; index < annotation.extras.points.size(); ++index)
@@ -922,14 +953,14 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
                 for (const auto& value : path)
                     inkPoints[pointIndex++] = point(value);
             }
-            pdf_set_annot_ink_list(context, target, static_cast<int>(annotation.extras.inkPaths.size()), inkCounts,
-                                   inkPoints);
+            pdf_set_annot_ink_list(
+                context, target, static_cast<int>(annotation.extras.inkPaths.size()), inkCounts, inkPoints);
         }
 
         if (type == PDF_ANNOT_FREE_TEXT) {
             const char* fontName = "Helv";
             float size = 12.0f;
-            float textColor[3]{0, 0, 0};
+            float textColor[3] { 0, 0, 0 };
             if (annotation.extras.style.appearance) {
                 const auto& app = *annotation.extras.style.appearance;
                 if (!app.fontName.empty()) {
@@ -953,9 +984,9 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
             pdf_set_annot_default_appearance(context, target, fontName, size, 3, textColor);
         }
 
-        if (type == PDF_ANNOT_FREE_TEXT && !annotation.extras.callout.empty() && annotation.extras.style.intent &&
-            *annotation.extras.style.intent == AnnotationIntent::FreeTextCallout) {
-            fz_point pts[3]{};
+        if (type == PDF_ANNOT_FREE_TEXT && !annotation.extras.callout.empty() && annotation.extras.style.intent
+            && *annotation.extras.style.intent == AnnotationIntent::FreeTextCallout) {
+            fz_point pts[3] { };
             const int n = std::min(static_cast<int>(annotation.extras.callout.size()), 3);
             for (int i = 0; i < n; ++i)
                 pts[i] = point(annotation.extras.callout[static_cast<std::size_t>(i)]);
@@ -976,7 +1007,10 @@ void PdfDocument::applyAnnotation(fz_context* context, pdf_annot* target, const 
         fz_free(context, inkCounts);
         fz_free(context, inkPoints);
     }
-    fz_catch(context) { fz_rethrow(context); }
+    fz_catch(context)
+    {
+        fz_rethrow(context);
+    }
 }
 
 } // namespace paperbox::worker::engine

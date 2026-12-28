@@ -31,13 +31,13 @@ std::vector<::paperbox::model::LayerEntry> PdfDocument::layers(std::string* erro
         result.reserve(static_cast<std::size_t>(count));
         std::size_t textBytes = 0;
         for (int id = 0; id < count; ++id) {
-            pdf_layer_config_ui info{};
+            pdf_layer_config_ui info { };
             pdf_layer_config_ui_info(m_context, pdf, id, &info);
             const char* name = info.text ? info.text : "";
             const auto size = strnlen(name, ::paperbox::limit::MaxLayerNameBytes + 1);
             textBytes += size;
-            if (size > ::paperbox::limit::MaxLayerNameBytes || textBytes > ::paperbox::limit::MaxLayerTextBytes ||
-                info.depth < 0 || info.depth > ::paperbox::limit::MaxLayerDepth)
+            if (size > ::paperbox::limit::MaxLayerNameBytes || textBytes > ::paperbox::limit::MaxLayerTextBytes
+                || info.depth < 0 || info.depth > ::paperbox::limit::MaxLayerDepth)
                 fz_throw(m_context, FZ_ERROR_LIMIT, "layer UI limit exceeded");
             ::paperbox::model::LayerType type = ::paperbox::model::LayerType::Label;
             if (info.type == PDF_LAYER_UI_CHECKBOX)
@@ -49,7 +49,7 @@ std::vector<::paperbox::model::LayerEntry> PdfDocument::layers(std::string* erro
                 parentDepths.pop_back();
             const int depth = static_cast<int>(parentDepths.size());
             parentDepths.push_back(info.depth);
-            result.push_back({id, depth, name, type, info.selected != 0, info.locked != 0});
+            result.push_back({ id, depth, name, type, info.selected != 0, info.locked != 0 });
         }
     }
     fz_catch(m_context)
@@ -84,7 +84,10 @@ bool PdfDocument::setLayer(std::int32_t id, bool selected, std::string* error)
         // Visibility is runtime state; do not write it into the PDF defaults.
         clearPageCache();
     }
-    fz_catch(m_context) { return fail(error, fz_caught_message(m_context)); }
+    fz_catch(m_context)
+    {
+        return fail(error, fz_caught_message(m_context));
+    }
     return true;
 }
 

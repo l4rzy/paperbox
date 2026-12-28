@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "engine/export/progress.hpp"
+#include "sys/sys.hpp"
 #include <paperbox/event.hpp>
 #include <paperbox/model/types.hpp>
-#include "sys/sys.hpp"
 
 namespace paperbox::worker::engine {
 
@@ -29,7 +29,7 @@ class DocumentBase;
  * Finalization and completion wake the eventfd-backed notification path.
  */
 class ExportJobs {
-  public:
+public:
     ExportJobs();
     ~ExportJobs() = default;
 
@@ -53,7 +53,9 @@ class ExportJobs {
     /// all paths). Returns nullopt for unsupported types or until the previous
     /// export's completion has been drained.
     [[nodiscard]] std::optional<std::uint64_t>
-    submit(int inputFd, int outputFd, const ::paperbox::model::DocumentSettings& settings,
+    submit(int inputFd,
+           int outputFd,
+           const ::paperbox::model::DocumentSettings& settings,
            ::paperbox::model::ExportOptions options,
            ::paperbox::model::DocumentType type = ::paperbox::model::DocumentType::Epub);
 
@@ -62,7 +64,7 @@ class ExportJobs {
 
     [[nodiscard]] bool active() const;
 
-  private:
+private:
     struct SharedState {
         std::mutex mutex;
         std::optional<::paperbox::signal::ExportProgressEvent> completion;

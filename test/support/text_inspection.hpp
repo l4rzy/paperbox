@@ -31,7 +31,7 @@ inline TextInspection inspectDocumentText(fz_context* context, fz_document* docu
     fz_try(context)
     {
         for (int page = 0; page < fz_count_pages(context, document); ++page) {
-            fz_stext_options options{};
+            fz_stext_options options { };
             options.flags = FZ_STEXT_PRESERVE_IMAGES;
             text = fz_new_stext_page_from_page_number(context, document, page, &options);
             for (auto* block = text->first_block; block; block = block->next) {
@@ -47,15 +47,21 @@ inline TextInspection inspectDocumentText(fz_context* context, fz_document* docu
                         const auto code = static_cast<char32_t>(ch->c);
                         label += QString::fromUcs4(&code, 1);
                     }
-                    result.lines.insert(label, {line->first_char->size, line->first_char->origin});
+                    result.lines.insert(label, { line->first_char->size, line->first_char->origin });
                 }
             }
             fz_drop_stext_page(context, text);
             text = nullptr;
         }
     }
-    fz_always(context) { fz_drop_stext_page(context, text); }
-    fz_catch(context) { result.error = QString::fromUtf8(fz_caught_message(context)); }
+    fz_always(context)
+    {
+        fz_drop_stext_page(context, text);
+    }
+    fz_catch(context)
+    {
+        result.error = QString::fromUtf8(fz_caught_message(context));
+    }
     return result;
 }
 

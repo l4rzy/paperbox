@@ -3,13 +3,14 @@
 
 #pragma once
 #include "host/io/input_file.hpp"
+
 namespace paperbox::host {
 
 inline constexpr char OutputStagingPrefix[] = ".paperbox-worker-";
 
 /// Same-directory output staging; destruction discards all unpublished bytes.
 class OutputFile {
-  public:
+public:
     ~OutputFile();
     OutputFile(OutputFile&&) noexcept;
     OutputFile& operator=(OutputFile&&) noexcept;
@@ -26,7 +27,7 @@ class OutputFile {
     /// Failure preserves cleanup ownership and the previous destination.
     bool commit(std::string* error = nullptr);
 
-  private:
+private:
     OutputFile();
     std::unique_ptr<::paperbox::host::detail::FileStorage> m_storage;
     std::filesystem::path m_target;

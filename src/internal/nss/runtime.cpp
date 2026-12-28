@@ -14,14 +14,14 @@ namespace {
 
 Runtime runtime;
 
-RuntimeMode recordRuntime(RuntimeMode mode, const std::string& database = {})
+RuntimeMode recordRuntime(RuntimeMode mode, const std::string& database = { })
 {
     CERT_SetUsePKIXForValidation(PR_TRUE);
     if (CERT_SetOCSPFailureMode(ocspMode_FailureIsNotAVerificationFailure) != SECSuccess) {
         PAPERBOX_LOG(critical, "paperbox::nss", "Unable to configure NSS OCSP soft-fail policy");
         return RuntimeMode::Unavailable;
     }
-    runtime = {mode, database};
+    runtime = { mode, database };
     return mode;
 }
 
@@ -33,8 +33,9 @@ void initializeInternalToken()
         return;
     }
     if (PK11_NeedUserInit(slot.get()) && PK11_InitPin(slot.get(), "", "") != SECSuccess) {
-        PAPERBOX_LOG(warning, "paperbox::nss",
-               "Unable to initialize the NSS internal key slot: " + nssErrorMessage(PR_GetError()));
+        PAPERBOX_LOG(warning,
+                     "paperbox::nss",
+                     "Unable to initialize the NSS internal key slot: " + nssErrorMessage(PR_GetError()));
     }
 }
 
@@ -60,7 +61,7 @@ RuntimeMode initializeNss(const std::string& database)
     if (NSS_IsInitialized())
         return database.empty() || database == runtime.database ? runtime.mode : RuntimeMode::Unavailable;
 
-    runtime = {};
+    runtime = { };
     if (!database.empty()) {
         if (NSS_InitReadWrite(database.c_str()) == SECSuccess) {
             initializeInternalToken();
@@ -69,9 +70,10 @@ RuntimeMode initializeNss(const std::string& database)
         const auto readWriteError = PR_GetError();
         if (NSS_Init(database.c_str()) == SECSuccess)
             return recordRuntime(RuntimeMode::ReadOnly, database);
-        PAPERBOX_LOG(warning, "paperbox::nss",
-               "Error initializing NSS database at " + database + ": " + nssErrorMessage(readWriteError) + " / " +
-                   nssErrorMessage(PR_GetError()));
+        PAPERBOX_LOG(warning,
+                     "paperbox::nss",
+                     "Error initializing NSS database at " + database + ": " + nssErrorMessage(readWriteError) + " / "
+                         + nssErrorMessage(PR_GetError()));
     }
     if (NSS_NoDB_Init(nullptr) == SECSuccess)
         return recordRuntime(RuntimeMode::NoDb);
@@ -82,7 +84,7 @@ RuntimeMode initializeNss(const std::string& database)
 Runtime activeRuntime()
 {
     const std::lock_guard lock(nssMutex());
-    return NSS_IsInitialized() ? runtime : Runtime{};
+    return NSS_IsInitialized() ? runtime : Runtime { };
 }
 
 } // namespace paperbox::nss

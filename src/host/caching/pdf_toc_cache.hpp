@@ -15,7 +15,8 @@ namespace paperbox::host::caching::pdf {
 std::filesystem::path tocCachePath(const std::filesystem::path& root, int sourceFd);
 std::optional<std::vector<::paperbox::model::OutlineNode>> loadToc(const std::filesystem::path& cachePath,
                                                                    int pageCount);
-bool saveToc(const std::filesystem::path& cachePath, int pageCount,
+bool saveToc(const std::filesystem::path& cachePath,
+             int pageCount,
              const std::vector<::paperbox::model::OutlineNode>& nodes);
 
 } // namespace paperbox::host::caching::pdf

@@ -32,11 +32,11 @@ using ::paperbox::internal::ipc::waitForFd;
 
 namespace {
 
-::paperbox::model::OcrResult completeOcrWithoutRecognition(int fd, const std::string&, int, const std::string&, float,
-                                                           CancellationCookie*, const std::string&)
+::paperbox::model::OcrResult completeOcrWithoutRecognition(
+    int fd, const std::string&, int, const std::string&, float, CancellationCookie*, const std::string&)
 {
     FileDescriptor input(fd);
-    return {::paperbox::model::OcrStatus::Success, {}};
+    return { ::paperbox::model::OcrStatus::Success, { } };
 }
 
 } // namespace
@@ -46,46 +46,48 @@ namespace paperbox::worker::runtime {
 class TestWorkerNativeRuntime : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
 
     void operationBudgetScope()
     {
         using namespace ::paperbox::internal::protocol;
         using ::paperbox::model::SetLayerRequest;
+
         struct Case {
             const char* name;
             RequestPayload payload;
             bool expected;
         };
-        const Case cases[]{
-            {"ping", PingRequest{std::string{}}, false},
-            {"release-frame-slot", ReleaseFrameSlotRequest{1, 1}, false},
-            {"ocr-result", OcrResultRequest{1}, false},
-            {"cancel-ocr", CancelOcrJobsRequest{}, false},
-            {"output-formats", OutputFormatsRequest{}, false},
-            {"sign-reply", SignReply{}, false},
-            {"ocr-page", OcrPageRequest{}, false},
-            {"export-async", ExportRequest{{}, {}, {}, true}, false},
-            {"open", OpenRequest{}, true},
-            {"close", CloseRequest{}, true},
-            {"render", RenderRequest{}, true},
-            {"text-boxes", TextBoxesRequest{}, true},
-            {"metadata", MetadataRequest{}, true},
-            {"synopsis", SynopsisRequest{}, true},
-            {"fonts", FontsRequest{}, true},
-            {"embedded-files", EmbeddedFilesRequest{}, true},
-            {"annotation-add", AnnotationAddRequest{}, true},
-            {"annotation-modify", AnnotationModifyRequest{}, true},
-            {"annotation-remove", AnnotationRemoveRequest{}, true},
-            {"form-update", FormUpdateRequest{}, true},
-            {"form-reset", FormResetRequest{}, true},
-            {"form-button-click", FormButtonClickRequest{}, true},
-            {"layers", LayersRequest{}, true},
-            {"set-layer", SetLayerRequest{}, true},
-            {"resolve-link", ResolveLinkRequest{}, true},
-            {"settings", SettingsRequest{}, true},
-            {"export-sync", ExportRequest{}, true},
-            {"sign", SignRequest{}, true},
+
+        const Case cases[] {
+            { "ping", PingRequest { std::string { } }, false },
+            { "release-frame-slot", ReleaseFrameSlotRequest { 1, 1 }, false },
+            { "ocr-result", OcrResultRequest { 1 }, false },
+            { "cancel-ocr", CancelOcrJobsRequest { }, false },
+            { "output-formats", OutputFormatsRequest { }, false },
+            { "sign-reply", SignReply { }, false },
+            { "ocr-page", OcrPageRequest { }, false },
+            { "export-async", ExportRequest { { }, { }, { }, true }, false },
+            { "open", OpenRequest { }, true },
+            { "close", CloseRequest { }, true },
+            { "render", RenderRequest { }, true },
+            { "text-boxes", TextBoxesRequest { }, true },
+            { "metadata", MetadataRequest { }, true },
+            { "synopsis", SynopsisRequest { }, true },
+            { "fonts", FontsRequest { }, true },
+            { "embedded-files", EmbeddedFilesRequest { }, true },
+            { "annotation-add", AnnotationAddRequest { }, true },
+            { "annotation-modify", AnnotationModifyRequest { }, true },
+            { "annotation-remove", AnnotationRemoveRequest { }, true },
+            { "form-update", FormUpdateRequest { }, true },
+            { "form-reset", FormResetRequest { }, true },
+            { "form-button-click", FormButtonClickRequest { }, true },
+            { "layers", LayersRequest { }, true },
+            { "set-layer", SetLayerRequest { }, true },
+            { "resolve-link", ResolveLinkRequest { }, true },
+            { "settings", SettingsRequest { }, true },
+            { "export-sync", ExportRequest { }, true },
+            { "sign", SignRequest { }, true },
         };
         for (const auto& row : cases) {
             if (::paperbox::worker::runtime::requiresOperationBudget(row.payload) != row.expected)
@@ -106,12 +108,13 @@ class TestWorkerNativeRuntime : public QObject {
         REQUIRE_IPC();
         int sockets[2];
         QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets), 0);
-        WorkerServer server({}, nullptr, {}, -1, {});
+        WorkerServer server({ }, nullptr, { }, -1, { });
         server.m_client = std::make_unique<::paperbox::internal::ipc::CtrlChannel>(sockets[0]);
         ::paperbox::internal::ipc::CtrlChannel peer(sockets[1]);
-        ::paperbox::internal::protocol::RenderResponse rendered{
-            {13, 2, 5, 100, 100, 400, ::paperbox::internal::protocol::PixelFormatRgba8888}, std::nullopt};
-        ::paperbox::internal::protocol::ResponseMessage response{7, rendered, std::nullopt};
+        ::paperbox::internal::protocol::RenderResponse rendered {
+            { 13, 2, 5, 100, 100, 400, ::paperbox::internal::protocol::PixelFormatRgba8888 }, std::nullopt
+        };
+        ::paperbox::internal::protocol::ResponseMessage response { 7, rendered, std::nullopt };
         QFETCH(int, kind);
         if (kind == 1) {
             auto& metadata = std::get<::paperbox::internal::protocol::RenderResponse>(response.payload).links.emplace();
@@ -249,18 +252,18 @@ class TestWorkerNativeRuntime : public QObject {
     {
         REQUIRE_IPC();
         QFETCH(int, limit);
-        const auto runner = +[](int fd, const std::string&, int, const std::string&, float, CancellationCookie*,
-                                const std::string&) -> ::paperbox::model::OcrResult {
+        const auto runner =
+            +[](int fd, const std::string&, int, const std::string&, float, CancellationCookie*, const std::string&)
+            -> ::paperbox::model::OcrResult {
             FileDescriptor input(fd);
             // Signal entry and wait at a barrier even after cancellation. Closing
             // the test endpoint also releases the runner if an assertion fails.
             const char entered = 'x';
             if (::send(fd, &entered, 1, MSG_NOSIGNAL) == 1) {
                 char release;
-                while (::read(fd, &release, 1) < 0 && errno == EINTR) {
-                }
+                while (::read(fd, &release, 1) < 0 && errno == EINTR) { }
             }
-            return {::paperbox::model::OcrStatus::Success, {{"stale", 0, 0, 1, 1, true}}};
+            return { ::paperbox::model::OcrStatus::Success, { { "stale", 0, 0, 1, 1, true } } };
         };
         OcrJobs jobs(static_cast<std::size_t>(limit), runner, 100);
         int sockets[2];
@@ -270,7 +273,7 @@ class TestWorkerNativeRuntime : public QObject {
         for (int index = 0; index < limit; ++index) {
             const int fd = ::dup(input.get());
             QVERIFY(fd >= 0);
-            QVERIFY(jobs.submit(fd, {}, 0, "eng", 225.0f));
+            QVERIFY(jobs.submit(fd, { }, 0, "eng", 225.0f));
             auto deadline = MonotonicDeadline::fromMilliseconds(3000);
             QCOMPARE(waitForFd(barrier.get(), POLLIN, deadline), IoResult::Complete);
             char entered;
@@ -278,7 +281,7 @@ class TestWorkerNativeRuntime : public QObject {
         }
 
         const auto submitReplacement = [&] {
-            return jobs.submit(::open("/dev/null", O_RDONLY | O_CLOEXEC), {}, 0, "eng", 225.0f);
+            return jobs.submit(::open("/dev/null", O_RDONLY | O_CLOEXEC), { }, 0, "eng", 225.0f);
         };
         for (int attempt = 0; attempt < 3; ++attempt) {
             jobs.cancelAll();
@@ -305,7 +308,7 @@ class TestWorkerNativeRuntime : public QObject {
         OcrJobs completedJobs(1, completeOcrWithoutRecognition, 10);
         const int completedInput = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
         QVERIFY(completedInput >= 0);
-        const auto completedJob = completedJobs.submit(completedInput, {}, 0, "eng", 225.0f);
+        const auto completedJob = completedJobs.submit(completedInput, { }, 0, "eng", 225.0f);
         QVERIFY(completedJob.has_value());
         auto completionDeadline = MonotonicDeadline::fromMilliseconds(3000);
         QVERIFY(waitForFd(completedJobs.eventFd(), POLLIN, completionDeadline, &error) == IoResult::Complete);
@@ -323,12 +326,16 @@ class TestWorkerNativeRuntime : public QObject {
         std::string error;
         // A watchdog-cancelled job must notify the host and free capacity after
         // take(), so the next page can run. No PDF or Tesseract is needed.
-        const auto runner =
-            +[](int fd, const std::string&, int page, const std::string&, float, CancellationCookie* cookie,
-                const std::string& directory) -> ::paperbox::model::OcrResult {
+        const auto runner = +[](int fd,
+                                const std::string&,
+                                int page,
+                                const std::string&,
+                                float,
+                                CancellationCookie* cookie,
+                                const std::string& directory) -> ::paperbox::model::OcrResult {
             FileDescriptor inputFd(fd);
             if (directory != "/test/tessdata")
-                return {::paperbox::model::OcrStatus::Failed, {}};
+                return { ::paperbox::model::OcrStatus::Failed, { } };
             if (page == 0) {
                 const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
                 while (!cookie->isCancelled() && std::chrono::steady_clock::now() < until)
@@ -336,21 +343,21 @@ class TestWorkerNativeRuntime : public QObject {
             }
             // Success with partial text deliberately exercises cancellation's
             // override of the runner result.
-            return {::paperbox::model::OcrStatus::Success, {{"text", 0, 0, 1, 1, true}}};
+            return { ::paperbox::model::OcrStatus::Success, { { "text", 0, 0, 1, 1, true } } };
         };
         OcrJobs watchdogJobs(1, runner, 1);
-        const ::paperbox::model::OcrStatus expectedStatuses[] = {::paperbox::model::OcrStatus::Cancelled,
-                                                                 ::paperbox::model::OcrStatus::Success};
+        const ::paperbox::model::OcrStatus expectedStatuses[] = { ::paperbox::model::OcrStatus::Cancelled,
+                                                                  ::paperbox::model::OcrStatus::Success };
         for (int page = 0; page < 2; ++page) {
             const int fd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
             QVERIFY(fd >= 0);
-            const auto id = watchdogJobs.submit(fd, {}, page, "eng", 225.0f, "/test/tessdata");
+            const auto id = watchdogJobs.submit(fd, { }, page, "eng", 225.0f, "/test/tessdata");
             QVERIFY(id);
             auto completionDeadline = MonotonicDeadline::fromMilliseconds(3000);
             QVERIFY(waitForFd(watchdogJobs.eventFd(), POLLIN, completionDeadline, &error) == IoResult::Complete);
             const auto notifications = watchdogJobs.drainNotifications();
-            QVERIFY(notifications.size() == 1 && notifications.front().jobId == *id &&
-                    notifications.front().page == page);
+            QVERIFY(notifications.size() == 1 && notifications.front().jobId == *id
+                    && notifications.front().page == page);
             const auto result = watchdogJobs.take(*id);
             QVERIFY(result && result->status == expectedStatuses[page]);
             QVERIFY(result->boxes.size() == (page == 0 ? 0U : 1U));
@@ -367,11 +374,11 @@ class TestWorkerNativeRuntime : public QObject {
             OcrJobs concurrentJobs(1, completeOcrWithoutRecognition, 10);
             const int inputFd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
             QVERIFY(inputFd >= 0);
-            const auto concurrentJob = concurrentJobs.submit(inputFd, {}, 0, "eng", 225.0f);
+            const auto concurrentJob = concurrentJobs.submit(inputFd, { }, 0, "eng", 225.0f);
             QVERIFY(concurrentJob.has_value());
 
-            std::atomic<int> ready{0};
-            std::atomic_bool start{false};
+            std::atomic<int> ready { 0 };
+            std::atomic_bool start { false };
             std::thread takeThread([&] {
                 ready.fetch_add(1, std::memory_order_release);
                 while (!start.load(std::memory_order_acquire))
@@ -404,7 +411,7 @@ class TestWorkerNativeRuntime : public QObject {
             QVERIFY(completionFd >= 0);
             const int input = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
             QVERIFY(input >= 0);
-            QVERIFY(jobs.submit(input, {}, 0, "eng", 225.0f));
+            QVERIFY(jobs.submit(input, { }, 0, "eng", 225.0f));
         }
         errno = 0;
         QVERIFY(::fcntl(completionFd, F_GETFD) == -1 && errno == EBADF);
@@ -432,36 +439,39 @@ class TestWorkerNativeRuntime : public QObject {
         const long long trimGate = balanced.sinceTrimMinMs;
         const PressureCase pressureCases[] = {
             // Balanced preserves the historical behavior.
-            {IdleTrim::Balanced, 0, 0, 5000, 5000, false},                     // idle but no pressure
-            {IdleTrim::Balanced, 20, 0, idleGate, trimGate, true},             // render-count threshold
-            {IdleTrim::Balanced, 19, 0, 5000, 5000, false},                    // just below render threshold
-            {IdleTrim::Balanced, 1, 128 * MiB, idleGate, trimGate, true},      // byte threshold
-            {IdleTrim::Balanced, 1, 128 * MiB - 1, idleGate, trimGate, false}, // just below byte threshold
-            {IdleTrim::Balanced, 4, 32 * MiB, idleGate, trimGate, true},       // large frames arm early
-            {IdleTrim::Balanced, 3, 32 * MiB, 5000, 5000, false},              // large bytes but too few renders
-            {IdleTrim::Balanced, 4, 32 * MiB - 1, 5000, 5000, false},          // enough renders but below large bytes
-            {IdleTrim::Balanced, 20, 0, idleGate - 1, 5000, false},            // not idle long enough
-            {IdleTrim::Balanced, 20, 0, 5000, trimGate - 1, false},            // trimmed too recently
+            { IdleTrim::Balanced, 0, 0, 5000, 5000, false }, // idle but no pressure
+            { IdleTrim::Balanced, 20, 0, idleGate, trimGate, true }, // render-count threshold
+            { IdleTrim::Balanced, 19, 0, 5000, 5000, false }, // just below render threshold
+            { IdleTrim::Balanced, 1, 128 * MiB, idleGate, trimGate, true }, // byte threshold
+            { IdleTrim::Balanced, 1, 128 * MiB - 1, idleGate, trimGate, false }, // just below byte threshold
+            { IdleTrim::Balanced, 4, 32 * MiB, idleGate, trimGate, true }, // large frames arm early
+            { IdleTrim::Balanced, 3, 32 * MiB, 5000, 5000, false }, // large bytes but too few renders
+            { IdleTrim::Balanced, 4, 32 * MiB - 1, 5000, 5000, false }, // enough renders but below large bytes
+            { IdleTrim::Balanced, 20, 0, idleGate - 1, 5000, false }, // not idle long enough
+            { IdleTrim::Balanced, 20, 0, 5000, trimGate - 1, false }, // trimmed too recently
             // Conservative needs roughly twice the pressure and idle time.
-            {IdleTrim::Conservative, 20, 0, 5000, 5000, false},
-            {IdleTrim::Conservative, 40, 0, 5000, 5000, true},
-            {IdleTrim::Conservative, 20, 0, idleGate, 5000, false},
+            { IdleTrim::Conservative, 20, 0, 5000, 5000, false },
+            { IdleTrim::Conservative, 40, 0, 5000, 5000, true },
+            { IdleTrim::Conservative, 20, 0, idleGate, 5000, false },
             // Aggressive arms at roughly half the pressure and idle time.
-            {IdleTrim::Aggressive, 10, 0, 1000, 1000, true},
-            {IdleTrim::Aggressive, 9, 0, 5000, 5000, false},
-            {IdleTrim::Aggressive, 1, 64 * MiB, 1000, 1000, true},
-            {IdleTrim::Aggressive, 20, 0, idleGate - 1, 5000, true},
+            { IdleTrim::Aggressive, 10, 0, 1000, 1000, true },
+            { IdleTrim::Aggressive, 9, 0, 5000, 5000, false },
+            { IdleTrim::Aggressive, 1, 64 * MiB, 1000, 1000, true },
+            { IdleTrim::Aggressive, 20, 0, idleGate - 1, 5000, true },
             // Unknown levels degrade to Balanced.
-            {99, 20, 0, idleGate, trimGate, true},
-            {99, 19, 0, 5000, 5000, false},
+            { 99, 20, 0, idleGate, trimGate, true },
+            { 99, 19, 0, 5000, 5000, false },
         };
         for (const auto& testCase : pressureCases) {
             const auto idleTrim = memory_pressure::normalizeIdleTrim(testCase.idleTrim);
             if (testCase.idleTrim == 99)
                 QVERIFY(idleTrim == IdleTrim::Balanced);
-            QVERIFY(memory_pressure::shouldIdleTrim(
-                        testCase.renders, testCase.bytes, testCase.idleMs, testCase.sinceTrimMs,
-                        memory_pressure::idleTrimThresholdsForLevel(idleTrim)) == testCase.expected);
+            QVERIFY(memory_pressure::shouldIdleTrim(testCase.renders,
+                                                    testCase.bytes,
+                                                    testCase.idleMs,
+                                                    testCase.sinceTrimMs,
+                                                    memory_pressure::idleTrimThresholdsForLevel(idleTrim))
+                    == testCase.expected);
         }
 
         // Off disables trimming; the poll quantum stays a plain keepalive.

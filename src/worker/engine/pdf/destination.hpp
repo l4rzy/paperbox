@@ -14,8 +14,8 @@ namespace paperbox::worker::engine {
 inline double normalizeDestinationY(double y, double heightPoints)
 {
     return std::isfinite(heightPoints) && heightPoints > constant::DestinationTopMarginPoints
-               ? std::max(0.0, y - constant::DestinationTopMarginPoints / heightPoints)
-               : y;
+        ? std::max(0.0, y - constant::DestinationTopMarginPoints / heightPoints)
+        : y;
 }
 
 } // namespace paperbox::worker::engine

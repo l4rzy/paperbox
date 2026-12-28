@@ -25,8 +25,8 @@ using namespace ::paperbox::internal::protocol;
 // Embedded Attachment Extraction
 // =============================================================================
 
-std::vector<EmbeddedFile> PdfDocument::embeddedFiles(std::size_t maxBytes, std::size_t maxFiles, bool* resourceLimit,
-                                                     std::string* error) const
+std::vector<EmbeddedFile>
+PdfDocument::embeddedFiles(std::size_t maxBytes, std::size_t maxFiles, bool* resourceLimit, std::string* error) const
 {
     bool localResourceLimit = false;
     bool* limit = resourceLimit ? resourceLimit : &localResourceLimit;
@@ -34,12 +34,12 @@ std::vector<EmbeddedFile> PdfDocument::embeddedFiles(std::size_t maxBytes, std::
 
     if (!m_document || m_locked) {
         fail(error, "document is unavailable");
-        return {};
+        return { };
     }
 
     pdf_document* pdf = pdf_specifics(m_context, m_document);
     if (!pdf)
-        return {};
+        return { };
 
     std::vector<EmbeddedFile> result;
     std::size_t remainingBytes = maxBytes;
@@ -56,8 +56,8 @@ std::vector<EmbeddedFile> PdfDocument::embeddedFiles(std::size_t maxBytes, std::
         pdf_obj* names = root ? pdf_dict_gets(m_context, root, "Names") : nullptr;
         pdf_obj* tree = names ? pdf_dict_gets(m_context, names, "EmbeddedFiles") : nullptr;
 
-        collectEmbeddedTree(m_context, tree, result, 0, visited, remainingEntries, remainingBytes, remainingFiles,
-                            limit);
+        collectEmbeddedTree(
+            m_context, tree, result, 0, visited, remainingEntries, remainingBytes, remainingFiles, limit);
 
         // Step 2: Collect page-level file attachment annotations across all pages.
         // Skip the walk entirely when the name-tree phase already tripped the
@@ -104,19 +104,22 @@ std::vector<EmbeddedFile> PdfDocument::embeddedFiles(std::size_t maxBytes, std::
                 fz_drop_page(m_context, nativePage);
                 nativePage = nullptr;
             }
-            fz_catch(m_context) { fz_rethrow(m_context); }
+            fz_catch(m_context)
+            {
+                fz_rethrow(m_context);
+            }
         }
     }
     fz_catch(m_context)
     {
         fail(error, fz_caught_message(m_context));
-        return {};
+        return { };
     }
 
     // Return only after both exception frames have unwound and the page has
     // been dropped. Page limits discard results; name-tree limits keep them.
     if (pageLimitExceeded)
-        return {};
+        return { };
     return result;
 }
 
@@ -128,7 +131,7 @@ std::vector<EmbeddedFile> PdfDocument::embeddedFiles(std::size_t maxBytes, std::
 Timestamp PdfDocument::parsePdfDate(fz_context* context, pdf_obj* object)
 {
     const auto seconds = pdf_to_date(context, object);
-    return seconds >= 0 ? Timestamp{true, seconds * constant::MillisecondsPerSecond} : Timestamp{};
+    return seconds >= 0 ? Timestamp { true, seconds * constant::MillisecondsPerSecond } : Timestamp { };
 }
 
 // =============================================================================
@@ -146,23 +149,23 @@ EmbeddedFile PdfDocument::parseFilespec(fz_context* context, pdf_obj* object, st
     // A malformed indirect object can jump to embeddedFiles()'s exception
     // frame; only POD locals may be live across that jump.
     if (!object || !pdf_is_dict(context, object))
-        return {};
+        return { };
 
     pdf_obj* filename = pdf_dict_gets(context, object, "UF");
     if (!filename)
         filename = pdf_dict_gets(context, object, "F");
 
     if (!filename || !pdf_is_string(context, filename))
-        return {};
+        return { };
 
     const char* name = pdf_to_text_string(context, filename);
     if (!name || !*name)
-        return {};
+        return { };
 
     pdf_obj* descriptionObject = pdf_dict_gets(context, object, "Desc");
     const char* description = descriptionObject && pdf_is_string(context, descriptionObject)
-                                  ? pdf_to_text_string(context, descriptionObject)
-                                  : nullptr;
+        ? pdf_to_text_string(context, descriptionObject)
+        : nullptr;
 
     pdf_obj* embedded = pdf_dict_gets(context, object, "EF");
     pdf_obj* streamObject =
@@ -172,7 +175,7 @@ EmbeddedFile PdfDocument::parseFilespec(fz_context* context, pdf_obj* object, st
         streamObject = pdf_dict_gets(context, embedded, "F");
 
     std::int64_t size = 0;
-    Timestamp creationDate{}, modificationDate{};
+    Timestamp creationDate { }, modificationDate { };
     pdf_obj* params = streamObject ? pdf_dict_gets(context, streamObject, "Params") : nullptr;
     if (params && pdf_is_dict(context, params)) {
         if (pdf_obj* sizeObject = pdf_dict_gets(context, params, "Size"); sizeObject && pdf_is_int(context, sizeObject))
@@ -202,7 +205,7 @@ EmbeddedFile PdfDocument::parseFilespec(fz_context* context, pdf_obj* object, st
     fz_try(context)
     {
         input = pdf_open_stream(context, streamObject);
-        std::array<unsigned char, 64 * 1024> buffer{};
+        std::array<unsigned char, 64 * 1024> buffer { };
         while (true) {
             const std::size_t count = fz_read(context, input, buffer.data(), buffer.size());
             if (!count)
@@ -218,7 +221,10 @@ EmbeddedFile PdfDocument::parseFilespec(fz_context* context, pdf_obj* object, st
         if (input->error)
             result.data.clear();
     }
-    fz_always(context) { fz_drop_stream(context, input); }
+    fz_always(context)
+    {
+        fz_drop_stream(context, input);
+    }
     fz_catch(context)
     {
         // Attachment parsing is best effort per filespec. Drop partial bytes
@@ -238,9 +244,15 @@ EmbeddedFile PdfDocument::parseFilespec(fz_context* context, pdf_obj* object, st
 
 // "Names" arrays hold alternating name/stream pairs. Bound both depth and
 // total work, including entries that contain no files.
-void PdfDocument::collectEmbeddedTree(fz_context* context, pdf_obj* node, std::vector<EmbeddedFile>& output, int depth,
-                                      std::unordered_set<pdf_obj*>& visited, std::size_t& remainingEntries,
-                                      std::size_t& remainingBytes, std::size_t& remainingFiles, bool* resourceLimit)
+void PdfDocument::collectEmbeddedTree(fz_context* context,
+                                      pdf_obj* node,
+                                      std::vector<EmbeddedFile>& output,
+                                      int depth,
+                                      std::unordered_set<pdf_obj*>& visited,
+                                      std::size_t& remainingEntries,
+                                      std::size_t& remainingBytes,
+                                      std::size_t& remainingFiles,
+                                      bool* resourceLimit)
 {
     if (*resourceLimit)
         return;
@@ -288,8 +300,15 @@ void PdfDocument::collectEmbeddedTree(fz_context* context, pdf_obj* node, std::v
     if (pdf_obj* kids = pdf_dict_gets(context, node, "Kids"); kids && pdf_is_array(context, kids)) {
         const int length = pdf_array_len(context, kids);
         for (int index = 0; index < length && !*resourceLimit; ++index)
-            collectEmbeddedTree(context, pdf_array_get(context, kids, index), output, depth + 1, visited,
-                                remainingEntries, remainingBytes, remainingFiles, resourceLimit);
+            collectEmbeddedTree(context,
+                                pdf_array_get(context, kids, index),
+                                output,
+                                depth + 1,
+                                visited,
+                                remainingEntries,
+                                remainingBytes,
+                                remainingFiles,
+                                resourceLimit);
     }
 }
 

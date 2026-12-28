@@ -26,7 +26,7 @@ namespace paperbox::worker::engine {
  *    to `m_cookie.abort` are naturally hardware-atomic.
  */
 class CancellationCookie {
-  public:
+public:
     CancellationCookie()
     {
         m_cookie.abort = 0;
@@ -58,9 +58,9 @@ class CancellationCookie {
     /// Returns pointer to raw `fz_cookie` structure passed to MuPDF C routines.
     [[nodiscard]] fz_cookie* get() noexcept { return &m_cookie; }
 
-  private:
-    fz_cookie m_cookie{0, 0, 0, 0, 0};
-    std::atomic_bool m_cancelled{false};
+private:
+    fz_cookie m_cookie { 0, 0, 0, 0, 0 };
+    std::atomic_bool m_cancelled { false };
 };
 
 } // namespace paperbox::worker::engine

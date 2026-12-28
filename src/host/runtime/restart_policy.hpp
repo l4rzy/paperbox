@@ -11,7 +11,7 @@ namespace paperbox::host {
 
 /// I/O-thread policy. Explicit monotonic timestamps keep budget decisions pure.
 class RestartPolicy {
-  public:
+public:
     using Clock = std::chrono::steady_clock;
 
     void reset()
@@ -30,7 +30,7 @@ class RestartPolicy {
             m_disabled = true;
             return std::nullopt;
         }
-        constexpr int delays[]{250, 500, 1000};
+        constexpr int delays[] { 250, 500, 1000 };
         return std::chrono::milliseconds(delays[m_attempts++]);
     }
 
@@ -41,7 +41,7 @@ class RestartPolicy {
         m_attempts = 0;
     }
 
-  private:
+private:
     void prune(Clock::time_point now)
     {
         while (!m_times.empty() && m_times.front() <= now - std::chrono::seconds(5))

@@ -18,9 +18,9 @@ extern "C" {
 #include <mupdf/fitz.h>
 }
 
+#include "internal/model/validation_helpers.hpp"
 #include "sys/sys.hpp"
 #include <paperbox/model/types.hpp>
-#include "internal/model/validation_helpers.hpp"
 
 namespace paperbox::worker::engine {
 
@@ -46,8 +46,8 @@ void detectImage(fz_context*, fz_device* device, fz_image*, fz_matrix, float, fz
     static_cast<ImagePresenceDevice*>(static_cast<void*>(device))->hasImage = true;
 }
 
-void detectImageMask(fz_context*, fz_device* device, fz_image*, fz_matrix, fz_colorspace*, const float*, float,
-                     fz_color_params)
+void detectImageMask(
+    fz_context*, fz_device* device, fz_image*, fz_matrix, fz_colorspace*, const float*, float, fz_color_params)
 {
     static_cast<ImagePresenceDevice*>(static_cast<void*>(device))->hasImage = true;
 }
@@ -72,7 +72,10 @@ bool pageHasImages(fz_context* context, fz_page* page, fz_cookie* cookie)
         if (detector)
             fz_drop_device(context, &detector->super);
     }
-    fz_catch(context) { fz_rethrow(context); }
+    fz_catch(context)
+    {
+        fz_rethrow(context);
+    }
     return hasImage;
 }
 
@@ -96,31 +99,61 @@ fz_device* newImageOcrDevice(fz_context* context, fz_device* target)
 {
     auto* device =
         reinterpret_cast<ImageOcrDevice*>(fz_new_passthrough_device_of_size(context, target, sizeof(ImageOcrDevice)));
-    device->super.fill_path = [](fz_context* ctx, fz_device* dev, const fz_path* path, int evenOdd, fz_matrix ctm,
-                                 fz_colorspace* cs, const float* color, float alpha, fz_color_params params) {
+    device->super.fill_path = [](fz_context* ctx,
+                                 fz_device* dev,
+                                 const fz_path* path,
+                                 int evenOdd,
+                                 fz_matrix ctm,
+                                 fz_colorspace* cs,
+                                 const float* color,
+                                 float alpha,
+                                 fz_color_params params) {
         maskVectorColor(ctx, dev, cs, color);
         fz_fill_path(ctx, dev->passthrough, path, evenOdd, ctm, cs, color, alpha, params);
     };
-    device->super.stroke_path = [](fz_context* ctx, fz_device* dev, const fz_path* path, const fz_stroke_state* stroke,
-                                   fz_matrix ctm, fz_colorspace* cs, const float* color, float alpha,
+    device->super.stroke_path = [](fz_context* ctx,
+                                   fz_device* dev,
+                                   const fz_path* path,
+                                   const fz_stroke_state* stroke,
+                                   fz_matrix ctm,
+                                   fz_colorspace* cs,
+                                   const float* color,
+                                   float alpha,
                                    fz_color_params params) {
         maskVectorColor(ctx, dev, cs, color);
         fz_stroke_path(ctx, dev->passthrough, path, stroke, ctm, cs, color, alpha, params);
     };
-    device->super.fill_text = [](fz_context* ctx, fz_device* dev, const fz_text* text, fz_matrix ctm, fz_colorspace* cs,
-                                 const float* color, float alpha, fz_color_params params) {
+    device->super.fill_text = [](fz_context* ctx,
+                                 fz_device* dev,
+                                 const fz_text* text,
+                                 fz_matrix ctm,
+                                 fz_colorspace* cs,
+                                 const float* color,
+                                 float alpha,
+                                 fz_color_params params) {
         maskVectorColor(ctx, dev, cs, color);
         fz_fill_text(ctx, dev->passthrough, text, ctm, cs, color, alpha, params);
     };
-    device->super.stroke_text = [](fz_context* ctx, fz_device* dev, const fz_text* text, const fz_stroke_state* stroke,
-                                   fz_matrix ctm, fz_colorspace* cs, const float* color, float alpha,
+    device->super.stroke_text = [](fz_context* ctx,
+                                   fz_device* dev,
+                                   const fz_text* text,
+                                   const fz_stroke_state* stroke,
+                                   fz_matrix ctm,
+                                   fz_colorspace* cs,
+                                   const float* color,
+                                   float alpha,
                                    fz_color_params params) {
         maskVectorColor(ctx, dev, cs, color);
         fz_stroke_text(ctx, dev->passthrough, text, stroke, ctm, cs, color, alpha, params);
     };
     device->super.ignore_text = nullptr;
-    device->super.begin_mask = [](fz_context* ctx, fz_device* dev, fz_rect area, int luminosity, fz_colorspace* cs,
-                                  const float* background, fz_color_params params) {
+    device->super.begin_mask = [](fz_context* ctx,
+                                  fz_device* dev,
+                                  fz_rect area,
+                                  int luminosity,
+                                  fz_colorspace* cs,
+                                  const float* background,
+                                  fz_color_params params) {
         ++reinterpret_cast<ImageOcrDevice*>(dev)->maskDepth;
         fz_begin_mask(ctx, dev->passthrough, area, luminosity, cs, background, params);
     };
@@ -133,7 +166,10 @@ fz_device* newImageOcrDevice(fz_context* context, fz_device* target)
 
 // Native text includes invisible text from an existing OCR layer. Mask the
 // actual quads rather than entire image blocks, allowing partially covered scans.
-void maskNativeText(fz_context* context, fz_device* device, const fz_stext_page* native, fz_matrix transform,
+void maskNativeText(fz_context* context,
+                    fz_device* device,
+                    const fz_stext_page* native,
+                    fz_matrix transform,
                     CancellationCookie* cookie)
 {
     fz_path* path = fz_new_path(context);
@@ -158,13 +194,19 @@ void maskNativeText(fz_context* context, fz_device* device, const fz_stext_page*
         const float white = 1;
         fz_fill_path(context, device, path, 0, transform, fz_device_gray(context), &white, 1, fz_default_color_params);
     }
-    fz_always(context) { fz_drop_path(context, path); }
-    fz_catch(context) { fz_rethrow(context); }
+    fz_always(context)
+    {
+        fz_drop_path(context, path);
+    }
+    fz_catch(context)
+    {
+        fz_rethrow(context);
+    }
 }
 
 bool overlapsNativeText(const fz_stext_page* native, fz_quad quad)
 {
-    const fz_point center{(quad.ul.x + quad.lr.x) / 2, (quad.ul.y + quad.lr.y) / 2};
+    const fz_point center { (quad.ul.x + quad.lr.x) / 2, (quad.ul.y + quad.lr.y) / 2 };
     for (const auto* block = native->first_block; block; block = block->next) {
         if (block->type != FZ_STEXT_BLOCK_TEXT || !fz_is_point_inside_rect(center, block->bbox))
             continue;
@@ -186,39 +228,41 @@ bool overlapsNativeText(const fz_stext_page* native, fz_quad quad)
 // Recognized Character Conversion
 // =============================================================================
 
-std::optional<TextBox> makeOcrTextBox(const fz_stext_char& character, const fz_stext_page& nativeText,
-                                      fz_matrix ocrToPage, fz_rect pageBounds)
+std::optional<TextBox>
+makeOcrTextBox(const fz_stext_char& character, const fz_stext_page& nativeText, fz_matrix ocrToPage, fz_rect pageBounds)
 {
     // Restore list mode's vertical scale around the baseline so selection boxes
     // do not span adjacent lines. Apply this before mapping back to the page.
-    const fz_matrix correction{1, 0, 0, OcrCharacterHeightScale, 0, character.origin.y * (1 - OcrCharacterHeightScale)};
+    const fz_matrix correction {
+        1, 0, 0, OcrCharacterHeightScale, 0, character.origin.y * (1 - OcrCharacterHeightScale)
+    };
     const auto quad = fz_transform_quad(character.quad, fz_concat(correction, ocrToPage));
     if (overlapsNativeText(&nativeText, quad))
         return std::nullopt;
 
     const float width = pageBounds.x1 - pageBounds.x0;
     const float height = pageBounds.y1 - pageBounds.y0;
-    const double left = (std::min({quad.ul.x, quad.ur.x, quad.ll.x, quad.lr.x}) - pageBounds.x0) / width;
-    const double top = (std::min({quad.ul.y, quad.ur.y, quad.ll.y, quad.lr.y}) - pageBounds.y0) / height;
-    const double right = (std::max({quad.ul.x, quad.ur.x, quad.ll.x, quad.lr.x}) - pageBounds.x0) / width;
-    const double bottom = (std::max({quad.ul.y, quad.ur.y, quad.ll.y, quad.lr.y}) - pageBounds.y0) / height;
+    const double left = (std::min({ quad.ul.x, quad.ur.x, quad.ll.x, quad.lr.x }) - pageBounds.x0) / width;
+    const double top = (std::min({ quad.ul.y, quad.ur.y, quad.ll.y, quad.lr.y }) - pageBounds.y0) / height;
+    const double right = (std::max({ quad.ul.x, quad.ur.x, quad.ll.x, quad.lr.x }) - pageBounds.x0) / width;
+    const double bottom = (std::max({ quad.ul.y, quad.ur.y, quad.ll.y, quad.lr.y }) - pageBounds.y0) / height;
     if (!std::isfinite(left) || !std::isfinite(top) || !std::isfinite(right) || !std::isfinite(bottom))
         return std::nullopt;
 
-    if (character.c < 0 || character.c > constant::UnicodeMaxCodePoint ||
-        (character.c >= constant::UnicodeSurrogateMin && character.c <= constant::UnicodeSurrogateMax))
+    if (character.c < 0 || character.c > constant::UnicodeMaxCodePoint
+        || (character.c >= constant::UnicodeSurrogateMin && character.c <= constant::UnicodeSurrogateMax))
         return std::nullopt;
-    char utf8[4]{};
+    char utf8[4] { };
     const int length = fz_runetochar(utf8, character.c);
     if (length <= 0)
         return std::nullopt;
 
-    return TextBox{std::string(utf8, static_cast<std::size_t>(length)),
-                   std::clamp(left, 0.0, 1.0),
-                   std::clamp(top, 0.0, 1.0),
-                   std::clamp(right, 0.0, 1.0),
-                   std::clamp(bottom, 0.0, 1.0),
-                   false};
+    return TextBox { std::string(utf8, static_cast<std::size_t>(length)),
+                     std::clamp(left, 0.0, 1.0),
+                     std::clamp(top, 0.0, 1.0),
+                     std::clamp(right, 0.0, 1.0),
+                     std::clamp(bottom, 0.0, 1.0),
+                     false };
 }
 
 // =============================================================================
@@ -233,10 +277,11 @@ std::string tessdataLanguage(std::string language)
     if (language.ends_with(".traineddata"))
         language.resize(language.size() - 12);
     const std::size_t suffix = language.rfind('_');
-    if (suffix != std::string::npos && language.ends_with("dpi") && suffix + 4 <= language.size() &&
-        suffix + 1 < language.size() - 3 &&
-        std::all_of(language.begin() + static_cast<std::ptrdiff_t>(suffix + 1), language.end() - 3,
-                    [](unsigned char c) { return c >= '0' && c <= '9'; }))
+    if (suffix != std::string::npos && language.ends_with("dpi") && suffix + 4 <= language.size()
+        && suffix + 1 < language.size() - 3
+        && std::all_of(language.begin() + static_cast<std::ptrdiff_t>(suffix + 1),
+                       language.end() - 3,
+                       [](unsigned char c) { return c >= '0' && c <= '9'; }))
         language.resize(suffix);
     return language.empty() ? "eng" : language;
 }
@@ -284,8 +329,12 @@ std::optional<std::string> findTessdataDirectory(const std::string& language,
 // Cancellation sets cookie.abort mid-render and is re-checked per character;
 // boxes are normalized to [0,1], rejecting non-finite coordinates and invalid
 // Unicode codepoints.
-::paperbox::model::OcrResult runOcr(int inputFd, const std::string& password, int pageNumber,
-                                    const std::string& language, float dpi, CancellationCookie* cookie,
+::paperbox::model::OcrResult runOcr(int inputFd,
+                                    const std::string& password,
+                                    int pageNumber,
+                                    const std::string& language,
+                                    float dpi,
+                                    CancellationCookie* cookie,
                                     const std::string& tessDataDirectory)
 {
     ::paperbox::model::OcrResult result;
@@ -346,7 +395,7 @@ std::optional<std::string> findTessdataDirectory(const std::string& language,
                                                         : ::paperbox::model::OcrStatus::Success;
         } else {
             nativeText = fz_new_stext_page(context, bounds);
-            fz_stext_options options{};
+            fz_stext_options options { };
             options.flags = FZ_STEXT_CLIP;
             nativeDevice = fz_new_stext_device(context, nativeText, &options);
             fz_run_page_contents(context, page, nativeDevice, fz_identity, activeCookie->get());
@@ -357,13 +406,18 @@ std::optional<std::string> findTessdataDirectory(const std::string& language,
             const fz_matrix scale = fz_scale(renderScale, renderScale);
             // Recognize the displayed orientation, including the PDF's page rotation.
             const fz_matrix transform = fz_concat(fz_translate(-bounds.x0, -bounds.y0), scale);
-            const fz_rect canvas{0, 0, width, height};
+            const fz_rect canvas { 0, 0, width, height };
             const fz_matrix inverse = fz_invert_matrix(transform);
             // Step 3: Instantiate Tesseract OCR engine filter device
             text = fz_new_stext_page(context, fz_empty_rect);
             textDevice = fz_new_stext_device(context, text, nullptr);
             ocrDevice = fz_new_ocr_device(
-                context, textDevice, scale, canvas, 0, lang.c_str(),
+                context,
+                textDevice,
+                scale,
+                canvas,
+                0,
+                lang.c_str(),
                 tessDataDirectory.empty() ? TESSDATA_DIR : tessDataDirectory.c_str(),
                 [](fz_context*, void* opaque, int) {
                     return static_cast<CancellationCookie*>(opaque)->isCancelled() ? 1 : 0;
@@ -419,7 +473,7 @@ std::optional<std::string> findTessdataDirectory(const std::string& language,
                     result.boxes.clear();
                 }
                 result.status = activeCookie->isCancelled() ? ::paperbox::model::OcrStatus::Cancelled
-                                : failed                    ? ::paperbox::model::OcrStatus::Failed
+                    : failed                                ? ::paperbox::model::OcrStatus::Failed
                                                             : ::paperbox::model::OcrStatus::Success;
             }
         }

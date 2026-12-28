@@ -3,9 +3,9 @@
 
 #include "handles.hpp"
 #include "internal.hpp"
-#include <paperbox/nss/database.hpp>
 #include "internal/logging/logging.hpp"
 #include <paperbox/client.hpp>
+#include <paperbox/nss/database.hpp>
 
 #include <cert.h>
 #include <certdb.h>
@@ -50,7 +50,7 @@ struct ParsedCmsContext {
         if (initializeNss() == RuntimeMode::Unavailable)
             return res;
 
-        SECItem sigItem = {siBuffer, signature, static_cast<unsigned int>(len)};
+        SECItem sigItem = { siBuffer, signature, static_cast<unsigned int>(len) };
         res.cmsg.reset(NSS_CMSMessage_CreateFromDER(&sigItem, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr));
         if (!res.cmsg)
             return res;
@@ -73,17 +73,18 @@ struct ParsedCmsContext {
 
 // Make CMS-provided certificates available to NSS only for this verification
 // operation. Temporary certificates are not written to the user's DB.
-NssCertificate loadCmsSignerCertificate(NSSCMSSignedData* signedData, NSSCMSSignerInfo* signerInfo,
-                                        CERTCertDBHandle* certdb)
+NssCertificate
+loadCmsSignerCertificate(NSSCMSSignedData* signedData, NSSCMSSignerInfo* signerInfo, CERTCertDBHandle* certdb)
 {
     NssCertificate result;
     if (!signedData || !certdb)
         return result;
 
     if (NSS_CMSSignedData_ImportCerts(signedData, certdb, detail::PdfCmsCertUsage, PR_FALSE) != SECSuccess) {
-        PAPERBOX_LOG(warning, "paperbox::nss",
-               std::string("could not import certificates embedded in PDF signature error=") +
-                   std::to_string(PR_GetError()));
+        PAPERBOX_LOG(warning,
+                     "paperbox::nss",
+                     std::string("could not import certificates embedded in PDF signature error=")
+                         + std::to_string(PR_GetError()));
         return result;
     }
 
@@ -95,9 +96,10 @@ NssCertificate loadCmsSignerCertificate(NSSCMSSignedData* signedData, NSSCMSSign
     if (signer)
         result.reset(CERT_DupCertificate(signer));
     else
-        PAPERBOX_LOG(warning, "paperbox::nss",
-               std::string("could not resolve PDF signature signer certificate error=") +
-                   std::to_string(PR_GetError()));
+        PAPERBOX_LOG(warning,
+                     "paperbox::nss",
+                     std::string("could not resolve PDF signature signer certificate error=")
+                         + std::to_string(PR_GetError()));
     return result;
 }
 
@@ -109,7 +111,7 @@ bool isTrustedForEmailSigning(const CERTCertificate* certificate)
 {
     // Email-signing trust is the relevant NSS trust bit for PDF signatures;
     // CA trust alone does not make an end-entity signer trusted here.
-    CERTCertTrust trust{};
+    CERTCertTrust trust { };
     if (!certificate || CERT_GetCertTrust(certificate, &trust) != SECSuccess)
         return false;
     return (trust.emailFlags & (CERTDB_TRUSTED | CERTDB_TRUSTED_CA)) != 0;
@@ -119,8 +121,10 @@ bool isTrustedForEmailSigning(const CERTCertificate* certificate)
 // override to chain verification and restore the previous enabled state under
 // the same mutex used by certificate database operations.
 class OcspScope {
-  public:
-    OcspScope(CERTCertDBHandle* certdb, bool enabled) : m_lock(nssMutex()), m_certdb(certdb)
+public:
+    OcspScope(CERTCertDBHandle* certdb, bool enabled)
+        : m_lock(nssMutex())
+        , m_certdb(certdb)
     {
         if (!m_certdb)
             return;
@@ -144,14 +148,14 @@ class OcspScope {
     OcspScope(const OcspScope&) = delete;
     OcspScope& operator=(const OcspScope&) = delete;
 
-  private:
+private:
     std::lock_guard<std::mutex> m_lock;
     CERTCertDBHandle* m_certdb = nullptr;
     bool m_restoreEnabled = false;
 };
 
-CertificateStatus certificateStatusAt(CERTCertDBHandle* certdb, CERTCertificate* certificate, PRTime validationTime,
-                                      bool checkOcsp)
+CertificateStatus
+certificateStatusAt(CERTCertDBHandle* certdb, CERTCertificate* certificate, PRTime validationTime, bool checkOcsp)
 {
     // Report time validity separately from chain trust so callers can explain
     // expired, revoked, self-signed, and unknown-issuer certificates distinctly.
@@ -172,14 +176,22 @@ CertificateStatus certificateStatusAt(CERTCertDBHandle* certdb, CERTCertificate*
         return isTrustedForEmailSigning(certificate) ? CertificateStatus::Trusted : CertificateStatus::UntrustedIssuer;
     const OcspScope ocsp(certdb, checkOcsp);
     SECCertificateUsage returnedUsages = 0;
-    if (certdb && CERT_VerifyCertificate(certdb, certificate, PR_TRUE, detail::PdfCertificateVerificationUsage,
-                                         validationTime, nullptr, nullptr, &returnedUsages) == SECSuccess)
+    if (certdb
+        && CERT_VerifyCertificate(certdb,
+                                  certificate,
+                                  PR_TRUE,
+                                  detail::PdfCertificateVerificationUsage,
+                                  validationTime,
+                                  nullptr,
+                                  nullptr,
+                                  &returnedUsages)
+            == SECSuccess)
         return CertificateStatus::Trusted;
     const PRErrorCode error = PR_GetError();
     if (error == SEC_ERROR_REVOKED_CERTIFICATE)
         return CertificateStatus::Revoked;
-    if (error == SEC_ERROR_UNTRUSTED_ISSUER || error == SEC_ERROR_UNKNOWN_ISSUER || error == SEC_ERROR_UNTRUSTED_CERT ||
-        error == SEC_ERROR_CA_CERT_INVALID)
+    if (error == SEC_ERROR_UNTRUSTED_ISSUER || error == SEC_ERROR_UNKNOWN_ISSUER || error == SEC_ERROR_UNTRUSTED_CERT
+        || error == SEC_ERROR_CA_CERT_INVALID)
         return CertificateStatus::UntrustedIssuer;
     if (error == SEC_ERROR_EXPIRED_CERTIFICATE)
         return CertificateStatus::Expired;
@@ -194,15 +206,15 @@ void resetValidationState(SignatureField& field)
 {
     // Signature validation is repeatable; clear all derived state before
     // attempting to parse the new untrusted input.
-    field.certificate = {};
+    field.certificate = { };
     field.signerName.clear();
     field.signerSubjectDn.clear();
     field.signatureStatus = SignatureStatus::GenericError;
     field.certificateStatus = CertificateStatus::NotVerified;
     field.certificateStatusAtSigningTime = CertificateStatus::NotVerified;
     field.certificateStatusCurrent = CertificateStatus::NotVerified;
-    field.signingTime = {};
-    field.certificateValidationTime = {};
+    field.signingTime = { };
+    field.certificateValidationTime = { };
     field.hasTrustedTimestamp = false;
     field.hashAlgorithm = HashAlgorithm::Unknown;
     field.signsTotalDocument = false;
@@ -225,8 +237,11 @@ bool hashByteRange(int fd, PK11Context* hash, std::int64_t offset, std::int64_t 
     return true;
 }
 
-bool parseAndValidateByteRange(const SignatureField& field, std::int64_t sourceSize, std::int64_t* firstLength,
-                               std::int64_t* secondOffset, std::int64_t* secondLength)
+bool parseAndValidateByteRange(const SignatureField& field,
+                               std::int64_t sourceSize,
+                               std::int64_t* firstLength,
+                               std::int64_t* secondOffset,
+                               std::int64_t* secondLength)
 {
     // Validate ranges before seeking so malformed PDF data cannot cause an
     // out-of-bounds read or an integer calculation outside the source.
@@ -235,8 +250,8 @@ bool parseAndValidateByteRange(const SignatureField& field, std::int64_t sourceS
     *firstLength = field.byteRange[1];
     *secondOffset = field.byteRange[2];
     *secondLength = field.byteRange[3];
-    if (field.byteRange[0] != 0 || *firstLength < 0 || *secondOffset < *firstLength || *secondLength < 0 ||
-        *secondOffset > sourceSize || *secondLength > sourceSize - *secondOffset)
+    if (field.byteRange[0] != 0 || *firstLength < 0 || *secondOffset < *firstLength || *secondLength < 0
+        || *secondOffset > sourceSize || *secondLength > sourceSize - *secondOffset)
         return false;
     return true;
 }
@@ -278,7 +293,7 @@ NssHashContext hashSignaturePrefix(int fd, SECOidTag algorithm, std::int64_t len
         // Each PDF revision starts at offset zero. Clone the digest at the
         // signature gap so the shared state never includes a skipped range.
         if (prefix->algorithm != algorithm || prefix->length > length)
-            *prefix = {algorithm, 0, {}};
+            *prefix = { algorithm, 0, { } };
         if (!prefix->state) {
             prefix->state.reset(PK11_CreateDigestContext(algorithm));
             if (prefix->state && PK11_DigestBegin(prefix->state.get()) != SECSuccess)
@@ -286,16 +301,16 @@ NssHashContext hashSignaturePrefix(int fd, SECOidTag algorithm, std::int64_t len
         }
         if (prefix->state && hashByteRange(fd, prefix->state.get(), prefix->length, length - prefix->length)) {
             prefix->length = length;
-            if (NssHashContext hash{PK11_CloneContext(prefix->state.get())})
+            if (NssHashContext hash { PK11_CloneContext(prefix->state.get()) })
                 return hash;
         } else {
-            *prefix = {};
+            *prefix = { };
         }
     }
 
     NssHashContext hash(PK11_CreateDigestContext(algorithm));
     if (!hash || PK11_DigestBegin(hash.get()) != SECSuccess || !hashByteRange(fd, hash.get(), 0, length))
-        return {};
+        return { };
     return hash;
 }
 
@@ -356,7 +371,7 @@ void validateSignature(SignatureField& field, int fd, std::int64_t size, bool ch
         field.signatureStatus = SignatureStatus::GenericError;
         return;
     }
-    SECItem digestItem = {siBuffer, digest, digestLength};
+    SECItem digestItem = { siBuffer, digest, digestLength };
     // CMS verifies the digest against the signed attributes; certificate trust
     // is evaluated separately below using the current validation time.
     const SECStatus verification = NSS_CMSSignerInfo_Verify(cms.signerInfo, &digestItem, nullptr);
@@ -381,9 +396,9 @@ void validateSignature(SignatureField& field, int fd, std::int64_t size, bool ch
     PRTime signingTime = 0;
     const bool hasSignedTime = NSS_CMSSignerInfo_GetSigningTime(cms.signerInfo, &signingTime) == SECSuccess;
     const PRTime currentTime = PR_Now();
-    field.certificateValidationTime = {true, currentTime / 1000};
+    field.certificateValidationTime = { true, currentTime / 1000 };
     if (hasSignedTime)
-        field.signingTime = {true, signingTime / 1000};
+        field.signingTime = { true, signingTime / 1000 };
     else if (fallbackSigningTime.valid)
         field.signingTime = fallbackSigningTime;
     // CMS signingTime is signed by the signer but is not an RFC 3161 trusted
@@ -399,10 +414,10 @@ void validateSignature(SignatureField& field, int fd, std::int64_t size, bool ch
 
 void detail::validateDetachedPdfSignatures(std::vector<SignatureField*> fields, int fd, bool checkOcsp)
 {
-    struct stat before{}, after{};
+    struct stat before { }, after { };
     const auto size = ::fstat(fd, &before) == 0 && S_ISREG(before.st_mode) ? before.st_size : -1;
     if (fields.size() > 1 && size >= 0) {
-        std::ranges::stable_sort(fields, {}, [](const SignatureField* field) {
+        std::ranges::stable_sort(fields, { }, [](const SignatureField* field) {
             return field->byteRange.size() == 4 ? field->byteRange[1] : 0;
         });
     }
@@ -410,17 +425,17 @@ void detail::validateDetachedPdfSignatures(std::vector<SignatureField*> fields, 
     for (auto* field : fields)
         validateSignature(*field, fd, size, checkOcsp, fields.size() > 1 ? &prefix : nullptr);
 
-    if (size >= 0 &&
-        (::fstat(fd, &after) != 0 || before.st_size != after.st_size || before.st_mtim.tv_sec != after.st_mtim.tv_sec ||
-         before.st_mtim.tv_nsec != after.st_mtim.tv_nsec || before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
-         before.st_ctim.tv_nsec != after.st_ctim.tv_nsec)) {
+    if (size >= 0
+        && (::fstat(fd, &after) != 0 || before.st_size != after.st_size || before.st_mtim.tv_sec != after.st_mtim.tv_sec
+            || before.st_mtim.tv_nsec != after.st_mtim.tv_nsec || before.st_ctim.tv_sec != after.st_ctim.tv_sec
+            || before.st_ctim.tv_nsec != after.st_ctim.tv_nsec)) {
         for (auto* field : fields)
             resetValidationState(*field);
     }
 }
 
 class SourceAccess {
-  public:
+public:
     static FileDescriptor open(const WorkerClient& client) { return client.openSourceInput(); }
 };
 

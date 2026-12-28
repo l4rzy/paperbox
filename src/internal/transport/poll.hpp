@@ -16,11 +16,11 @@ namespace paperbox::internal::ipc {
 
 /// Result categories for single-descriptor polling and transfers.
 enum class IoResult : std::uint8_t {
-    Complete,   ///< The requested descriptor event occurred.
-    Timeout,    ///< The deadline expired before the requested event occurred.
+    Complete, ///< The requested descriptor event occurred.
+    Timeout, ///< The deadline expired before the requested event occurred.
     PeerClosed, ///< The peer closed the connection or otherwise became unavailable.
-    Invalid,    ///< The descriptor was invalid or not connected.
-    Error,      ///< The operating system reported an I/O error.
+    Invalid, ///< The descriptor was invalid or not connected.
+    Error, ///< The operating system reported an I/O error.
 };
 
 /// Deadline helper for poll timeouts based on the monotonic system clock.
@@ -29,7 +29,7 @@ enum class IoResult : std::uint8_t {
 /// retries after EINTR, partial transfers, and multiple descriptors within the
 /// original timeout budget.
 class MonotonicDeadline {
-  public:
+public:
     /// Creates an unset deadline that never expires.
     MonotonicDeadline() = default;
 
@@ -48,7 +48,7 @@ class MonotonicDeadline {
     /// Computes remaining milliseconds until expiration (0 if expired, -1 if infinite).
     [[nodiscard]] int pollTimeoutMilliseconds() const noexcept;
 
-  private:
+private:
     std::optional<std::chrono::steady_clock::time_point> m_expiry;
 };
 
@@ -63,7 +63,7 @@ IoResult waitForFd(int fd, short events, MonotonicDeadline& deadline, std::strin
 /// PollLoop stores watches but does not own the descriptors. A watch for an
 /// already-registered descriptor is updated in place.
 class PollLoop {
-  public:
+public:
     using Callback = std::function<void(short)>;
 
     /// Registers or updates a descriptor watch with the requested poll events.
@@ -80,7 +80,7 @@ class PollLoop {
     /// error. The callback receives the descriptor's raw poll revents mask.
     [[nodiscard]] int runOnce(MonotonicDeadline& deadline, std::string* error = nullptr);
 
-  private:
+private:
     struct Watch {
         int fd;
         short events;

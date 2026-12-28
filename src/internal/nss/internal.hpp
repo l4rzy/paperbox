@@ -5,8 +5,8 @@
 #define PAPERBOX_NSS_INTERNAL_HPP
 
 #include <cert.h>
-#include <secoidt.h>
 #include <paperbox/nss.hpp>
+#include <secoidt.h>
 
 namespace paperbox::nss::detail {
 

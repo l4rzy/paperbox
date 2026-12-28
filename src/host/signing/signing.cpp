@@ -8,8 +8,11 @@
 namespace paperbox::host {
 
 std::optional<::paperbox::internal::protocol::SignReply>
-createSignReply(SigningAuthorization& authorization, const ::paperbox::internal::protocol::SignInput& notification,
-                SigningProvider provider, std::chrono::steady_clock::time_point deadline, std::string* error)
+createSignReply(SigningAuthorization& authorization,
+                const ::paperbox::internal::protocol::SignInput& notification,
+                SigningProvider provider,
+                std::chrono::steady_clock::time_point deadline,
+                std::string* error)
 {
     const auto fail = [&](const char* message) -> std::optional<::paperbox::internal::protocol::SignReply> {
         if (error)
@@ -25,7 +28,7 @@ createSignReply(SigningAuthorization& authorization, const ::paperbox::internal:
         try {
             result = provider(notification.input);
         } catch (...) {
-            result = {::paperbox::model::SigningResult::GenericError, "signing provider failed", {}};
+            result = { ::paperbox::model::SigningResult::GenericError, "signing provider failed", { } };
         }
     } else {
         result.details = "signing provider unavailable";
@@ -34,7 +37,7 @@ createSignReply(SigningAuthorization& authorization, const ::paperbox::internal:
         return fail("signing provider timed out");
     if (result.result != ::paperbox::model::SigningResult::Success)
         result.cms.clear();
-    return ::paperbox::internal::protocol::SignReply{notification.jobId, notification.nonce, std::move(result)};
+    return ::paperbox::internal::protocol::SignReply { notification.jobId, notification.nonce, std::move(result) };
 }
 
 } // namespace paperbox::host

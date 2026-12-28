@@ -20,16 +20,24 @@ namespace paperbox::model {
 auto serialize(const AnnotationStyle&) -> zpp::bits::members<7>;
 auto serialize(const AnnotationExtras&) -> zpp::bits::members<8>;
 
-constexpr auto serialize(auto& archive, Value& value) { return archive(value.data); }
+constexpr auto serialize(auto& archive, Value& value)
+{
+    return archive(value.data);
+}
 
-constexpr auto serialize(auto& archive, const Value& value) { return archive(value.data); }
+constexpr auto serialize(auto& archive, const Value& value)
+{
+    return archive(value.data);
+}
 
 } // namespace paperbox::model
 
 namespace paperbox::internal::protocol {
+
 auto serialize(const RenderRequest&) -> zpp::bits::members<7>;
 auto serialize(const RenderResponse&) -> zpp::bits::members<2>;
 auto serialize(const ResponseMessage&) -> zpp::bits::members<3>;
+
 } // namespace paperbox::internal::protocol
 
 namespace paperbox::internal::ipc::zpp_codec {
@@ -117,8 +125,10 @@ std::optional<std::vector<std::byte>> encodeImpl(const T& value, std::string* er
     // check below keeps the wire-size contract explicit at this boundary.
     std::vector<std::byte> data;
     auto output =
-        zpp::bits::out(data, zpp::bits::size4b{}, zpp::bits::endian::little{},
-                       zpp::bits::alloc_limit<::paperbox::internal::protocol::limit::MaxControlMessageBytes>{});
+        zpp::bits::out(data,
+                       zpp::bits::size4b { },
+                       zpp::bits::endian::little { },
+                       zpp::bits::alloc_limit<::paperbox::internal::protocol::limit::MaxControlMessageBytes> { });
     const auto result = output(WireMagic, WireVersion, kindOf<T>(), value);
     if (zpp::bits::failure(result)) {
         // zpp uses allocation-related errors for both capacity and message-size
@@ -153,9 +163,11 @@ template <typename T> bool decodeImpl(std::span<const std::byte> bytes, T* value
     // Keep decoded data private until the whole frame, including its trailing
     // byte check, has succeeded so callers never observe a partial message.
     auto input =
-        zpp::bits::in(bytes, zpp::bits::size4b{}, zpp::bits::endian::little{},
-                      zpp::bits::alloc_limit<::paperbox::internal::protocol::limit::MaxContainerAllocationBytes>{},
-                      zpp::bits::nesting_limit<::paperbox::internal::protocol::limit::MaxDepth>{});
+        zpp::bits::in(bytes,
+                      zpp::bits::size4b { },
+                      zpp::bits::endian::little { },
+                      zpp::bits::alloc_limit<::paperbox::internal::protocol::limit::MaxContainerAllocationBytes> { },
+                      zpp::bits::nesting_limit<::paperbox::internal::protocol::limit::MaxDepth> { });
     std::uint32_t magic = 0;
     std::uint32_t version = 0;
     std::uint8_t kind = 0;
@@ -169,7 +181,7 @@ template <typename T> bool decodeImpl(std::span<const std::byte> bytes, T* value
     if (kind != kindOf<T>())
         return setError(error, "message kind mismatch");
 
-    T decoded{};
+    T decoded { };
     result = input(decoded);
     if (zpp::bits::failure(result))
         return setError(error, errorMessage(static_cast<std::errc>(result)));
@@ -188,8 +200,8 @@ template <typename T> bool decodeImpl(std::span<const std::byte> bytes, T* value
 // =============================================================================
 
 template <typename T>
-bool writeMessageImpl(CtrlChannel& channel, const T& value, int timeoutMs, std::string* error,
-                      std::string_view debugSide)
+bool writeMessageImpl(
+    CtrlChannel& channel, const T& value, int timeoutMs, std::string* error, std::string_view debugSide)
 {
     // Keep serialization separate from transport so framed I/O has one path
     // for all three protocol message families.
@@ -224,20 +236,20 @@ bool readMessageImpl(CtrlChannel& channel, T* value, int timeoutMs, std::string*
 // Public Message Codec & Transport Adapters
 // =============================================================================
 
-std::optional<std::vector<std::byte>> encode(const ::paperbox::internal::protocol::RequestMessage& value,
-                                             std::string* error, EncodeError* code)
+std::optional<std::vector<std::byte>>
+encode(const ::paperbox::internal::protocol::RequestMessage& value, std::string* error, EncodeError* code)
 {
     return encodeImpl(value, error, code);
 }
 
-std::optional<std::vector<std::byte>> encode(const ::paperbox::internal::protocol::ResponseMessage& value,
-                                             std::string* error, EncodeError* code)
+std::optional<std::vector<std::byte>>
+encode(const ::paperbox::internal::protocol::ResponseMessage& value, std::string* error, EncodeError* code)
 {
     return encodeImpl(value, error, code);
 }
 
-std::optional<std::vector<std::byte>> encode(const ::paperbox::internal::protocol::NotificationMessage& value,
-                                             std::string* error, EncodeError* code)
+std::optional<std::vector<std::byte>>
+encode(const ::paperbox::internal::protocol::NotificationMessage& value, std::string* error, EncodeError* code)
 {
     return encodeImpl(value, error, code);
 }
@@ -247,50 +259,70 @@ bool decode(std::span<const std::byte> bytes, ::paperbox::internal::protocol::Re
     return decodeImpl(bytes, value, error);
 }
 
-bool decode(std::span<const std::byte> bytes, ::paperbox::internal::protocol::ResponseMessage* value,
+bool decode(std::span<const std::byte> bytes,
+            ::paperbox::internal::protocol::ResponseMessage* value,
             std::string* error)
 {
     return decodeImpl(bytes, value, error);
 }
 
-bool decode(std::span<const std::byte> bytes, ::paperbox::internal::protocol::NotificationMessage* value,
+bool decode(std::span<const std::byte> bytes,
+            ::paperbox::internal::protocol::NotificationMessage* value,
             std::string* error)
 {
     return decodeImpl(bytes, value, error);
 }
 
-bool writeMessage(CtrlChannel& channel, const ::paperbox::internal::protocol::RequestMessage& value, int timeoutMs,
-                  std::string* error, std::string_view debugSide)
+bool writeMessage(CtrlChannel& channel,
+                  const ::paperbox::internal::protocol::RequestMessage& value,
+                  int timeoutMs,
+                  std::string* error,
+                  std::string_view debugSide)
 {
     return writeMessageImpl(channel, value, timeoutMs, error, debugSide);
 }
 
-bool writeMessage(CtrlChannel& channel, const ::paperbox::internal::protocol::ResponseMessage& value, int timeoutMs,
-                  std::string* error, std::string_view debugSide)
+bool writeMessage(CtrlChannel& channel,
+                  const ::paperbox::internal::protocol::ResponseMessage& value,
+                  int timeoutMs,
+                  std::string* error,
+                  std::string_view debugSide)
 {
     return writeMessageImpl(channel, value, timeoutMs, error, debugSide);
 }
 
-bool writeMessage(CtrlChannel& channel, const ::paperbox::internal::protocol::NotificationMessage& value, int timeoutMs,
-                  std::string* error, std::string_view debugSide)
+bool writeMessage(CtrlChannel& channel,
+                  const ::paperbox::internal::protocol::NotificationMessage& value,
+                  int timeoutMs,
+                  std::string* error,
+                  std::string_view debugSide)
 {
     return writeMessageImpl(channel, value, timeoutMs, error, debugSide);
 }
 
-bool readMessage(CtrlChannel& channel, ::paperbox::internal::protocol::RequestMessage* value, int timeoutMs,
-                 std::string* error, std::string_view debugSide)
+bool readMessage(CtrlChannel& channel,
+                 ::paperbox::internal::protocol::RequestMessage* value,
+                 int timeoutMs,
+                 std::string* error,
+                 std::string_view debugSide)
 {
     return readMessageImpl(channel, value, timeoutMs, error, debugSide);
 }
 
-bool readMessage(CtrlChannel& channel, ::paperbox::internal::protocol::ResponseMessage* value, int timeoutMs,
-                 std::string* error, std::string_view debugSide)
+bool readMessage(CtrlChannel& channel,
+                 ::paperbox::internal::protocol::ResponseMessage* value,
+                 int timeoutMs,
+                 std::string* error,
+                 std::string_view debugSide)
 {
     return readMessageImpl(channel, value, timeoutMs, error, debugSide);
 }
 
-bool readMessage(CtrlChannel& channel, ::paperbox::internal::protocol::NotificationMessage* value, int timeoutMs,
-                 std::string* error, std::string_view debugSide)
+bool readMessage(CtrlChannel& channel,
+                 ::paperbox::internal::protocol::NotificationMessage* value,
+                 int timeoutMs,
+                 std::string* error,
+                 std::string_view debugSide)
 {
     return readMessageImpl(channel, value, timeoutMs, error, debugSide);
 }

@@ -27,7 +27,7 @@ std::optional<std::uint64_t> processResidentBytes(std::int64_t pid)
     std::uint64_t resident = 0;
     const auto end = residentText.data() + residentText.size();
     const auto parsed = std::from_chars(residentText.data(), end, resident);
-    if (parsed.ec != std::errc{} || parsed.ptr != end)
+    if (parsed.ec != std::errc { } || parsed.ptr != end)
         return std::nullopt;
     const long pageSize = ::sysconf(_SC_PAGESIZE);
     if (pageSize <= 0 || resident > std::numeric_limits<std::uint64_t>::max() / static_cast<std::uint64_t>(pageSize))

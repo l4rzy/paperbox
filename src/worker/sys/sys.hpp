@@ -21,7 +21,7 @@ using FileDescriptor = ::paperbox::FileDescriptor;
  * Guarantees automated munmap on destruction. Non-copyable, move-only.
  */
 class Mapping {
-  public:
+public:
     Mapping() = default;
     Mapping(void* address, std::size_t size) noexcept;
     ~Mapping();
@@ -39,7 +39,7 @@ class Mapping {
     /// Unmaps the memory region and resets to an unmapped state.
     void reset() noexcept;
 
-  private:
+private:
     void* m_address = MAP_FAILED;
     std::size_t m_size = 0;
 };

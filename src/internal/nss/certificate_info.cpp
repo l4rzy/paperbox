@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "internal.hpp"
 #include "handles.hpp"
+#include "internal.hpp"
 
 #include <cert.h>
 #include <keyhi.h>
@@ -20,7 +20,10 @@ using namespace ::paperbox::model;
 
 namespace {
 
-void describeName(CERTName& name, std::string& commonName, std::string& distinguishedName, std::string& email,
+void describeName(CERTName& name,
+                  std::string& commonName,
+                  std::string& distinguishedName,
+                  std::string& email,
                   std::string& organization)
 {
     // Copy all display forms while the certificate remains owned by NSS.
@@ -42,9 +45,15 @@ Certificate describeCertificate(CERTCertificate* cert)
     result.null = false;
     result.nickname = cert->nickname ? cert->nickname : "";
 
-    describeName(cert->issuer, result.issuerCommonName, result.issuerDistinguishedName, result.issuerEmail,
+    describeName(cert->issuer,
+                 result.issuerCommonName,
+                 result.issuerDistinguishedName,
+                 result.issuerEmail,
                  result.issuerOrganization);
-    describeName(cert->subject, result.subjectCommonName, result.subjectDistinguishedName, result.subjectEmail,
+    describeName(cert->subject,
+                 result.subjectCommonName,
+                 result.subjectDistinguishedName,
+                 result.subjectEmail,
                  result.subjectOrganization);
 
     result.version = cert->version.len > 0 ? static_cast<int>(DER_GetInteger(&cert->version)) + 1 : 1;
@@ -53,15 +62,15 @@ Certificate describeCertificate(CERTCertificate* cert)
 
     PRTime notBefore = 0;
     if (DER_DecodeTimeChoice(&notBefore, &cert->validity.notBefore) == SECSuccess)
-        result.validityStart = {true, notBefore / 1000};
+        result.validityStart = { true, notBefore / 1000 };
     PRTime notAfter = 0;
     if (DER_DecodeTimeChoice(&notAfter, &cert->validity.notAfter) == SECSuccess)
-        result.validityEnd = {true, notAfter / 1000};
+        result.validityEnd = { true, notAfter / 1000 };
 
     constexpr std::pair<unsigned int, uint32_t> keyUsageMap[] = {
-        {KU_DIGITAL_SIGNATURE, 0x80}, {KU_NON_REPUDIATION, 0x40}, {KU_KEY_ENCIPHERMENT, 0x20},
-        {KU_DATA_ENCIPHERMENT, 0x10}, {KU_KEY_AGREEMENT, 0x08},   {KU_KEY_CERT_SIGN, 0x04},
-        {KU_CRL_SIGN, 0x02},          {KU_ENCIPHER_ONLY, 0x01},
+        { KU_DIGITAL_SIGNATURE, 0x80 }, { KU_NON_REPUDIATION, 0x40 }, { KU_KEY_ENCIPHERMENT, 0x20 },
+        { KU_DATA_ENCIPHERMENT, 0x10 }, { KU_KEY_AGREEMENT, 0x08 },   { KU_KEY_CERT_SIGN, 0x04 },
+        { KU_CRL_SIGN, 0x02 },          { KU_ENCIPHER_ONLY, 0x01 },
         // KU_DECIPHER_ONLY intentionally not mapped – requires KU_KEY_AGREEMENT and is not used for signing.
     };
     uint32_t keyUsage = 0;

@@ -54,8 +54,8 @@ bool writePdfObjects(const QString& path, const QList<QByteArray>& objects)
     data += "xref\n0 " + QByteArray::number(objects.size() + 1) + "\n0000000000 65535 f \n";
     for (const auto offset : offsets)
         data += QByteArray::number(offset).rightJustified(10, '0') + " 00000 n \n";
-    data += "trailer\n<< /Size " + QByteArray::number(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n" +
-            QByteArray::number(xref) + "\n%%EOF\n";
+    data += "trailer\n<< /Size " + QByteArray::number(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n"
+        + QByteArray::number(xref) + "\n%%EOF\n";
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
 }
@@ -70,9 +70,9 @@ bool writeFormBudgetPdf(const QString& path, const QByteArray& field, int string
     QByteArray pageRefs("3 0 R ");
     for (int index = 1; index < pages; ++index)
         pageRefs += QByteArray::number(9 + widgets + index) + " 0 R ";
-    const QByteArray page("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [" +
-                          widgetRefs + "] >>");
-    QList<QByteArray> objects{
+    const QByteArray page("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [" + widgetRefs
+                          + "] >>");
+    QList<QByteArray> objects {
         "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
         "<< /Type /Pages /Count " + QByteArray::number(pages) + " /Kids [" + pageRefs + "] >>",
         page,
@@ -81,10 +81,11 @@ bool writeFormBudgetPdf(const QString& path, const QByteArray& field, int string
         "null",
         "<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Resources << >> /Length 0 >>\nstream\nendstream",
         "(" + QByteArray(stringLength, 'x') + ")",
-        "(" + QByteArray(stringLength, 'y') + ")"};
+        "(" + QByteArray(stringLength, 'y') + ")"
+    };
     for (int index = 0; index < widgets; ++index)
-        objects.push_back("<< /Type /Annot /Subtype /Widget /Parent 4 0 R " + field +
-                          " /Rect [50 50 150 90] /AP << /N 7 0 R >> >>");
+        objects.push_back("<< /Type /Annot /Subtype /Widget /Parent 4 0 R " + field
+                          + " /Rect [50 50 150 90] /AP << /N 7 0 R >> >>");
     for (int index = 1; index < pages; ++index)
         objects.push_back(page);
     return writePdfObjects(path, objects);
@@ -98,21 +99,21 @@ bool writeMetadataBudgetPdf(const QString& path, int kind, int stringLength, int
     QByteArray pageRefs("3 0 R ");
     for (int index = 1; index < pages; ++index)
         pageRefs += QByteArray::number(8 + entries + index) + " 0 R ";
-    const QByteArray page("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [" +
-                          references + "] >>");
-    QList<QByteArray> objects{"<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
-                              "<< /Type /Pages /Count " + QByteArray::number(pages) + " /Kids [" + pageRefs + "] >>",
-                              page,
-                              "null",
-                              "<< /Fields [" + references + "] >>",
-                              "<< /Type /Sig /Contents 8 0 R >>",
-                              "null",
-                              "(" + (kind == 2 ? QByteArray("https://example.test/") : QByteArray{}) +
-                                  QByteArray(stringLength, 'x') + ")"};
+    const QByteArray page("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [" + references
+                          + "] >>");
+    QList<QByteArray> objects { "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+                                "<< /Type /Pages /Count " + QByteArray::number(pages) + " /Kids [" + pageRefs + "] >>",
+                                page,
+                                "null",
+                                "<< /Fields [" + references + "] >>",
+                                "<< /Type /Sig /Contents 8 0 R >>",
+                                "null",
+                                "(" + (kind == 2 ? QByteArray("https://example.test/") : QByteArray { })
+                                    + QByteArray(stringLength, 'x') + ")" };
     for (int index = 0; index < entries; ++index) {
-        const QByteArray body = kind == 0   ? QByteArray("/Subtype /Text /Contents 8 0 R")
-                                : kind == 1 ? QByteArray("/Subtype /Widget /FT /Sig /T (f) /V 6 0 R /P 3 0 R")
-                                            : QByteArray("/Subtype /Link /A << /S /URI /URI 8 0 R >>");
+        const QByteArray body = kind == 0 ? QByteArray("/Subtype /Text /Contents 8 0 R")
+            : kind == 1                   ? QByteArray("/Subtype /Widget /FT /Sig /T (f) /V 6 0 R /P 3 0 R")
+                                          : QByteArray("/Subtype /Link /A << /S /URI /URI 8 0 R >>");
         objects.push_back("<< /Type /Annot /Rect [50 50 150 90] " + body + " >>");
     }
     for (int index = 1; index < pages; ++index)
@@ -120,18 +121,20 @@ bool writeMetadataBudgetPdf(const QString& path, int kind, int stringLength, int
     return writePdfObjects(path, objects);
 }
 
-std::vector<std::uint8_t> renderPdfPage(const ::paperbox::worker::engine::PdfDocument& doc, int page, int width,
-                                        int height, std::string* error)
+std::vector<std::uint8_t>
+renderPdfPage(const ::paperbox::worker::engine::PdfDocument& doc, int page, int width, int height, std::string* error)
 {
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
-    if (!doc.renderToBuffer({page, width, height, std::nullopt}, pixels.data(), static_cast<std::size_t>(width) * 4,
-                            error))
-        return {};
+    if (!doc.renderToBuffer(
+            { page, width, height, std::nullopt }, pixels.data(), static_cast<std::size_t>(width) * 4, error))
+        return { };
     return pixels;
 }
 
-std::vector<std::uint8_t> renderPdfUsage(const ::paperbox::worker::engine::PdfDocument& document, int pageNumber,
-                                         const char* usage, std::string* error)
+std::vector<std::uint8_t> renderPdfUsage(const ::paperbox::worker::engine::PdfDocument& document,
+                                         int pageNumber,
+                                         const char* usage,
+                                         std::string* error)
 {
     fz_context* context = document.context();
     pdf_page* volatile page = nullptr;
@@ -140,10 +143,10 @@ std::vector<std::uint8_t> renderPdfUsage(const ::paperbox::worker::engine::PdfDo
     fz_try(context)
     {
         page = pdf_load_page(context, pdf_specifics(context, document.document()), pageNumber);
-        pixmap = pdf_new_pixmap_from_page_with_usage(context, page, fz_identity, fz_device_rgb(context), 0, usage,
-                                                     FZ_CROP_BOX);
-        const auto size = static_cast<std::size_t>(fz_pixmap_stride(context, pixmap)) *
-                          static_cast<std::size_t>(fz_pixmap_height(context, pixmap));
+        pixmap = pdf_new_pixmap_from_page_with_usage(
+            context, page, fz_identity, fz_device_rgb(context), 0, usage, FZ_CROP_BOX);
+        const auto size = static_cast<std::size_t>(fz_pixmap_stride(context, pixmap))
+            * static_cast<std::size_t>(fz_pixmap_height(context, pixmap));
         const auto* samples = fz_pixmap_samples(context, pixmap);
         pixels.assign(samples, samples + size);
     }
@@ -152,22 +155,26 @@ std::vector<std::uint8_t> renderPdfUsage(const ::paperbox::worker::engine::PdfDo
         fz_drop_pixmap(context, pixmap);
         fz_drop_page(context, reinterpret_cast<fz_page*>(page));
     }
-    fz_catch(context) { *error = fz_caught_message(context); }
+    fz_catch(context)
+    {
+        *error = fz_caught_message(context);
+    }
     return pixels;
 }
 
 bool pixelsMatch(const std::vector<std::uint8_t>& actual, const std::vector<std::uint8_t>& expected)
 {
-    return !expected.empty() && actual.size() == expected.size() &&
-           std::equal(actual.begin(), actual.end(), expected.begin(),
-                      [](auto a, auto b) { return std::abs(static_cast<int>(a) - static_cast<int>(b)) <= 2; });
+    return !expected.empty() && actual.size() == expected.size()
+        && std::equal(actual.begin(), actual.end(), expected.begin(), [](auto a, auto b) {
+               return std::abs(static_cast<int>(a) - static_cast<int>(b)) <= 2;
+           });
 }
 
 } // namespace
 
 class TestDocument : public QObject {
     Q_OBJECT
-  private slots:
+private slots:
 
     void enumeratesFontResources_data()
     {
@@ -206,7 +213,7 @@ class TestDocument : public QObject {
         QTest::newRow("missing-subtype") << QByteArray("<< /BaseFont /Mystery >>") << QStringLiteral("Mystery")
                                          << int(Type::Unknown) << int(Embed::NotEmbedded);
         QTest::newRow("font-file") << QByteArray(
-                                          "<< /BaseFont /Full /Subtype /Type1 /FontDescriptor << /FontFile 4 0 R >> >>")
+            "<< /BaseFont /Full /Subtype /Type1 /FontDescriptor << /FontFile 4 0 R >> >>")
                                    << QStringLiteral("Full") << int(Type::Type1) << int(Embed::FullyEmbedded);
         QTest::newRow("font-file2-subset")
             << QByteArray("<< /BaseFont /ABCDEF+Subset /Subtype /TrueType /FontDescriptor << /FontFile2 4 0 R >> >>")
@@ -249,17 +256,18 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(QStringLiteral("fonts.pdf"));
-        QVERIFY(
-            writePdfObjects(path, {"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                                   "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 " +
-                                       dictionary + " >> >> >>",
-                                   "<< /Length 0 >>\nstream\nendstream"}));
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 "
+                                      + dictionary + " >> >> >>",
+                                  "<< /Length 0 >>\nstream\nendstream" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
         std::string error;
         QVERIFY2(document.openFd(::dup(file.handle()), "fonts.pdf", &error), error.c_str());
-        const auto fonts = document.fonts({0}, &error);
+        const auto fonts = document.fonts({ 0 }, &error);
         QVERIFY2(error.empty(), error.c_str());
         if (name.isEmpty()) {
             QVERIFY(fonts.empty());
@@ -279,17 +287,18 @@ class TestDocument : public QObject {
         QTest::addColumn<int>("sharedType");
         QTest::addColumn<bool>("valid");
         using Type = ::paperbox::model::FontType;
-        QTest::newRow("no-selection") << QList<int>{} << QStringList{} << int(Type::Unknown) << true;
-        QTest::newRow("empty-resources") << QList<int>{2} << QStringList{} << int(Type::Unknown) << true;
-        QTest::newRow("missing-font-dictionary") << QList<int>{3} << QStringList{} << int(Type::Unknown) << true;
-        QTest::newRow("same-page-aliases") << QList<int>{0} << QStringList{"Shared"} << int(Type::Type1) << true;
+        QTest::newRow("no-selection") << QList<int> { } << QStringList { } << int(Type::Unknown) << true;
+        QTest::newRow("empty-resources") << QList<int> { 2 } << QStringList { } << int(Type::Unknown) << true;
+        QTest::newRow("missing-font-dictionary") << QList<int> { 3 } << QStringList { } << int(Type::Unknown) << true;
+        QTest::newRow("same-page-aliases") << QList<int> { 0 } << QStringList { "Shared" } << int(Type::Type1) << true;
         QTest::newRow("cross-page-first-wins")
-            << QList<int>{0, 1, 0} << QStringList{"Shared", "Other"} << int(Type::Type1) << true;
+            << QList<int> { 0, 1, 0 } << QStringList { "Shared", "Other" } << int(Type::Type1) << true;
         QTest::newRow("reverse-page-order")
-            << QList<int>{1, 0} << QStringList{"Other", "Shared"} << int(Type::TrueType) << true;
-        QTest::newRow("negative-index") << QList<int>{-1} << QStringList{} << int(Type::Unknown) << false;
-        QTest::newRow("past-last-page") << QList<int>{4} << QStringList{} << int(Type::Unknown) << false;
-        QTest::newRow("discard-partial-results") << QList<int>{0, 4} << QStringList{} << int(Type::Unknown) << false;
+            << QList<int> { 1, 0 } << QStringList { "Other", "Shared" } << int(Type::TrueType) << true;
+        QTest::newRow("negative-index") << QList<int> { -1 } << QStringList { } << int(Type::Unknown) << false;
+        QTest::newRow("past-last-page") << QList<int> { 4 } << QStringList { } << int(Type::Unknown) << false;
+        QTest::newRow("discard-partial-results")
+            << QList<int> { 0, 4 } << QStringList { } << int(Type::Unknown) << false;
     }
 
     void selectsAndDeduplicatesFonts()
@@ -303,13 +312,14 @@ class TestDocument : public QObject {
         const QString path = directory.filePath(QStringLiteral("pages.pdf"));
         QVERIFY(writePdfObjects(
             path,
-            {"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R] >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /A << /BaseFont /Shared "
-             "/Subtype /Type1 >> /B << /BaseFont /Shared /Subtype /TrueType >> >> >> >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /A << /BaseFont /Other "
-             "/Subtype /OpenType >> /B << /BaseFont /Shared /Subtype /TrueType >> >> >> >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << >> >> >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>"}));
+            { "<< /Type /Catalog /Pages 2 0 R >>",
+              "<< /Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /A << /BaseFont /Shared "
+              "/Subtype /Type1 >> /B << /BaseFont /Shared /Subtype /TrueType >> >> >> >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /A << /BaseFont /Other "
+              "/Subtype /OpenType >> /B << /BaseFont /Shared /Subtype /TrueType >> >> >> >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << >> >> >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -350,9 +360,9 @@ class TestDocument : public QObject {
             QVERIFY2(document.openFd(::dup(file.handle()), "locked.pdf", &error), error.c_str());
             QVERIFY(document.isLocked());
         }
-        QVERIFY(document.fonts({0}, &error).empty());
+        QVERIFY(document.fonts({ 0 }, &error).empty());
         QCOMPARE(error, std::string("document is unavailable"));
-        QVERIFY(document.fonts({0}, nullptr).empty());
+        QVERIFY(document.fonts({ 0 }, nullptr).empty());
     }
 
     void generatedOutlineWithoutHeadings_data()
@@ -391,7 +401,7 @@ class TestDocument : public QObject {
         QFETCH(int, rotation);
         QTemporaryDir directory;
         const QString path = directory.filePath("book.pdf");
-        const QList<QByteArray> streams{
+        const QList<QByteArray> streams {
             "BT /F2 24 Tf 1 0 0 1 50 740 Tm (Contents) Tj "
             "/F2 13 Tf 1 0 0 1 50 700 Tm (Alpha Architecture) Tj "
             "1 0 0 1 330 700 Tm (Beta Architecture) Tj "
@@ -410,18 +420,19 @@ class TestDocument : public QObject {
             "/F1 11 Tf 1 0 0 1 50 570 Tm (More ordinary body prose with enough characters to outweigh display titles.) "
             "Tj "
             "/F2 17 Tf 1 0 0 1 50 520 Tm (Second Topic) Tj "
-            "1 0 0 1 50 420 Tm (Summary) Tj ET"};
-        QList<QByteArray> objects{"<< /Type /Catalog /Pages 2 0 R >>",
-                                  "<< /Type /Pages /Count 3 /Kids [5 0 R 7 0 R 9 0 R] >>",
-                                  "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
-                                  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"};
+            "1 0 0 1 50 420 Tm (Summary) Tj ET"
+        };
+        QList<QByteArray> objects { "<< /Type /Catalog /Pages 2 0 R >>",
+                                    "<< /Type /Pages /Count 3 /Kids [5 0 R 7 0 R 9 0 R] >>",
+                                    "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
+                                    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>" };
         for (int index = 0; index < streams.size(); ++index) {
-            objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Rotate " +
-                              QByteArray::number(rotation) +
-                              " /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " +
-                              QByteArray::number(6 + index * 2) + " 0 R >>");
-            objects.push_back("<< /Length " + QByteArray::number(streams[index].size()) + " >>\nstream\n" +
-                              streams[index] + "\nendstream");
+            objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Rotate "
+                              + QByteArray::number(rotation)
+                              + " /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "
+                              + QByteArray::number(6 + index * 2) + " 0 R >>");
+            objects.push_back("<< /Length " + QByteArray::number(streams[index].size()) + " >>\nstream\n"
+                              + streams[index] + "\nendstream");
         }
         QVERIFY(writePdfObjects(path, objects));
         QFile source(path);
@@ -473,7 +484,8 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         const QString path = directory.filePath("headings.pdf");
         ::paperbox::worker::engine::PdfDocument document;
-        createTextPDF(document.context(), path,
+        createTextPDF(document.context(),
+                      path,
                       "BT /F1 18 Tf 72 700 Td (1 Introduction) Tj 0 -40 Td "
                       "/F1 12 Tf (A long body paragraph with ordinary text to establish the body font size.) Tj "
                       "0 -30 Td (1. A numbered list item should be excluded.) Tj "
@@ -487,8 +499,8 @@ class TestDocument : public QObject {
         QVERIFY(document.outline(&error).empty());
         if (rotation) {
             auto* pdf = pdf_specifics(document.context(), document.document());
-            pdf_dict_put_int(document.context(), pdf_lookup_page_obj(document.context(), pdf, 0), PDF_NAME(Rotate),
-                             rotation);
+            pdf_dict_put_int(
+                document.context(), pdf_lookup_page_obj(document.context(), pdf, 0), PDF_NAME(Rotate), rotation);
         }
         const auto nodes = document.generateOutline(&error);
         QVERIFY2(error.empty(), error.c_str());
@@ -516,13 +528,14 @@ class TestDocument : public QObject {
         QFETCH(QByteArray, expected);
         QTemporaryDir directory;
         const auto path = directory.filePath("attachment-stream.pdf");
-        QVERIFY(writePdfObjects(path, {"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 5 0 R >> >>",
-                                       "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                                       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
-                                       "<< /Type /Filespec /F (attachment) /EF << /F 6 0 R >> >>",
-                                       "<< /Names [(attachment) 4 0 R] >>",
-                                       "<< /Filter /ASCIIHexDecode /Length " + QByteArray::number(encoded.size()) +
-                                           " >>\nstream\n" + encoded + "\nendstream"}));
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 5 0 R >> >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
+                                  "<< /Type /Filespec /F (attachment) /EF << /F 6 0 R >> >>",
+                                  "<< /Names [(attachment) 4 0 R] >>",
+                                  "<< /Filter /ASCIIHexDecode /Length " + QByteArray::number(encoded.size())
+                                      + " >>\nstream\n" + encoded + "\nendstream" }));
         QFile source(path);
         QVERIFY(source.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -556,12 +569,14 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("attachment-dates.pdf");
-        QVERIFY(writePdfObjects(
-            path,
-            {"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 5 0 R >> >>",
-             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
-             "<< /Type /Filespec /F (attachment) /EF << /F 6 0 R >> >>", "<< /Names [(attachment) 4 0 R] >>",
-             "<< /Length 0 /Params << /CreationDate (" + date + ") /ModDate (" + date + ") >> >>\nstream\nendstream"}));
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 5 0 R >> >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
+                                  "<< /Type /Filespec /F (attachment) /EF << /F 6 0 R >> >>",
+                                  "<< /Names [(attachment) 4 0 R] >>",
+                                  "<< /Length 0 /Params << /CreationDate (" + date + ") /ModDate (" + date
+                                      + ") >> >>\nstream\nendstream" }));
         QFile source(path);
         QVERIFY(source.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -597,11 +612,14 @@ class TestDocument : public QObject {
         QVERIFY(directory.isValid());
         const QString path = directory.filePath("attachment-read-failure.pdf");
         const QByteArray name(1024, 'n');
-        QVERIFY(writePdfObjects(path, {"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 5 0 R >> >>",
-                                       "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                                       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>",
-                                       "<< /Type /Filespec /F (" + name + ") " + metadata + " >>",
-                                       "<< /Names [(attachment) 4 0 R] >>", "null", indirectObject}));
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 5 0 R >> >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>",
+                                  "<< /Type /Filespec /F (" + name + ") " + metadata + " >>",
+                                  "<< /Names [(attachment) 4 0 R] >>",
+                                  "null",
+                                  indirectObject }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -618,7 +636,10 @@ class TestDocument : public QObject {
             pdf_obj* filespec = pdf_array_get(context, names, 1);
             (void)pdf_to_text_string(context, pdf_dict_get(context, filespec, PDF_NAME(F)));
         }
-        fz_catch(context) { error = fz_caught_message(context); }
+        fz_catch(context)
+        {
+            error = fz_caught_message(context);
+        }
         QVERIFY2(error.empty(), error.c_str());
         const auto* exceptionTop = context->error.top;
         const auto seek = pdf->file->seek;
@@ -655,13 +676,15 @@ class TestDocument : public QObject {
         const QString path = directory.filePath("action-read-failure.pdf");
         QVERIFY(writePdfObjects(
             path,
-            {"<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [4 0 R] >>",
-             "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (Button) " + action +
-                 " /Rect [50 50 150 90] /AP << /N 7 0 R >> >>",
-             "<< /Fields [4 0 R] >>", "null",
-             "<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Resources << >> /Length 0 >>\nstream\nendstream",
-             "<< /S /JavaScript /JS (void 0;) >>"}));
+            { "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
+              "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [4 0 R] >>",
+              "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (Button) " + action
+                  + " /Rect [50 50 150 90] /AP << /N 7 0 R >> >>",
+              "<< /Fields [4 0 R] >>",
+              "null",
+              "<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Resources << >> /Length 0 >>\nstream\nendstream",
+              "<< /S /JavaScript /JS (void 0;) >>" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -729,14 +752,23 @@ class TestDocument : public QObject {
             // Inject a native list to test link extraction independently of the
             // annotation-count limit. Each long URI owns heap storage.
             for (int index = 0; index < count; ++index) {
-                fz_link* link = pdf_new_link(context, page, {0, 0, 1, 1},
-                                             "https://example.test/a-long-link-to-exercise-owned-uri-storage", nullptr);
+                fz_link* link = pdf_new_link(context,
+                                             page,
+                                             { 0, 0, 1, 1 },
+                                             "https://example.test/a-long-link-to-exercise-owned-uri-storage",
+                                             nullptr);
                 link->next = page->links;
                 page->links = link;
             }
         }
-        fz_always(context) { pdf_drop_page(context, page); }
-        fz_catch(context) { error = fz_caught_message(context); }
+        fz_always(context)
+        {
+            pdf_drop_page(context, page);
+        }
+        fz_catch(context)
+        {
+            error = fz_caught_message(context);
+        }
         QVERIFY2(error.empty(), error.c_str());
         const auto* exceptionTop = context->error.top;
         const auto links = document.extractLinks(0, &error);
@@ -802,9 +834,11 @@ class TestDocument : public QObject {
                 } else {
                     // Direct insertion keeps the annotation-limit fixture linear.
                     annotation = pdf_new_dict(context, pdf, 3);
-                    pdf_dict_put(context, annotation, PDF_NAME(Subtype),
+                    pdf_dict_put(context,
+                                 annotation,
+                                 PDF_NAME(Subtype),
                                  annotationCount > 2 ? PDF_NAME(Text) : PDF_NAME(FileAttachment));
-                    pdf_dict_put_rect(context, annotation, PDF_NAME(Rect), {0, 0, 1, 1});
+                    pdf_dict_put_rect(context, annotation, PDF_NAME(Rect), { 0, 0, 1, 1 });
                     pdf_dict_put(context, annotation, PDF_NAME(FS), filespec);
                     pdf_array_push_drop(context, entries, pdf_add_object(context, pdf, annotation));
                     pdf_drop_obj(context, annotation);
@@ -812,8 +846,10 @@ class TestDocument : public QObject {
                 }
             }
             if (nameTree)
-                pdf_dict_putp(context, pdf_dict_get(context, pdf_trailer(context, pdf), PDF_NAME(Root)),
-                              "Names/EmbeddedFiles/Names", entries);
+                pdf_dict_putp(context,
+                              pdf_dict_get(context, pdf_trailer(context, pdf), PDF_NAME(Root)),
+                              "Names/EmbeddedFiles/Names",
+                              entries);
             else
                 pdf_dict_put(context, pdf_lookup_page_obj(context, pdf, 0), PDF_NAME(Annots), entries);
             page = fz_load_page(context, document.document(), 0);
@@ -825,18 +861,24 @@ class TestDocument : public QObject {
             pdf_drop_obj(context, filespec);
             fz_drop_buffer(context, content);
         }
-        fz_catch(context) { error = fz_caught_message(context); }
+        fz_catch(context)
+        {
+            error = fz_caught_message(context);
+        }
         QVERIFY2(page, error.c_str());
-        const auto dropPage = [context](fz_page* ownedPage) { fz_drop_page(context, ownedPage); };
+        const auto dropPage = [context](fz_page* ownedPage) {
+            fz_drop_page(context, ownedPage);
+        };
         const std::unique_ptr<fz_page, decltype(dropPage)> ownedPage(page, dropPage);
         const int pageRefs = page->refs;
         const auto* exceptionTop = context->error.top;
         // Exercise both forms of the optional limit output, repeatedly on one context.
-        for (bool nullLimit : {false, true, false}) {
+        for (bool nullLimit : { false, true, false }) {
             bool limit = false;
-            const auto files =
-                document.embeddedFiles(static_cast<std::size_t>(maxBytes), static_cast<std::size_t>(maxFiles),
-                                       nullLimit ? nullptr : &limit, &error);
+            const auto files = document.embeddedFiles(static_cast<std::size_t>(maxBytes),
+                                                      static_cast<std::size_t>(maxFiles),
+                                                      nullLimit ? nullptr : &limit,
+                                                      &error);
             QCOMPARE(context->error.top, exceptionTop);
             QCOMPARE(page->refs, pageRefs);
             QVERIFY2(error.empty(), error.c_str());
@@ -853,33 +895,33 @@ class TestDocument : public QObject {
         QTest::addColumn<bool>("accepted");
         QTest::addColumn<int>("selectedCount");
         const QByteArray named("/T (Field) ");
-        QTest::newRow("single-value") << named + "/V (one)" << QList<QByteArray>{} << true << 1;
-        QTest::newRow("flat-values") << named + "/V [(one) (two)]" << QList<QByteArray>{} << true << 2;
-        QTest::newRow("missing-value") << named << QList<QByteArray>{} << true << 0;
-        QTest::newRow("null-value") << named + "/V null" << QList<QByteArray>{} << true << 0;
-        QTest::newRow("nested-array") << named + "/V [[(one)]]" << QList<QByteArray>{} << false << 0;
-        QTest::newRow("self-cycle-value") << named + "/V 8 0 R" << QList<QByteArray>{"[8 0 R]"} << false << 0;
+        QTest::newRow("single-value") << named + "/V (one)" << QList<QByteArray> { } << true << 1;
+        QTest::newRow("flat-values") << named + "/V [(one) (two)]" << QList<QByteArray> { } << true << 2;
+        QTest::newRow("missing-value") << named << QList<QByteArray> { } << true << 0;
+        QTest::newRow("null-value") << named + "/V null" << QList<QByteArray> { } << true << 0;
+        QTest::newRow("nested-array") << named + "/V [[(one)]]" << QList<QByteArray> { } << false << 0;
+        QTest::newRow("self-cycle-value") << named + "/V 8 0 R" << QList<QByteArray> { "[8 0 R]" } << false << 0;
         QTest::newRow("two-node-cycle-value")
-            << named + "/V 8 0 R" << QList<QByteArray>{"[9 0 R]", "[8 0 R]"} << false << 0;
-        QTest::newRow("non-string-value") << named + "/V [42]" << QList<QByteArray>{} << false << 0;
+            << named + "/V 8 0 R" << QList<QByteArray> { "[9 0 R]", "[8 0 R]" } << false << 0;
+        QTest::newRow("non-string-value") << named + "/V [42]" << QList<QByteArray> { } << false << 0;
         const int valueLimit = static_cast<int>(::paperbox::limit::MaxFormSelectedIndices);
-        for (int count : {valueLimit, valueLimit + 1}) {
+        for (int count : { valueLimit, valueLimit + 1 }) {
             QByteArray values("/V [");
             for (int index = 0; index < count; ++index)
                 values += "(one) ";
             values += "]";
             QTest::newRow(count == valueLimit ? "value-count-at-limit" : "value-count-over-limit")
-                << named + values << QList<QByteArray>{} << (count == valueLimit) << count;
+                << named + values << QList<QByteArray> { } << (count == valueLimit) << count;
         }
         const int stringLimit = static_cast<int>(::paperbox::limit::MaxFormFieldStringBytes);
         QTest::newRow("value-string-over-limit")
-            << named + "/V [(" + QByteArray(stringLimit + 1, 'x') + ")]" << QList<QByteArray>{} << false << 0;
-        QTest::newRow("self-cycle-parent") << QByteArray("/Parent 4 0 R") << QList<QByteArray>{} << false << 0;
+            << named + "/V [(" + QByteArray(stringLimit + 1, 'x') + ")]" << QList<QByteArray> { } << false << 0;
+        QTest::newRow("self-cycle-parent") << QByteArray("/Parent 4 0 R") << QList<QByteArray> { } << false << 0;
         QTest::newRow("two-node-cycle-parent")
-            << QByteArray("/Parent 8 0 R") << QList<QByteArray>{"<< /Parent 4 0 R >>"} << false << 0;
-        QTest::newRow("named-cycle-parent") << named + "/Parent 4 0 R" << QList<QByteArray>{} << false << 0;
-        QTest::newRow("non-dictionary-parent") << named + "/Parent 8 0 R" << QList<QByteArray>{"42"} << false << 0;
-        for (int depth : {128, 129}) {
+            << QByteArray("/Parent 8 0 R") << QList<QByteArray> { "<< /Parent 4 0 R >>" } << false << 0;
+        QTest::newRow("named-cycle-parent") << named + "/Parent 4 0 R" << QList<QByteArray> { } << false << 0;
+        QTest::newRow("non-dictionary-parent") << named + "/Parent 8 0 R" << QList<QByteArray> { "42" } << false << 0;
+        for (int depth : { 128, 129 }) {
             QList<QByteArray> parents;
             for (int index = 0; index < depth - 1; ++index)
                 parents.push_back(index == depth - 2 ? QByteArray("<< /T (Owner) >>")
@@ -898,15 +940,16 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath("form-graph.pdf");
-        QList<QByteArray> objects{
+        QList<QByteArray> objects {
             "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>",
             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [4 0 R] >>",
-            "<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /Opt [(one) (two)] " + field +
-                " /Rect [50 50 150 90] /AP << /N 7 0 R >> >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /Opt [(one) (two)] " + field
+                + " /Rect [50 50 150 90] /AP << /N 7 0 R >> >>",
             "<< /Fields [4 0 R] >>",
             "null",
-            "<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Resources << >> /Length 0 >>\nstream\nendstream"};
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Resources << >> /Length 0 >>\nstream\nendstream"
+        };
         objects.append(extraObjects);
         QVERIFY(writePdfObjects(path, objects));
         QFile file(path);
@@ -930,7 +973,7 @@ class TestDocument : public QObject {
     {
         QTest::addColumn<int>("kind");
         QTest::addColumn<int>("entries");
-        for (int entries : {1, 2}) {
+        for (int entries : { 1, 2 }) {
             QTest::newRow(entries == 1 ? "annotation" : "repeated-annotation") << 0 << entries;
             QTest::newRow(entries == 1 ? "signature" : "repeated-signature") << 1 << entries;
             QTest::newRow(entries == 1 ? "link" : "repeated-link") << 2 << entries;
@@ -973,7 +1016,7 @@ class TestDocument : public QObject {
             QCOMPARE(details.signatures.front().cmsSignature.size(), 64u);
         }
         const auto* exceptionTop = document.context()->error.top;
-        for (int extra : {0, 1}) {
+        for (int extra : { 0, 1 }) {
             error.clear();
             budget.remainingBytes = bytes - static_cast<std::size_t>(extra);
             QCOMPARE(extract(0, budgets), extra == 0 ? static_cast<std::size_t>(entries) : 0u);
@@ -1045,13 +1088,13 @@ class TestDocument : public QObject {
         const QString path = directory.filePath("page-geometry.pdf");
         QVERIFY(writePdfObjects(
             path,
-            {"<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /P (Sheet-) /St 7 >>] >> "
-             "/AcroForm << /Fields [5 0 R] >> >>",
-             "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 160 120] /CropBox [20 10 140 110] /Rotate 90 >>",
-             "<< /Type /Page /Parent 2 0 R /UserUnit 2 " + annotations + " >>",
-             "<< /Type /Annot /Subtype /Text /Rect [40 40 70 60] /Contents (Note) >>",
-             "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Field) /Rect [40 40 70 60] /P 3 0 R >>",
-             "<< /Type /Annot /Subtype /Link /Rect [40 40 70 60] /A << /S /URI /URI (https://example.test/) >> >>"}));
+            { "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /P (Sheet-) /St 7 >>] >> "
+              "/AcroForm << /Fields [5 0 R] >> >>",
+              "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 160 120] /CropBox [20 10 140 110] /Rotate 90 >>",
+              "<< /Type /Page /Parent 2 0 R /UserUnit 2 " + annotations + " >>",
+              "<< /Type /Annot /Subtype /Text /Rect [40 40 70 60] /Contents (Note) >>",
+              "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Field) /Rect [40 40 70 60] /P 3 0 R >>",
+              "<< /Type /Annot /Subtype /Link /Rect [40 40 70 60] /A << /S /URI /URI (https://example.test/) >> >>" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -1099,10 +1142,11 @@ class TestDocument : public QObject {
         const QString path = directory.filePath("link-skip.pdf");
         QVERIFY(writePdfObjects(
             path,
-            {"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> " + annotations + " >>",
-             "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Note) >>",
-             "<< /Type /Annot /Subtype /Link /Rect [10 10 90 90] /A << /S /URI /URI (https://example.test/) >> >>"}));
+            { "<< /Type /Catalog /Pages 2 0 R >>",
+              "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> " + annotations + " >>",
+              "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Note) >>",
+              "<< /Type /Annot /Subtype /Link /Rect [10 10 90 90] /A << /S /URI /URI (https://example.test/) >> >>" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -1111,10 +1155,12 @@ class TestDocument : public QObject {
 
         auto* context = document.context();
         auto* native = document.document();
+
         struct PageLoads {
             fz_document_load_page_fn* load;
             int count = 0;
-        } pageLoads{native->load_page};
+        } pageLoads { native->load_page };
+
         auto* previousUser = fz_user_context(context);
         fz_set_user_context(context, &pageLoads);
         const auto restore = qScopeGuard([&] {
@@ -1164,7 +1210,7 @@ class TestDocument : public QObject {
         QVERIFY(writeMetadataBudgetPdf(path, kind, stringLength, entries, 5));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         const auto response = service.openFdResponse(1, ::dup(file.handle()), "aggregate-metadata.pdf");
         if (kind != 2) {
             QVERIFY(response.error);
@@ -1242,7 +1288,7 @@ class TestDocument : public QObject {
         QVERIFY(writeFormBudgetPdf(path, "/FT /Tx", 0, ::paperbox::limit::MaxPageFormFields, pages));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         const auto response = service.openFdResponse(1, ::dup(file.handle()), "form-count.pdf");
         QCOMPARE(response.error.has_value(), !accepted);
         if (response.error)
@@ -1259,9 +1305,9 @@ class TestDocument : public QObject {
         // The inherited group, partial, and fully qualified names cost three bytes per widget.
         QTest::newRow("names-at-budget") << QByteArray("/FT /Tx") << 4 << 1 << qulonglong(3) << true;
         QTest::newRow("names-over-budget") << QByteArray("/FT /Tx") << 4 << 1 << qulonglong(2) << false;
-        for (const auto& entry :
-             {std::pair{"text", QByteArray("/FT /Tx /V 8 0 R")}, std::pair{"label", QByteArray("/FT /Tx /TU 8 0 R")},
-              std::pair{"caption", QByteArray("/FT /Btn /Ff 65536 /MK << /CA 8 0 R >>")}}) {
+        for (const auto& entry : { std::pair { "text", QByteArray("/FT /Tx /V 8 0 R") },
+                                   std::pair { "label", QByteArray("/FT /Tx /TU 8 0 R") },
+                                   std::pair { "caption", QByteArray("/FT /Btn /Ff 65536 /MK << /CA 8 0 R >>") } }) {
             QTest::newRow((QByteArray(entry.first) + "-at-budget").constData())
                 << entry.second << 4 << 1 << qulonglong(7) << true;
             QTest::newRow((QByteArray(entry.first) + "-over-budget").constData())
@@ -1325,8 +1371,8 @@ class TestDocument : public QObject {
     void choiceValueWriteFailure_data()
     {
         QTest::addColumn<std::vector<int>>("selection");
-        QTest::newRow("single") << std::vector<int>{0};
-        QTest::newRow("multiple") << std::vector<int>{0, 1};
+        QTest::newRow("single") << std::vector<int> { 0 };
+        QTest::newRow("multiple") << std::vector<int> { 0, 1 };
     }
 
     void choiceValueWriteFailure()
@@ -1347,8 +1393,11 @@ class TestDocument : public QObject {
         // after the selected-value array has been populated.
         pdf_enable_journal(context, pdf_specifics(context, document.document()));
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(document.updateFormField(0, initial.formFields.front().pdfObjectNumber,
-                                          ::paperbox::model::FormChoiceSelection{selection}, &mutations, &error),
+        QVERIFY2(document.updateFormField(0,
+                                          initial.formFields.front().pdfObjectNumber,
+                                          ::paperbox::model::FormChoiceSelection { selection },
+                                          &mutations,
+                                          &error),
                  error.c_str());
         const auto actual = document.pageDetails(0, &error);
         QCOMPARE(actual.formFields.size(), std::size_t(1));
@@ -1375,7 +1424,10 @@ class TestDocument : public QObject {
             pdf_obj* options = pdf_dict_get(context, pdf_array_get(context, fields, 0), PDF_NAME(Opt));
             (void)pdf_to_text_string(context, pdf_array_get(context, options, 0));
         }
-        fz_catch(context) { error = fz_caught_message(context); }
+        fz_catch(context)
+        {
+            error = fz_caught_message(context);
+        }
         QVERIFY2(error.empty(), error.c_str());
         // The third choice needs I/O. Exhausting the budget on the second copy
         // must stop before reading it, rather than materializing the whole array.
@@ -1411,7 +1463,7 @@ class TestDocument : public QObject {
         QVERIFY(writeFormBudgetPdf(path, field, ::paperbox::limit::MaxFormFieldStringBytes, 1, pages));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         const auto response = service.openFdResponse(1, ::dup(file.handle()), "form-budget.pdf");
         QCOMPARE(response.error.has_value(), pages == 2);
         if (response.error)
@@ -1424,13 +1476,13 @@ class TestDocument : public QObject {
     {
         QTest::addColumn<QList<QByteArray>>("nodes");
         QTest::addColumn<bool>("limited");
-        QTest::newRow("empty-leaf") << QList<QByteArray>{"<< /Names [] >>"} << false;
-        QTest::newRow("self-cycle") << QList<QByteArray>{"<< /Kids [4 0 R] >>"} << true;
-        QTest::newRow("branching-cycle") << QList<QByteArray>{"<< /Kids [4 0 R 4 0 R] >>"} << true;
-        QTest::newRow("two-node-cycle") << QList<QByteArray>{"<< /Kids [5 0 R] >>", "<< /Kids [4 0 R] >>"} << true;
-        QTest::newRow("shared-child") << QList<QByteArray>{"<< /Kids [5 0 R 5 0 R] >>", "<< /Names [] >>"} << true;
+        QTest::newRow("empty-leaf") << QList<QByteArray> { "<< /Names [] >>" } << false;
+        QTest::newRow("self-cycle") << QList<QByteArray> { "<< /Kids [4 0 R] >>" } << true;
+        QTest::newRow("branching-cycle") << QList<QByteArray> { "<< /Kids [4 0 R 4 0 R] >>" } << true;
+        QTest::newRow("two-node-cycle") << QList<QByteArray> { "<< /Kids [5 0 R] >>", "<< /Kids [4 0 R] >>" } << true;
+        QTest::newRow("shared-child") << QList<QByteArray> { "<< /Kids [5 0 R 5 0 R] >>", "<< /Names [] >>" } << true;
         const int depthLimit = ::paperbox::worker::engine::constant::MaxEmbeddedTreeDepth;
-        for (int depth : {depthLimit, depthLimit + 1}) {
+        for (int depth : { depthLimit, depthLimit + 1 }) {
             QList<QByteArray> nodes;
             for (int index = 0; index <= depth; ++index)
                 nodes.push_back(index == depth ? QByteArray("<< /Names [] >>")
@@ -1439,15 +1491,15 @@ class TestDocument : public QObject {
         }
         const int entryLimit = static_cast<int>(::paperbox::worker::engine::constant::MaxEmbeddedTreeEntries);
         // Invalid children and nameless files must still consume the work budget.
-        for (bool names : {false, true}) {
-            for (int count : {entryLimit - 1, entryLimit}) {
+        for (bool names : { false, true }) {
+            for (int count : { entryLimit - 1, entryLimit }) {
                 QByteArray node(names ? "<< /Names [" : "<< /Kids [");
                 for (int index = 0; index < count; ++index)
                     node += names ? "(ignored) null " : "null ";
                 node += "] >>";
                 const QByteArray row =
                     QByteArray(names ? "names-" : "kids-") + (count == entryLimit - 1 ? "at-limit" : "over-limit");
-                QTest::newRow(row.constData()) << QList<QByteArray>{node} << (count == entryLimit);
+                QTest::newRow(row.constData()) << QList<QByteArray> { node } << (count == entryLimit);
             }
         }
     }
@@ -1459,9 +1511,9 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath("attachment-graph.pdf");
-        QList<QByteArray> objects{"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 4 0 R >> >>",
-                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>"};
+        QList<QByteArray> objects { "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 4 0 R >> >>",
+                                    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>" };
         objects.append(nodes);
         QVERIFY(writePdfObjects(path, objects));
         QFile file(path);
@@ -1470,7 +1522,7 @@ class TestDocument : public QObject {
         std::string error;
         QVERIFY2(document.openFd(::dup(file.handle()), "attachment-graph.pdf", &error), error.c_str());
         const auto* exceptionTop = document.context()->error.top;
-        for (bool nullLimit : {false, true, false}) {
+        for (bool nullLimit : { false, true, false }) {
             bool resourceLimit = false;
             const auto files = document.embeddedFiles(1024, 10, nullLimit ? nullptr : &resourceLimit, &error);
             QVERIFY2(error.empty(), error.c_str());
@@ -1483,8 +1535,9 @@ class TestDocument : public QObject {
 
     void serviceStartsWithClosedDocument()
     {
-        ::paperbox::worker::runtime::CommandService service({});
-        const auto response = service.dispatch({1, ::paperbox::internal::protocol::TextBoxesRequest{0, 72, 72, true}});
+        ::paperbox::worker::runtime::CommandService service({ });
+        const auto response =
+            service.dispatch({ 1, ::paperbox::internal::protocol::TextBoxesRequest { 0, 72, 72, true } });
         QVERIFY(response.error);
         QCOMPARE(response.error->code, ::paperbox::model::ErrorCode::NotOpen);
     }
@@ -1509,7 +1562,7 @@ class TestDocument : public QObject {
 
         const int pdfFd = ::open(pdfPath.toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(pdfFd >= 0);
-        QVERIFY2(printDocument(document, pdfFd, {0}, &error), error.c_str());
+        QVERIFY2(printDocument(document, pdfFd, { 0 }, &error), error.c_str());
 
         QFile pdfFile(pdfPath);
         QVERIFY(pdfFile.open(QIODevice::ReadOnly));
@@ -1526,8 +1579,12 @@ class TestDocument : public QObject {
         QTest::addColumn<int>("userUnit");
         QTest::addColumn<bool>("layerPrints");
         QTest::addColumn<bool>("drawn");
-        for (const QByteArray& subtype : {QByteArray("Square"), QByteArray("Widget")}) {
-            const auto row = [&](const char* name, int flags, bool drawn, int rotation = 0, int userUnit = 1,
+        for (const QByteArray& subtype : { QByteArray("Square"), QByteArray("Widget") }) {
+            const auto row = [&](const char* name,
+                                 int flags,
+                                 bool drawn,
+                                 int rotation = 0,
+                                 int userUnit = 1,
                                  bool layerPrints = true) {
                 const QByteArray label = subtype + "-" + name;
                 QTest::newRow(label.constData()) << subtype << flags << rotation << userUnit << layerPrints << drawn;
@@ -1562,21 +1619,22 @@ class TestDocument : public QObject {
         const QString target = directory.filePath("print.pdf");
         const QByteArray appearance("0.8 0.1 0.2 rg 0 0 60 20 re f\n");
         const QByteArray content("0.2 0.3 0.4 rg 30 20 10 10 re f\n2 0 0 2 0 0 cm\n0 0 1 1 re W n\n");
-        QList<QByteArray> objects{
+        QList<QByteArray> objects {
             "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R /OCProperties << /OCGs [8 0 R] "
             "/D << /ON [8 0 R] /AS [<< /Event /Print /Category [/Print] /OCGs [8 0 R] >>] >> >> >>",
             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 120] /CropBox [20 10 140 110] /Rotate " +
-                QByteArray::number(rotation) + " /UserUnit " + QByteArray::number(userUnit) +
-                " /Resources << >> /Contents 6 0 R /Annots [4 0 R] >>",
-            "<< /Type /Annot /Subtype /" + subtype + " /FT /Tx /T (Field) /V (Old) /F " + QByteArray::number(flags) +
-                " /Rect [50 50 110 70] /OC 8 0 R /AP << /N 7 0 R >> >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 120] /CropBox [20 10 140 110] /Rotate "
+                + QByteArray::number(rotation) + " /UserUnit " + QByteArray::number(userUnit)
+                + " /Resources << >> /Contents 6 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /" + subtype + " /FT /Tx /T (Field) /V (Old) /F " + QByteArray::number(flags)
+                + " /Rect [50 50 110 70] /OC 8 0 R /AP << /N 7 0 R >> >>",
             "<< /Fields [4 0 R] >>",
             "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "endstream",
-            "<< /Type /XObject /Subtype /Form /BBox [0 0 60 20] /Resources << >> /Length " +
-                QByteArray::number(appearance.size()) + " >>\nstream\n" + appearance + "endstream",
-            QByteArray("<< /Type /OCG /Name (Layer) /Usage << /Print << /PrintState /") + (layerPrints ? "ON" : "OFF") +
-                " >> >> >>"};
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 60 20] /Resources << >> /Length "
+                + QByteArray::number(appearance.size()) + " >>\nstream\n" + appearance + "endstream",
+            QByteArray("<< /Type /OCG /Name (Layer) /Usage << /Print << /PrintState /") + (layerPrints ? "ON" : "OFF")
+                + " >> >> >>"
+        };
         QVERIFY(writePdfObjects(source, objects));
         QFile file(source);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -1597,7 +1655,7 @@ class TestDocument : public QObject {
 
         const int fd = ::open(QFile::encodeName(target).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fd >= 0);
-        QVERIFY2(printDocument(document, fd, {}, &error), error.c_str());
+        QVERIFY2(printDocument(document, fd, { }, &error), error.c_str());
         QVERIFY(::fcntl(fd, F_GETFD) == -1 && errno == EBADF);
         QCOMPARE(renderPdfUsage(document, 0, "View", &error), viewBefore);
         QFile output(target);
@@ -1629,13 +1687,16 @@ class TestDocument : public QObject {
         QVERIFY2(document.openFd(::dup(file.handle()), "form.pdf", &error), error.c_str());
         const auto field = document.pageDetails(0, &error).formFields.front();
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(document.updateFormField(0, field.pdfObjectNumber,
-                                          ::paperbox::model::FormTextValue{"Unsaved print value"}, &mutations, &error),
+        QVERIFY2(document.updateFormField(0,
+                                          field.pdfObjectNumber,
+                                          ::paperbox::model::FormTextValue { "Unsaved print value" },
+                                          &mutations,
+                                          &error),
                  error.c_str());
         const auto expected = renderPdfUsage(document, 0, "Print", &error);
         const int fd = ::open(QFile::encodeName(target).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fd >= 0);
-        QVERIFY2(printDocument(document, fd, {0}, &error), error.c_str());
+        QVERIFY2(printDocument(document, fd, { 0 }, &error), error.c_str());
         QVERIFY(::fcntl(fd, F_GETFD) == -1 && errno == EBADF);
         QCOMPARE(document.pageDetails(0, &error).formFields.front().text, std::string("Unsaved print value"));
         QCOMPARE(renderPdfUsage(document, 0, "Print", &error), expected);
@@ -1650,25 +1711,26 @@ class TestDocument : public QObject {
         QVERIFY(!printed.textBoxes(0, 72, 72, 1000, true, &error).empty());
         const int fullFd = ::open("/dev/full", O_WRONLY);
         QVERIFY(fullFd >= 0);
-        QVERIFY(!printDocument(document, fullFd, {}, &error));
+        QVERIFY(!printDocument(document, fullFd, { }, &error));
         QVERIFY(!error.empty());
         QVERIFY(::fcntl(fullFd, F_GETFD) == -1 && errno == EBADF);
         error.clear();
-        QVERIFY2(document.updateFormField(0, field.pdfObjectNumber, ::paperbox::model::FormTextValue{"Still editable"},
-                                          &mutations, &error),
-                 error.c_str());
+        QVERIFY2(
+            document.updateFormField(
+                0, field.pdfObjectNumber, ::paperbox::model::FormTextValue { "Still editable" }, &mutations, &error),
+            error.c_str());
     }
 
     void printPageSelection_data()
     {
         QTest::addColumn<std::vector<int>>("pages");
         QTest::addColumn<bool>("accepted");
-        QTest::newRow("all") << std::vector<int>{} << true;
-        QTest::newRow("subset") << std::vector<int>{1} << true;
-        QTest::newRow("reordered") << std::vector<int>{1, 0} << true;
-        QTest::newRow("negative") << std::vector<int>{-1} << false;
-        QTest::newRow("out-of-range") << std::vector<int>{2} << false;
-        QTest::newRow("too-many") << std::vector<int>{0, 1, 0} << false;
+        QTest::newRow("all") << std::vector<int> { } << true;
+        QTest::newRow("subset") << std::vector<int> { 1 } << true;
+        QTest::newRow("reordered") << std::vector<int> { 1, 0 } << true;
+        QTest::newRow("negative") << std::vector<int> { -1 } << false;
+        QTest::newRow("out-of-range") << std::vector<int> { 2 } << false;
+        QTest::newRow("too-many") << std::vector<int> { 0, 1, 0 } << false;
     }
 
     void printPageSelection()
@@ -1683,16 +1745,17 @@ class TestDocument : public QObject {
         const QByteArray content("/Pattern cs /Tiles scn 0 0 80 60 re f\n");
         const QByteArray second("0 0 1 rg 0 0 40 30 re f\n");
         QVERIFY(writePdfObjects(
-            source, {"<< /Type /Catalog /Pages 2 0 R /Names << /Private (unselected document metadata) >> >>",
-                     "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
-                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 80 60] /Resources << /Pattern << /Tiles 7 0 R >> >> "
-                     "/Contents 5 0 R >>",
-                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 80] /Resources << >> /Contents 6 0 R >>",
-                     "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "endstream",
-                     "<< /Length " + QByteArray::number(second.size()) + " >>\nstream\n" + second + "endstream",
-                     "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 "
-                     "/Resources << >> /Length " +
-                         QByteArray::number(pattern.size()) + " >>\nstream\n" + pattern + "endstream"}));
+            source,
+            { "<< /Type /Catalog /Pages 2 0 R /Names << /Private (unselected document metadata) >> >>",
+              "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 80 60] /Resources << /Pattern << /Tiles 7 0 R >> >> "
+              "/Contents 5 0 R >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 80] /Resources << >> /Contents 6 0 R >>",
+              "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "endstream",
+              "<< /Length " + QByteArray::number(second.size()) + " >>\nstream\n" + second + "endstream",
+              "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 "
+              "/Resources << >> /Length "
+                  + QByteArray::number(pattern.size()) + " >>\nstream\n" + pattern + "endstream" }));
         QFile file(source);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -1711,7 +1774,7 @@ class TestDocument : public QObject {
         ::paperbox::worker::engine::PdfDocument printed;
         QVERIFY2(printed.openFd(::dup(output.handle()), "print.pdf", &error), error.c_str());
         if (pages.empty())
-            pages = {0, 1};
+            pages = { 0, 1 };
         QCOMPARE(printed.pageCount(), static_cast<int>(pages.size()));
         QVERIFY(!pdf_dict_getp(printed.context(),
                                pdf_trailer(printed.context(), pdf_specifics(printed.context(), printed.document())),
@@ -1767,8 +1830,11 @@ class TestDocument : public QObject {
             const auto fields = document.pageDetails(0, &error).formFields;
             QCOMPARE(fields.size(), size_t(1));
             std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-            QVERIFY2(document.updateFormField(0, fields.front().pdfObjectNumber,
-                                              ::paperbox::model::FormTextValue{"Flatten test"}, &mutations, &error),
+            QVERIFY2(document.updateFormField(0,
+                                              fields.front().pdfObjectNumber,
+                                              ::paperbox::model::FormTextValue { "Flatten test" },
+                                              &mutations,
+                                              &error),
                      error.c_str());
         } else {
             ::paperbox::model::Annotation annotation;
@@ -1779,7 +1845,7 @@ class TestDocument : public QObject {
             annotation.x1 = .4;
             annotation.y1 = .35;
             annotation.color = 0xffffff00U;
-            annotation.extras.quads.push_back({{.1, .3}, {.4, .3}, {.4, .35}, {.1, .35}});
+            annotation.extras.quads.push_back({ { .1, .3 }, { .4, .3 }, { .4, .35 }, { .1, .35 } });
             std::int32_t object = -1;
             QVERIFY2(document.addAnnotation(0, annotation, &object, &error), error.c_str());
         }
@@ -1791,7 +1857,7 @@ class TestDocument : public QObject {
         const auto liveDetails = document.pageDetails(0, &error);
         const int fd = ::open(QFile::encodeName(target).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fd >= 0);
-        QVERIFY2(flattenDocument(document, fd, {}, &error), error.c_str());
+        QVERIFY2(flattenDocument(document, fd, { }, &error), error.c_str());
         QVERIFY(::fcntl(fd, F_GETFD) == -1 && errno == EBADF);
         QVERIFY(pdf_has_unsaved_changes(context, live));
         QCOMPARE(renderPdfPage(document, 0, 612, 792, &error), edited);
@@ -1819,7 +1885,7 @@ class TestDocument : public QObject {
         // A failed write must also leave the live annotations and fields intact.
         const int fullFd = ::open("/dev/full", O_WRONLY);
         QVERIFY(fullFd >= 0);
-        QVERIFY(!flattenDocument(document, fullFd, {}, &error));
+        QVERIFY(!flattenDocument(document, fullFd, { }, &error));
         QVERIFY(::fcntl(fullFd, F_GETFD) == -1 && errno == EBADF);
         error.clear();
         QCOMPARE(renderPdfPage(document, 0, 612, 792, &error), edited);
@@ -1827,8 +1893,8 @@ class TestDocument : public QObject {
         if (form) {
             const auto field = document.pageDetails(0, &error).formFields.front();
             std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-            QVERIFY(document.updateFormField(0, field.pdfObjectNumber,
-                                             ::paperbox::model::FormTextValue{"Still editable"}, &mutations, &error));
+            QVERIFY(document.updateFormField(
+                0, field.pdfObjectNumber, ::paperbox::model::FormTextValue { "Still editable" }, &mutations, &error));
         } else {
             const auto annotations = document.extractAnnotations(0, &error);
             QVERIFY(!annotations.empty());
@@ -1851,7 +1917,7 @@ class TestDocument : public QObject {
         QVERIFY(directory.isValid());
         ::paperbox::worker::engine::PdfDocument document;
         std::string error;
-        QVERIFY(!flattenDocument(document, -1, {}, &error));
+        QVERIFY(!flattenDocument(document, -1, { }, &error));
         if (state != QLatin1String("closed")) {
             const QString source = directory.filePath("source.pdf");
             if (state == QLatin1String("locked"))
@@ -1873,11 +1939,11 @@ class TestDocument : public QObject {
             ::open(QFile::encodeName(directory.filePath("export.pdf")).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fd >= 0);
         error.clear();
-        QVERIFY(!flattenDocument(document, fd, {}, &error));
+        QVERIFY(!flattenDocument(document, fd, { }, &error));
         QVERIFY(!error.empty());
         QVERIFY(::fcntl(fd, F_GETFD) == -1 && errno == EBADF);
         if (state == QLatin1String("xfa"))
-            QCOMPARE(document.metadata({"hasXfaForm"}).values.at("hasXfaForm"), std::string("true"));
+            QCOMPARE(document.metadata({ "hasXfaForm" }).values.at("hasXfaForm"), std::string("true"));
     }
 
     void flattenPreservesLayers()
@@ -1894,7 +1960,7 @@ class TestDocument : public QObject {
         const QString target = directory.filePath("layers.pdf");
         const int fd = ::open(QFile::encodeName(target).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(fd >= 0);
-        QVERIFY2(flattenDocument(document, fd, {}, &error), error.c_str());
+        QVERIFY2(flattenDocument(document, fd, { }, &error), error.c_str());
         QFile output(target);
         QVERIFY(output.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument reloaded;
@@ -1911,8 +1977,8 @@ class TestDocument : public QObject {
     void flattenTaggedPageSelection_data()
     {
         QTest::addColumn<QList<int>>("selection");
-        QTest::newRow("all-pages") << QList<int>{};
-        QTest::newRow("explicit-first-page") << QList<int>{0};
+        QTest::newRow("all-pages") << QList<int> { };
+        QTest::newRow("explicit-first-page") << QList<int> { 0 };
     }
 
     void flattenTaggedPageSelection()
@@ -1955,8 +2021,8 @@ class TestDocument : public QObject {
         // system libraries may still contain the upstream bug.
         if constexpr (!TEST_SYSTEM_MUPDF) {
             auto* flattened = pdf_specifics(reloaded.context(), reloaded.document());
-            auto* retainedTree = pdf_dict_getp(reloaded.context(), pdf_trailer(reloaded.context(), flattened),
-                                               "Root/StructTreeRoot/ParentTree");
+            auto* retainedTree = pdf_dict_getp(
+                reloaded.context(), pdf_trailer(reloaded.context(), flattened), "Root/StructTreeRoot/ParentTree");
             QVERIFY(retainedTree);
             QVERIFY(pdf_lookup_number(reloaded.context(), retainedTree, 0));
         }
@@ -1966,12 +2032,12 @@ class TestDocument : public QObject {
     {
         QTest::addColumn<QList<int>>("selection");
         QTest::addColumn<bool>("success");
-        QTest::newRow("all") << QList<int>{} << true;
-        QTest::newRow("one") << QList<int>{1} << true;
-        QTest::newRow("reordered") << QList<int>{1, 0} << true;
-        QTest::newRow("negative") << QList<int>{-1} << false;
-        QTest::newRow("out-of-range") << QList<int>{2} << false;
-        QTest::newRow("too-many") << QList<int>{0, 1, 0} << false;
+        QTest::newRow("all") << QList<int> { } << true;
+        QTest::newRow("one") << QList<int> { 1 } << true;
+        QTest::newRow("reordered") << QList<int> { 1, 0 } << true;
+        QTest::newRow("negative") << QList<int> { -1 } << false;
+        QTest::newRow("out-of-range") << QList<int> { 2 } << false;
+        QTest::newRow("too-many") << QList<int> { 0, 1, 0 } << false;
     }
 
     void flattenPageSelection()
@@ -1991,14 +2057,14 @@ class TestDocument : public QObject {
         fz_outline_iterator* iterator = fz_new_outline_iterator(document.context(), document.document());
         char title[] = "Second page";
         char uri[] = "#page=2";
-        fz_outline_item item{};
+        fz_outline_item item { };
         item.title = title;
         item.uri = uri;
         fz_outline_iterator_insert(document.context(), iterator, &item);
         fz_drop_outline_iterator(document.context(), iterator);
         pdf_page* page = pdf_load_page(document.context(), pdf_specifics(document.context(), document.document()), 1);
-        fz_link* link = fz_create_link(document.context(), reinterpret_cast<fz_page*>(page), {10, 10, 50, 50},
-                                       "https://example.com/");
+        fz_link* link = fz_create_link(
+            document.context(), reinterpret_cast<fz_page*>(page), { 10, 10, 50, 50 }, "https://example.com/");
         fz_drop_link(document.context(), link);
         pdf_drop_page(document.context(), page);
         const QString target = directory.filePath("export.pdf");
@@ -2016,7 +2082,7 @@ class TestDocument : public QObject {
         ::paperbox::worker::engine::PdfDocument reloaded;
         QVERIFY2(reloaded.openFd(::dup(output.handle()), "export.pdf", &error), error.c_str());
         QCOMPARE(reloaded.pageCount(), selection.isEmpty() ? 2 : static_cast<int>(selection.size()));
-        QCOMPARE(reloaded.metadata({"title"}).values.at("title"), std::string("Flattened title"));
+        QCOMPARE(reloaded.metadata({ "title" }).values.at("title"), std::string("Flattened title"));
         QCOMPARE(reloaded.outline().size(), size_t(1));
         const int linkPage = selection.isEmpty() ? 1 : static_cast<int>(selection.indexOf(1));
         QCOMPARE(reloaded.extractLinks(linkPage).size(), size_t(1));
@@ -2051,8 +2117,11 @@ class TestDocument : public QObject {
         const auto fields = document.pageDetails(0, &error).formFields;
         QCOMPARE(fields.size(), size_t(1));
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(document.updateFormField(0, fields.front().pdfObjectNumber,
-                                          ::paperbox::model::FormTextValue{"First edit"}, &mutations, &error),
+        QVERIFY2(document.updateFormField(0,
+                                          fields.front().pdfObjectNumber,
+                                          ::paperbox::model::FormTextValue { "First edit" },
+                                          &mutations,
+                                          &error),
                  error.c_str());
         ::paperbox::model::Annotation annotation;
         annotation.subtype = ::paperbox::model::AnnotationType::Text;
@@ -2075,8 +2144,11 @@ class TestDocument : public QObject {
         for (int attempt = 0; attempt < 3; ++attempt) {
             const std::string expected = attempt == 2 ? "Later edit" : "First edit";
             if (attempt == 2)
-                QVERIFY2(document.updateFormField(0, fields.front().pdfObjectNumber,
-                                                  ::paperbox::model::FormTextValue{expected}, &mutations, &error),
+                QVERIFY2(document.updateFormField(0,
+                                                  fields.front().pdfObjectNumber,
+                                                  ::paperbox::model::FormTextValue { expected },
+                                                  &mutations,
+                                                  &error),
                          error.c_str());
             const auto target = directory.filePath(QStringLiteral("save-%1.pdf").arg(attempt));
             const int fd = ::open(QFile::encodeName(target).constData(), O_CREAT | O_TRUNC | O_RDWR, 0600);
@@ -2132,7 +2204,7 @@ class TestDocument : public QObject {
         annotation.y1 = .35;
         annotation.color = 0xffffff00U;
         annotation.flags = ::paperbox::model::annotationFlagValue(::paperbox::model::AnnotationFlag::Print);
-        annotation.extras.quads.push_back({{.1, .3}, {.4, .3}, {.4, .35}, {.1, .35}});
+        annotation.extras.quads.push_back({ { .1, .3 }, { .4, .3 }, { .4, .35 }, { .1, .35 } });
         std::int32_t object = -1;
         QVERIFY2(document.addAnnotation(0, annotation, &object, &error), error.c_str());
         QVERIFY(object > 0);
@@ -2199,7 +2271,7 @@ class TestDocument : public QObject {
             annotation.color = i % 2 ? 0xffffff00U : 0xff00ff00U;
             annotation.flags = ::paperbox::model::annotationFlagValue(::paperbox::model::AnnotationFlag::Print);
             annotation.extras.quads.push_back(
-                {{x0, y0}, {annotation.x1, y0}, {annotation.x1, annotation.y1}, {x0, annotation.y1}});
+                { { x0, y0 }, { annotation.x1, y0 }, { annotation.x1, annotation.y1 }, { x0, annotation.y1 } });
             std::int32_t object = -1;
             QVERIFY2(document.addAnnotation(0, annotation, &object, &error), error.c_str());
             QVERIFY(object > 0);
@@ -2244,7 +2316,7 @@ class TestDocument : public QObject {
 
     void failedDocumentOpenClearsCredentials()
     {
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         std::string error;
         // 1. Open invalid FD should return error and ensure no credentials stored
         const auto response =
@@ -2258,7 +2330,7 @@ class TestDocument : public QObject {
 
     void unknownDocumentTypeIsRejectedAndConsumesFd()
     {
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         const int fd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
         QVERIFY(fd >= 0);
         std::string error;
@@ -2280,7 +2352,7 @@ class TestDocument : public QObject {
 
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         const auto opened = service.openFdResponse(1, ::dup(file.handle()), "clamped.pdf");
         QVERIFY2(!opened.error, opened.error ? opened.error->message.c_str() : "");
 
@@ -2290,20 +2362,21 @@ class TestDocument : public QObject {
         annotation.y0 = 2.0;
         annotation.x1 = 10.0;
         annotation.y1 = -2.0;
-        annotation.extras.quads.push_back({{-1.0, 2.0}, {2.0, 2.0}, {2.0, -1.0}, {-1.0, -1.0}});
+        annotation.extras.quads.push_back({ { -1.0, 2.0 }, { 2.0, 2.0 }, { 2.0, -1.0 }, { -1.0, -1.0 } });
         const auto response =
-            service.dispatch({2, ::paperbox::internal::protocol::AnnotationAddRequest{0, annotation}});
+            service.dispatch({ 2, ::paperbox::internal::protocol::AnnotationAddRequest { 0, annotation } });
         QVERIFY2(!response.error, response.error ? response.error->message.c_str() : "");
 
         const auto handle = std::get<::paperbox::internal::protocol::AnnotationResponse>(response.payload).handle;
         auto unsafe = annotation;
         unsafe.contents = std::string("unsafe\0suffix", 13);
-        const auto rejectedAdd = service.dispatch({3, ::paperbox::internal::protocol::AnnotationAddRequest{0, unsafe}});
+        const auto rejectedAdd =
+            service.dispatch({ 3, ::paperbox::internal::protocol::AnnotationAddRequest { 0, unsafe } });
         QVERIFY(rejectedAdd.error);
         QCOMPARE(rejectedAdd.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
 
-        const auto rejectedModify =
-            service.dispatch({4, ::paperbox::internal::protocol::AnnotationModifyRequest{{0, handle, unsafe, false}}});
+        const auto rejectedModify = service.dispatch(
+            { 4, ::paperbox::internal::protocol::AnnotationModifyRequest { { 0, handle, unsafe, false } } });
         QVERIFY(rejectedModify.error);
         QCOMPARE(rejectedModify.error->code, ::paperbox::model::ErrorCode::InvalidRequest);
 
@@ -2327,16 +2400,16 @@ class TestDocument : public QObject {
 
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ::paperbox::worker::runtime::CommandService service({});
+        ::paperbox::worker::runtime::CommandService service({ });
         const auto opened = service.openFdResponse(1, ::dup(file.handle()), "lines.pdf");
         QVERIFY2(!opened.error, opened.error ? opened.error->message.c_str() : "");
 
         const auto lineCount = [&]() -> std::ptrdiff_t {
             const auto annotations = service.document()->extractAnnotations(0, nullptr);
-            return std::count_if(annotations.begin(), annotations.end(),
-                                 [](const ::paperbox::model::Annotation& value) {
-                                     return value.subtype == ::paperbox::model::AnnotationType::Line;
-                                 });
+            return std::count_if(
+                annotations.begin(), annotations.end(), [](const ::paperbox::model::Annotation& value) {
+                    return value.subtype == ::paperbox::model::AnnotationType::Line;
+                });
         };
 
         ::paperbox::model::Annotation line;
@@ -2347,17 +2420,18 @@ class TestDocument : public QObject {
         line.y1 = .5;
 
         // Zero and one points both lack geometry and must not create anything.
-        const auto emptyAdd = service.dispatch({2, ::paperbox::internal::protocol::AnnotationAddRequest{0, line}});
+        const auto emptyAdd = service.dispatch({ 2, ::paperbox::internal::protocol::AnnotationAddRequest { 0, line } });
         QVERIFY(emptyAdd.error);
-        line.extras.points.push_back({.1, .1});
-        const auto singleAdd = service.dispatch({3, ::paperbox::internal::protocol::AnnotationAddRequest{0, line}});
+        line.extras.points.push_back({ .1, .1 });
+        const auto singleAdd =
+            service.dispatch({ 3, ::paperbox::internal::protocol::AnnotationAddRequest { 0, line } });
         QVERIFY(singleAdd.error);
         QCOMPARE(lineCount(), std::ptrdiff_t(0));
 
         // A two-point line is accepted, but degrading it to one point fails and
         // leaves the original two-point geometry intact.
-        line.extras.points.push_back({.5, .5});
-        const auto added = service.dispatch({4, ::paperbox::internal::protocol::AnnotationAddRequest{0, line}});
+        line.extras.points.push_back({ .5, .5 });
+        const auto added = service.dispatch({ 4, ::paperbox::internal::protocol::AnnotationAddRequest { 0, line } });
         QVERIFY2(!added.error, added.error ? added.error->message.c_str() : "");
         const auto handle = std::get<::paperbox::internal::protocol::AnnotationResponse>(added.payload).handle;
         QVERIFY(!handle.value.empty());
@@ -2366,7 +2440,7 @@ class TestDocument : public QObject {
         auto degenerate = line;
         degenerate.extras.points.pop_back();
         const auto rejectedModify = service.dispatch(
-            {5, ::paperbox::internal::protocol::AnnotationModifyRequest{{0, handle, degenerate, true}}});
+            { 5, ::paperbox::internal::protocol::AnnotationModifyRequest { { 0, handle, degenerate, true } } });
         QVERIFY(rejectedModify.error);
 
         std::string error;
@@ -2388,10 +2462,12 @@ class TestDocument : public QObject {
         QFETCH(QByteArray, color);
         QTemporaryDir directory;
         const auto path = directory.filePath("annotation-colors.pdf");
-        QVERIFY(writePdfObjects(path, {"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                                       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>",
-                                       "<< /Type /Annot /Subtype /Square /Rect [10 10 100 100] /CA 0.5 /C [" + color +
-                                           "] /IC [" + color + "] >>"}));
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>",
+                                  "<< /Type /Annot /Subtype /Square /Rect [10 10 100 100] /CA 0.5 /C [" + color
+                                      + "] /IC [" + color + "] >>" }));
         QFile source(path);
         QVERIFY(source.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument document;
@@ -2444,7 +2520,7 @@ class TestDocument : public QObject {
         annotation.subtype = static_cast<::paperbox::model::AnnotationType>(subtype);
         annotation.x0 = annotation.y0 = .1;
         annotation.x1 = annotation.y1 = .5;
-        annotation.extras.points = {{.1, .1}, {.5, .5}, {.1, .5}};
+        annotation.extras.points = { { .1, .1 }, { .5, .5 }, { .1, .5 } };
         annotation.extras.points.resize(static_cast<std::size_t>(vertices));
         std::int32_t object = -1;
         QCOMPARE(document.addAnnotation(0, annotation, &object, &error), accepted);
@@ -2529,17 +2605,19 @@ class TestDocument : public QObject {
         ::paperbox::model::SigningResult signingResult = ::paperbox::model::SigningResult::Success;
         unsigned callbackCount = 0;
         QVERIFY(!document.signFd(
-            {.page = 0,
-             .rectangle = {.1, .1, .5, .3},
-             .certificateNickname = "test-certificate",
-             .certificateSubjectCommonName = "Test Signer",
-             .existingFieldObjectNumber = existingField ? fields.front().objectNumber : -1,
-             .appearance = {}},
+            { .page = 0,
+              .rectangle = { .1, .1, .5, .3 },
+              .certificateNickname = "test-certificate",
+              .certificateSubjectCommonName = "Test Signer",
+              .existingFieldObjectNumber = existingField ? fields.front().objectNumber : -1,
+              .appearance = { } },
             [&](const std::array<std::uint8_t, 32>&, const std::string&) -> ::paperbox::CmsResult {
                 ++callbackCount;
                 throw std::runtime_error("test callback failure");
             },
-            outputFd, &signingResult, &error));
+            outputFd,
+            &signingResult,
+            &error));
         QCOMPARE(signingResult, ::paperbox::model::SigningResult::GenericError);
         QVERIFY(!error.empty());
         QVERIFY(::fcntl(outputFd, F_GETFD) == -1);
@@ -2562,8 +2640,8 @@ class TestDocument : public QObject {
     void deferredQueueBounds()
     {
         // Frame-count bound + recovery
-        ::paperbox::worker::runtime::CommandService service({});
-        std::vector<std::byte> payload(1024, std::byte{0x42});
+        ::paperbox::worker::runtime::CommandService service({ });
+        std::vector<std::byte> payload(1024, std::byte { 0x42 });
 
         for (std::size_t i = 0; i < ::paperbox::worker::runtime::MaxDeferredFrames; ++i) {
             QVERIFY(service.deferIncoming(payload));
@@ -2579,9 +2657,9 @@ class TestDocument : public QObject {
         QVERIFY(service.deferIncoming(payload));
 
         // FIFO order on an independent service
-        ::paperbox::worker::runtime::CommandService fifo({});
-        const std::vector<std::byte> first(3, std::byte{0x01});
-        const std::vector<std::byte> second(5, std::byte{0x02});
+        ::paperbox::worker::runtime::CommandService fifo({ });
+        const std::vector<std::byte> first(3, std::byte { 0x01 });
+        const std::vector<std::byte> second(5, std::byte { 0x02 });
         QVERIFY(fifo.deferIncoming(first));
         QVERIFY(fifo.deferIncoming(second));
 
@@ -2594,7 +2672,7 @@ class TestDocument : public QObject {
         QVERIFY(!fifo.takeDeferredIncoming().has_value());
 
         // Byte bound
-        std::vector<std::byte> oversized(::paperbox::worker::runtime::MaxDeferredBytes + 1, std::byte{0x03});
+        std::vector<std::byte> oversized(::paperbox::worker::runtime::MaxDeferredBytes + 1, std::byte { 0x03 });
         QVERIFY(!fifo.deferIncoming(std::move(oversized)));
     }
 
@@ -2670,7 +2748,9 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(path).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) {}
+        fz_catch(ctx)
+        {
+        }
         fz_drop_context(ctx);
 
         QFile file(path);
@@ -2731,10 +2811,10 @@ class TestDocument : public QObject {
                                       << false;
         QTest::newRow("literal-time-whitespace")
             << QByteArray(" AFTime_FormatEx ( 'h:MM tt' ) ") << QByteArray("h:MM tt") << 1 << true;
-        const QList<QByteArray> dateFormats{"m/d",         "m/d/yy",       "mm/dd/yy",       "mm/yy",       "d-mmm",
-                                            "d-mmm-yy",    "dd-mm-yy",     "yy-mm-dd",       "mmm-yy",      "mmmm-yy",
-                                            "mmm d, yyyy", "mmmm d, yyyy", "m/d/yy h:MM tt", "m/d/yy HH:MM"};
-        const QList<QByteArray> timeFormats{"HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"};
+        const QList<QByteArray> dateFormats { "m/d",         "m/d/yy",       "mm/dd/yy",       "mm/yy",       "d-mmm",
+                                              "d-mmm-yy",    "dd-mm-yy",     "yy-mm-dd",       "mmm-yy",      "mmmm-yy",
+                                              "mmm d, yyyy", "mmmm d, yyyy", "m/d/yy h:MM tt", "m/d/yy HH:MM" };
+        const QList<QByteArray> timeFormats { "HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt" };
         for (int index = 0; index < dateFormats.size(); ++index) {
             const QByteArray script = "AFDate_Format(" + QByteArray::number(index) + ");";
             QTest::newRow(script.constData()) << script << dateFormats[index] << 0 << false;
@@ -2743,10 +2823,17 @@ class TestDocument : public QObject {
             const QByteArray script = " AFTime_Format ( " + QByteArray::number(index) + " ) ";
             QTest::newRow(script.constData()) << script << timeFormats[index] << 1 << true;
         }
-        for (const auto& function : {QByteArray("AFDate_Format"), QByteArray("AFTime_Format")}) {
-            for (const auto& argument : {QByteArray("-1"), QByteArray("14"), QByteArray("999999999999999999999"),
-                                         QByteArray("'0'"), QByteArray("0.0"), QByteArray("1+1"), QByteArray("010"),
-                                         QByteArray("+1"), QByteArray("index"), QByteArray()}) {
+        for (const auto& function : { QByteArray("AFDate_Format"), QByteArray("AFTime_Format") }) {
+            for (const auto& argument : { QByteArray("-1"),
+                                          QByteArray("14"),
+                                          QByteArray("999999999999999999999"),
+                                          QByteArray("'0'"),
+                                          QByteArray("0.0"),
+                                          QByteArray("1+1"),
+                                          QByteArray("010"),
+                                          QByteArray("+1"),
+                                          QByteArray("index"),
+                                          QByteArray() }) {
                 const QByteArray script = function + "(" + argument + ");";
                 QTest::newRow(script.constData()) << script << QByteArray() << 0 << false;
             }
@@ -2767,13 +2854,15 @@ class TestDocument : public QObject {
         }
         QTest::newRow("utf16le-string") << utf16le << QByteArray("yyyy/mm/dd") << 0 << false;
         QTest::newRow("corrupt-stream") << QByteArray("invalid compressed stream") << QByteArray() << 2 << false;
-        for (const auto& script :
-             {QByteArray("// AFDate_FormatEx(\"yyyy/mm/dd\");"),
-              QByteArray("var s = 'AFDate_FormatEx(\"yyyy/mm/dd\");';"), QByteArray("AFDate_FormatEx(pattern);"),
-              QByteArray("AFDate_FormatEx(\"yyyy/mm/dd\", extra);"),
-              QByteArray("AFDate_FormatEx(\"yyyy/mm/dd\"); other();"), QByteArray("AFDate_FormatEx(\"\");"),
-              QByteArray("AFDate_FormatEx(\"yyyy/mm/dd)"), QByteArray("AFDate_FormatEx(\"yyyy\\nmm\\ndd\");"),
-              QByteArray("AFDate_FormatEx(\"") + QByteArray(129, 'd') + "\");"}) {
+        for (const auto& script : { QByteArray("// AFDate_FormatEx(\"yyyy/mm/dd\");"),
+                                    QByteArray("var s = 'AFDate_FormatEx(\"yyyy/mm/dd\");';"),
+                                    QByteArray("AFDate_FormatEx(pattern);"),
+                                    QByteArray("AFDate_FormatEx(\"yyyy/mm/dd\", extra);"),
+                                    QByteArray("AFDate_FormatEx(\"yyyy/mm/dd\"); other();"),
+                                    QByteArray("AFDate_FormatEx(\"\");"),
+                                    QByteArray("AFDate_FormatEx(\"yyyy/mm/dd)"),
+                                    QByteArray("AFDate_FormatEx(\"yyyy\\nmm\\ndd\");"),
+                                    QByteArray("AFDate_FormatEx(\"") + QByteArray(129, 'd') + "\");" }) {
             QTest::newRow(script.constData()) << script << QByteArray() << 0 << false;
         }
         QTest::newRow("oversized-string") << (call + QByteArray(4096, ' ')) << QByteArray() << 0 << false;
@@ -2791,17 +2880,18 @@ class TestDocument : public QObject {
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("date-format.pdf");
         const QByteArray action("/AA << /F 6 0 R >> ");
-        const QList<QByteArray> objects{
+        const QList<QByteArray> objects {
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [5 0 R] >>",
             "<< /FT /Tx /T (Date) /TU (Existing tooltip) /Kids [5 0 R] " + (inherited ? action : QByteArray()) + ">>",
-            "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P 3 0 R /Rect [10 10 150 30] " +
-                (inherited ? QByteArray() : action) + ">>",
+            "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P 3 0 R /Rect [10 10 150 30] "
+                + (inherited ? QByteArray() : action) + ">>",
             "<< /S /JavaScript /JS 7 0 R >>",
-            storage != 0 ? "<< /Length " + QByteArray::number(script.size()) +
-                               (storage == 2 ? " /Filter /FlateDecode" : "") + " >>\nstream\n" + script + "\nendstream"
-                         : "<" + script.toHex() + ">"};
+            storage != 0 ? "<< /Length " + QByteArray::number(script.size())
+                    + (storage == 2 ? " /Filter /FlateDecode" : "") + " >>\nstream\n" + script + "\nendstream"
+                         : "<" + script.toHex() + ">"
+        };
         QVERIFY(writePdfObjects(path, objects));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -2852,7 +2942,9 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(path).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) {}
+        fz_catch(ctx)
+        {
+        }
         fz_drop_context(ctx);
 
         QFile file(path);
@@ -2862,7 +2954,8 @@ class TestDocument : public QObject {
         ::paperbox::worker::engine::PdfDocument doc;
         QVERIFY(doc.openFd(::dup(file.handle()), "oversized_form.pdf", &error));
         fz_set_warning_callback(
-            doc.context(), [](void* user, const char* message) { *static_cast<std::string*>(user) += message; },
+            doc.context(),
+            [](void* user, const char* message) { *static_cast<std::string*>(user) += message; },
             &warnings);
         const auto details = doc.pageDetails(0, &error);
         QVERIFY2(warnings.find("UNHANDLED EXCEPTION") == std::string::npos, warnings.c_str());
@@ -2910,7 +3003,9 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(path).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) {}
+        fz_catch(ctx)
+        {
+        }
         fz_drop_context(ctx);
 
         QFile file(path);
@@ -2927,8 +3022,8 @@ class TestDocument : public QObject {
         // 5 UTF-8 multibyte characters (15 bytes total) must succeed
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
         const std::string validUtf8 = "你好世界！"; // 5 characters (3 bytes each)
-        QVERIFY(doc.updateFormField(0, field.pdfObjectNumber, ::paperbox::model::FormTextValue{validUtf8}, &mutations,
-                                    &error));
+        QVERIFY(doc.updateFormField(
+            0, field.pdfObjectNumber, ::paperbox::model::FormTextValue { validUtf8 }, &mutations, &error));
         const auto mutation = std::find_if(mutations.begin(), mutations.end(), [&](const auto& item) {
             return item.objectNumber == field.pdfObjectNumber;
         });
@@ -2940,8 +3035,8 @@ class TestDocument : public QObject {
         // 6 characters (18 bytes) must be rejected
         mutations.clear();
         const std::string invalidUtf8 = "你好世界！！"; // 6 characters
-        QVERIFY(!doc.updateFormField(0, field.pdfObjectNumber, ::paperbox::model::FormTextValue{invalidUtf8},
-                                     &mutations, &error));
+        QVERIFY(!doc.updateFormField(
+            0, field.pdfObjectNumber, ::paperbox::model::FormTextValue { invalidUtf8 }, &mutations, &error));
         QVERIFY(QString::fromStdString(error).contains(QStringLiteral("maximum length")));
     }
 
@@ -2949,8 +3044,8 @@ class TestDocument : public QObject {
     {
         QTest::addColumn<QString>("operation");
         QTest::addColumn<QString>("failure");
-        const std::array operations{"update", "reset", "click"};
-        const std::array failures{"closed", "missing-widget", "wrong-page", "field-read-only", "annot-read-only"};
+        const std::array operations { "update", "reset", "click" };
+        const std::array failures { "closed", "missing-widget", "wrong-page", "field-read-only", "annot-read-only" };
         for (const auto* operation : operations) {
             for (const auto* failure : failures) {
                 const auto name = QByteArray(operation) + '-' + failure;
@@ -2973,18 +3068,18 @@ class TestDocument : public QObject {
         std::string error;
         if (failure != "closed") {
             const bool button = operation != "update";
-            const int fieldFlags = (button ? PDF_BTN_FIELD_IS_PUSHBUTTON : 0) |
-                                   (failure == "field-read-only" ? PDF_FIELD_IS_READ_ONLY : 0);
+            const int fieldFlags = (button ? PDF_BTN_FIELD_IS_PUSHBUTTON : 0)
+                | (failure == "field-read-only" ? PDF_FIELD_IS_READ_ONLY : 0);
             const int annotationFlags = failure == "annot-read-only" ? PDF_ANNOT_IS_READ_ONLY : 0;
             QVERIFY(writePdfObjects(file.fileName(),
-                                    {"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>",
-                                     "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
-                                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
-                                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] >>",
-                                     "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [10 10 90 30] /F " +
-                                         QByteArray::number(annotationFlags) + " >>",
-                                     "<< /T (Target) /FT /" + QByteArray(button ? "Btn" : "Tx") + " /Ff " +
-                                         QByteArray::number(fieldFlags) + " /V (original) /Kids [5 0 R] >>"}));
+                                    { "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>",
+                                      "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
+                                      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+                                      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] >>",
+                                      "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [10 10 90 30] /F "
+                                          + QByteArray::number(annotationFlags) + " >>",
+                                      "<< /T (Target) /FT /" + QByteArray(button ? "Btn" : "Tx") + " /Ff "
+                                          + QByteArray::number(fieldFlags) + " /V (original) /Kids [5 0 R] >>" }));
             QVERIFY(file.open(QIODevice::ReadOnly));
             QVERIFY2(document.openFd(::dup(file.handle()), "mutation-targets.pdf", &error), error.c_str());
             if (operation == "click" && !TEST_FORM_JAVASCRIPT)
@@ -2996,18 +3091,17 @@ class TestDocument : public QObject {
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
         bool accepted = false;
         if (operation == "update") {
-            accepted = document.updateFormField(page, objectNumber, ::paperbox::model::FormTextValue{"changed"},
-                                                &mutations, &error);
+            accepted = document.updateFormField(
+                page, objectNumber, ::paperbox::model::FormTextValue { "changed" }, &mutations, &error);
         } else if (operation == "reset") {
             accepted = document.resetForm(page, objectNumber, &mutations, &error);
         } else {
             accepted = document.clickFormButton(page, objectNumber, &mutations, &error);
         }
         QVERIFY(!accepted);
-        const std::string expectedError = failure == "closed" ? "document is not open"
-                                          : failure == "missing-widget" || failure == "wrong-page"
-                                              ? "widget object not found on page"
-                                              : "form field is read-only";
+        const std::string expectedError = failure == "closed"        ? "document is not open"
+            : failure == "missing-widget" || failure == "wrong-page" ? "widget object not found on page"
+                                                                     : "form field is read-only";
         QCOMPARE(error, expectedError);
         QVERIFY(mutations.empty());
         if (failure != "closed") {
@@ -3042,26 +3136,27 @@ class TestDocument : public QObject {
         // Three pages: an edited widget, an optional sibling of the same
         // logical field, and a page without fields. Extras exercise extraction
         // parity with annotations, links, signatures, and a push button present.
-        const QList<QByteArray> objects{
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R " + QByteArray(extras ? "11 0 R 12 0 R" : "") +
-                "] /DR << /Font << /Helv 14 0 R >> >> >> >>",
+        const QList<QByteArray> objects {
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R " + QByteArray(extras ? "11 0 R 12 0 R" : "")
+                + "] /DR << /Font << /Helv 14 0 R >> >> >> >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R /Annots [6 0 R " +
-                QByteArray(extras ? "9 0 R 10 0 R 11 0 R 12 0 R" : "") + "] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R /Annots [" +
-                QByteArray(shared ? "7 0 R" : "") + "] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R " +
-                QByteArray(malformedAnnots ? "/Annots 42" : "") + " >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R /Annots [6 0 R "
+                + QByteArray(extras ? "9 0 R 10 0 R 11 0 R 12 0 R" : "") + "] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R /Annots ["
+                + QByteArray(shared ? "7 0 R" : "") + "] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 13 0 R "
+                + QByteArray(malformedAnnots ? "/Annots 42" : "") + " >>",
             "<< /Type /Annot /Subtype /Widget /Parent 8 0 R /P 3 0 R /Rect [10 10 90 30] >>",
             "<< /Type /Annot /Subtype /Widget /Parent 8 0 R /P 4 0 R /Rect [10 10 90 30] >>",
-            "<< /FT /Tx /T (Shared) /V (initial) /DA (/Helv 10 Tf 0 g) /Kids [6 0 R " +
-                QByteArray(shared ? "7 0 R" : "") + "] >>",
+            "<< /FT /Tx /T (Shared) /V (initial) /DA (/Helv 10 Tf 0 g) /Kids [6 0 R "
+                + QByteArray(shared ? "7 0 R" : "") + "] >>",
             "<< /Type /Annot /Subtype /Text /Rect [10 40 30 60] /Contents (note) >>",
             "<< /Type /Annot /Subtype /Link /Rect [40 40 60 60] /A << /S /URI /URI (https://example.com) >> >>",
             "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature) /P 3 0 R /Rect [10 65 40 85] >>",
             "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (Button) /P 3 0 R /Rect [50 65 90 85] >>",
             "<< /Length 0 >>\nstream\n\nendstream",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"};
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+        };
         QByteArray data("%PDF-1.7\n");
         QByteArray xref("0000000000 65535 f \n");
         for (qsizetype i = 0; i < objects.size(); ++i) {
@@ -3069,8 +3164,8 @@ class TestDocument : public QObject {
             data += QByteArray::number(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
         }
         const auto xrefOffset = data.size();
-        data += "xref\n0 15\n" + xref + "trailer\n<< /Size 15 /Root 1 0 R >>\nstartxref\n" +
-                QByteArray::number(xrefOffset) + "\n%%EOF\n";
+        data += "xref\n0 15\n" + xref + "trailer\n<< /Size 15 /Root 1 0 R >>\nstartxref\n"
+            + QByteArray::number(xrefOffset) + "\n%%EOF\n";
         QFile file(dir.filePath(QStringLiteral("mutations.pdf")));
         QVERIFY(file.open(QIODevice::ReadWrite));
         QCOMPARE(file.write(data), data.size());
@@ -3082,10 +3177,12 @@ class TestDocument : public QObject {
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
         auto* context = document.context();
         auto* native = document.document();
+
         struct PageLoads {
             fz_document_load_page_fn* load;
-            std::array<int, 3> counts{};
-        } pageLoads{native->load_page};
+            std::array<int, 3> counts { };
+        } pageLoads { native->load_page };
+
         {
             auto* previousUser = fz_user_context(context);
             fz_set_user_context(context, &pageLoads);
@@ -3098,7 +3195,7 @@ class TestDocument : public QObject {
                 ++loads->counts.at(static_cast<std::size_t>(page));
                 return loads->load(ctx, doc, chapter, page);
             };
-            QVERIFY2(document.updateFormField(0, 6, ::paperbox::model::FormTextValue{"updated"}, &mutations, &error),
+            QVERIFY2(document.updateFormField(0, 6, ::paperbox::model::FormTextValue { "updated" }, &mutations, &error),
                      error.c_str());
         }
         QCOMPARE(pageLoads.counts[1] > 0, shared);
@@ -3145,19 +3242,21 @@ class TestDocument : public QObject {
 
         auto details = doc.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto quantity = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                           [](const auto& field) { return field.partialName == "Quantity"; });
+        const auto quantity = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Quantity";
+        });
         QVERIFY(quantity != details.formFields.end());
 
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(doc.updateFormField(0, quantity->pdfObjectNumber, ::paperbox::model::FormTextValue{"4"}, &mutations,
-                                     &error),
+        QVERIFY2(doc.updateFormField(
+                     0, quantity->pdfObjectNumber, ::paperbox::model::FormTextValue { "4" }, &mutations, &error),
                  error.c_str());
 
         details = doc.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        auto total = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                  [](const auto& field) { return field.partialName == "Total"; });
+        auto total = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Total";
+        });
         QVERIFY(total != details.formFields.end());
         QCOMPARE(total->text, std::string("71.82"));
         const auto totalMutation = std::find_if(mutations.begin(), mutations.end(), [&](const auto& mutation) {
@@ -3168,17 +3267,19 @@ class TestDocument : public QObject {
         QVERIFY(totalValue);
         QCOMPARE(totalValue->text, total->text);
 
-        const auto discount = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                           [](const auto& field) { return field.partialName == "DiscountPercent"; });
+        const auto discount = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "DiscountPercent";
+        });
         QVERIFY(discount != details.formFields.end());
-        QVERIFY2(doc.updateFormField(0, discount->pdfObjectNumber, ::paperbox::model::FormTextValue{"101"}, &mutations,
-                                     &error),
+        QVERIFY2(doc.updateFormField(
+                     0, discount->pdfObjectNumber, ::paperbox::model::FormTextValue { "101" }, &mutations, &error),
                  error.c_str());
 
         details = doc.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        total = std::find_if(details.formFields.begin(), details.formFields.end(),
-                             [](const auto& field) { return field.partialName == "Total"; });
+        total = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Total";
+        });
         QVERIFY(total != details.formFields.end());
         QCOMPARE(total->text, std::string("Invalid input"));
     }
@@ -3205,8 +3306,9 @@ class TestDocument : public QObject {
 
         auto details = doc.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        auto button = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                   [](const auto& field) { return field.partialName == "IncrementButton"; });
+        auto button = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "IncrementButton";
+        });
         QVERIFY(button != details.formFields.end());
         QCOMPARE(button->pushButtonAction, ::paperbox::model::FormPushButtonAction::JavaScript);
 
@@ -3215,8 +3317,9 @@ class TestDocument : public QObject {
 
         details = doc.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto counter = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                          [](const auto& field) { return field.partialName == "Counter"; });
+        const auto counter = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Counter";
+        });
         QVERIFY(counter != details.formFields.end());
         QCOMPARE(counter->text, std::string("1"));
 
@@ -3233,7 +3336,8 @@ class TestDocument : public QObject {
                  error.c_str());
         const auto reopenedDetails = reopened.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto reopenedCounter = std::find_if(reopenedDetails.formFields.begin(), reopenedDetails.formFields.end(),
+        const auto reopenedCounter = std::find_if(reopenedDetails.formFields.begin(),
+                                                  reopenedDetails.formFields.end(),
                                                   [](const auto& field) { return field.partialName == "Counter"; });
         QVERIFY(reopenedCounter != reopenedDetails.formFields.end());
         QCOMPARE(reopenedCounter->text, std::string("1"));
@@ -3258,17 +3362,19 @@ class TestDocument : public QObject {
 
         const auto details = doc.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto flag = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                       [](const auto& field) { return field.partialName == "Flag"; });
-        const auto counter = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                          [](const auto& field) { return field.partialName == "Counter"; });
+        const auto flag = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Flag";
+        });
+        const auto counter = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Counter";
+        });
         QVERIFY(flag != details.formFields.end());
         QVERIFY(counter != details.formFields.end());
 
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(
-            doc.updateFormField(0, flag->pdfObjectNumber, ::paperbox::model::FormCheckValue{true}, &mutations, &error),
-            error.c_str());
+        QVERIFY2(doc.updateFormField(
+                     0, flag->pdfObjectNumber, ::paperbox::model::FormCheckValue { true }, &mutations, &error),
+                 error.c_str());
         const auto changedCounter = std::find_if(mutations.begin(), mutations.end(), [&](const auto& mutation) {
             return mutation.objectNumber == counter->pdfObjectNumber;
         });
@@ -3278,7 +3384,8 @@ class TestDocument : public QObject {
         QCOMPARE(changedText->text, std::string("checkbox-up"));
 
         const auto updatedDetails = doc.pageDetails(0, &error);
-        const auto button = std::find_if(updatedDetails.formFields.begin(), updatedDetails.formFields.end(),
+        const auto button = std::find_if(updatedDetails.formFields.begin(),
+                                         updatedDetails.formFields.end(),
                                          [](const auto& f) { return f.partialName == "ThrowingButton"; });
         QVERIFY(button != updatedDetails.formFields.end());
         QVERIFY2(doc.clickFormButton(0, button->pdfObjectNumber, &mutations, &error), error.c_str());
@@ -3321,12 +3428,13 @@ class TestDocument : public QObject {
         QVERIFY(radio != details.formFields.end());
 
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY2(doc.updateFormField(0, checkbox->pdfObjectNumber, ::paperbox::model::FormCheckValue{true}, &mutations,
-                                     &error),
+        QVERIFY2(doc.updateFormField(
+                     0, checkbox->pdfObjectNumber, ::paperbox::model::FormCheckValue { true }, &mutations, &error),
                  error.c_str());
         details = doc.pageDetails(0, &error);
-        auto log = std::find_if(details.formFields.begin(), details.formFields.end(),
-                                [](const auto& field) { return field.partialName == "Log"; });
+        auto log = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Log";
+        });
         QVERIFY(log != details.formFields.end());
         QCOMPARE(log->text, std::string("checkbox"));
 
@@ -3334,12 +3442,13 @@ class TestDocument : public QObject {
             return field.type == ::paperbox::model::FormFieldType::RadioButton && field.onState == "Second";
         });
         QVERIFY(radio != details.formFields.end());
-        QVERIFY2(
-            doc.updateFormField(0, radio->pdfObjectNumber, ::paperbox::model::FormCheckValue{true}, &mutations, &error),
-            error.c_str());
+        QVERIFY2(doc.updateFormField(
+                     0, radio->pdfObjectNumber, ::paperbox::model::FormCheckValue { true }, &mutations, &error),
+                 error.c_str());
         details = doc.pageDetails(0, &error);
-        log = std::find_if(details.formFields.begin(), details.formFields.end(),
-                           [](const auto& field) { return field.partialName == "Log"; });
+        log = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
+            return field.partialName == "Log";
+        });
         QVERIFY(log != details.formFields.end());
         QCOMPARE(log->text, std::string("radio"));
 
@@ -3383,7 +3492,8 @@ class TestDocument : public QObject {
                 pdf_dict_put_int(ctx, object, PDF_NAME(Ff), flags);
                 pdf_dict_put_text_string(ctx, object, PDF_NAME(T), name);
                 pdf_obj* options = pdf_new_array(ctx, pdfDoc, 3);
-                for (const auto& option : {std::pair{"One", "1"}, std::pair{"Two", "2"}, std::pair{"Three", "3"}}) {
+                for (const auto& option :
+                     { std::pair { "One", "1" }, std::pair { "Two", "2" }, std::pair { "Three", "3" } }) {
                     pdf_obj* pair = pdf_new_array(ctx, pdfDoc, 2);
                     pdf_array_push_drop(ctx, pair, pdf_new_text_string(ctx, option.first));
                     pdf_array_push_drop(ctx, pair, pdf_new_text_string(ctx, option.second));
@@ -3406,7 +3516,10 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(sourcePath).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) { QFAIL(fz_caught_message(ctx)); }
+        fz_catch(ctx)
+        {
+            QFAIL(fz_caught_message(ctx));
+        }
         fz_drop_context(ctx);
 
         QFile sourceFile(sourcePath);
@@ -3416,9 +3529,11 @@ class TestDocument : public QObject {
         QVERIFY2(document.openFd(::dup(sourceFile.handle()), "choices.pdf", &error), error.c_str());
         const auto initial = document.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto listField = std::find_if(initial.formFields.begin(), initial.formFields.end(),
+        const auto listField = std::find_if(initial.formFields.begin(),
+                                            initial.formFields.end(),
                                             [](const auto& field) { return field.partialName == "MultiList"; });
-        const auto comboField = std::find_if(initial.formFields.begin(), initial.formFields.end(),
+        const auto comboField = std::find_if(initial.formFields.begin(),
+                                             initial.formFields.end(),
                                              [](const auto& field) { return field.partialName == "EditableCombo"; });
         QVERIFY(listField != initial.formFields.end());
         QVERIFY(comboField != initial.formFields.end());
@@ -3426,10 +3541,10 @@ class TestDocument : public QObject {
         QVERIFY(comboField->editableCombo);
 
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY(document.updateFormField(0, listField->pdfObjectNumber, ::paperbox::model::FormChoiceSelection{{0, 2}},
-                                         &mutations, &error));
-        QVERIFY(document.updateFormField(0, comboField->pdfObjectNumber,
-                                         ::paperbox::model::FormChoiceCustomText{"Custom"}, &mutations, &error));
+        QVERIFY(document.updateFormField(
+            0, listField->pdfObjectNumber, ::paperbox::model::FormChoiceSelection { { 0, 2 } }, &mutations, &error));
+        QVERIFY(document.updateFormField(
+            0, comboField->pdfObjectNumber, ::paperbox::model::FormChoiceCustomText { "Custom" }, &mutations, &error));
 
         const int outputFd = ::open(savedPath.toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(outputFd >= 0);
@@ -3441,14 +3556,16 @@ class TestDocument : public QObject {
         QVERIFY2(reopened.openFd(::dup(savedFile.handle()), "choices-saved.pdf", &error), error.c_str());
         const auto persisted = reopened.pageDetails(0, &error);
         QVERIFY2(error.empty(), error.c_str());
-        const auto persistedList = std::find_if(persisted.formFields.begin(), persisted.formFields.end(),
+        const auto persistedList = std::find_if(persisted.formFields.begin(),
+                                                persisted.formFields.end(),
                                                 [](const auto& field) { return field.partialName == "MultiList"; });
         const auto persistedCombo =
-            std::find_if(persisted.formFields.begin(), persisted.formFields.end(),
-                         [](const auto& field) { return field.partialName == "EditableCombo"; });
+            std::find_if(persisted.formFields.begin(), persisted.formFields.end(), [](const auto& field) {
+                return field.partialName == "EditableCombo";
+            });
         QVERIFY(persistedList != persisted.formFields.end());
         QVERIFY(persistedCombo != persisted.formFields.end());
-        QCOMPARE(persistedList->currentChoices, std::vector<int>({0, 2}));
+        QCOMPARE(persistedList->currentChoices, std::vector<int>({ 0, 2 }));
         QVERIFY(persistedCombo->currentChoices.empty());
         QCOMPARE(persistedCombo->text, std::string("Custom"));
     }
@@ -3475,21 +3592,22 @@ class TestDocument : public QObject {
         const auto path = directory.filePath("shared-choice.pdf");
         const QByteArray appearance("BT /Helv 10 Tf 2 5 Td (Old) Tj ET\n");
         const QByteArray stream = "<< /Type /XObject /Subtype /Form /BBox [0 0 80 20] "
-                                  "/Resources << /Font << /Helv 10 0 R >> >> /Length " +
-                                  QByteArray::number(appearance.size()) + " >>\nstream\n" + appearance + "endstream";
-        QList<QByteArray> objects{
+                                  "/Resources << /Font << /Helv 10 0 R >> >> /Length "
+            + QByteArray::number(appearance.size()) + " >>\nstream\n" + appearance + "endstream";
+        QList<QByteArray> objects {
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R] /DR << /Font << /Helv 10 0 R >> >> >> >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Annots [5 0 R] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Annots [" +
-                QByteArray(deepSignature ? "11 0 R " : "") + "6 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Annots ["
+                + QByteArray(deepSignature ? "11 0 R " : "") + "6 0 R] >>",
             "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 3 0 R /Rect [10 10 90 30] /AP << /N 8 0 R >> >>",
             "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 4 0 R /Rect [10 10 90 30] /AP << /N 9 0 R >> >>",
             "<< /T (SharedChoice) /FT /Ch /Ff 131072 /V (Old) /I [0] /Opt [(Old) (New)] "
             "/DA (/Helv 10 Tf 0 g) /Kids [5 0 R 6 0 R] >>",
             stream,
             stream,
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"};
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+        };
         if (deepSignature) {
             // Signatures are outside form mutation extraction. Their hierarchy
             // must not block appearance refresh for unrelated choice widgets.
@@ -3534,16 +3652,17 @@ class TestDocument : public QObject {
             }
             return result;
         };
-        for (int selection : {1, 0, -1, 1}) {
-            const std::vector<int> indices = selection >= 0 ? std::vector<int>{selection} : std::vector<int>{};
+        for (int selection : { 1, 0, -1, 1 }) {
+            const std::vector<int> indices = selection >= 0 ? std::vector<int> { selection } : std::vector<int> { };
             std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-            QVERIFY2(doc.updateFormField(editedPage, 5 + editedPage, ::paperbox::model::FormChoiceSelection{indices},
-                                         &mutations, &error),
-                     error.c_str());
+            QVERIFY2(
+                doc.updateFormField(
+                    editedPage, 5 + editedPage, ::paperbox::model::FormChoiceSelection { indices }, &mutations, &error),
+                error.c_str());
             QCOMPARE(mutations.size(), 2u);
-            const QString expected = selection == 1   ? QStringLiteral("New")
-                                     : selection == 0 ? QStringLiteral("Old")
-                                                      : QString();
+            const QString expected = selection == 1 ? QStringLiteral("New")
+                : selection == 0                    ? QStringLiteral("Old")
+                                                    : QString();
             for (int page = 0; page < 2; ++page) {
                 const auto details = doc.pageDetails(page, &error);
                 QVERIFY2(error.empty(), error.c_str());
@@ -3619,16 +3738,16 @@ class TestDocument : public QObject {
         const QString path = directory.filePath("autosize.pdf");
         QVERIFY(writePdfObjects(
             path,
-            {"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 6 0 R >> >> >> >>",
-             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [4 0 R] >>",
-             "<< /Type /Annot /Subtype /Widget /FT /Tx /T (TestField) /Rect [50 50 " +
-                 QByteArray::number(50 + fieldWidth) + " " + QByteArray::number(50 + fieldHeight) + "] /F 4 /Ff " +
-                 QByteArray::number(multiline ? PDF_TX_FIELD_IS_MULTILINE : 0) + " /DA (/Helv " +
-                 QByteArray::number(fontSize) + " Tf 0 g) /AP << /N 5 0 R >> >>",
-             "<< /Type /XObject /Subtype /Form /BBox [0 0 " + QByteArray::number(fieldWidth) + " " +
-                 QByteArray::number(fieldHeight) + "] /Resources << >> /Length 0 >>\nstream\nendstream",
-             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"}));
+            { "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 6 0 R >> >> >> >>",
+              "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [4 0 R] >>",
+              "<< /Type /Annot /Subtype /Widget /FT /Tx /T (TestField) /Rect [50 50 "
+                  + QByteArray::number(50 + fieldWidth) + " " + QByteArray::number(50 + fieldHeight) + "] /F 4 /Ff "
+                  + QByteArray::number(multiline ? PDF_TX_FIELD_IS_MULTILINE : 0) + " /DA (/Helv "
+                  + QByteArray::number(fontSize) + " Tf 0 g) /AP << /N 5 0 R >> >>",
+              "<< /Type /XObject /Subtype /Form /BBox [0 0 " + QByteArray::number(fieldWidth) + " "
+                  + QByteArray::number(fieldHeight) + "] /Resources << >> /Length 0 >>\nstream\nendstream",
+              "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument doc;
@@ -3636,8 +3755,11 @@ class TestDocument : public QObject {
         QVERIFY2(doc.openFd(::dup(file.handle()), "autosize.pdf", &error), error.c_str());
         const auto fields = doc.pageDetails(0, &error).formFields;
         QCOMPARE(fields.size(), 1u);
-        QVERIFY2(doc.updateFormField(0, fields.front().pdfObjectNumber,
-                                     ::paperbox::model::FormTextValue{value.toStdString()}, nullptr, &error),
+        QVERIFY2(doc.updateFormField(0,
+                                     fields.front().pdfObjectNumber,
+                                     ::paperbox::model::FormTextValue { value.toStdString() },
+                                     nullptr,
+                                     &error),
                  error.c_str());
         auto* context = doc.context();
         auto* page = fz_load_page(context, doc.document(), 0);
@@ -3680,7 +3802,7 @@ class TestDocument : public QObject {
     void radioGroupTraversal_data()
     {
         QTest::addColumn<QString>("kind");
-        for (const char* kind : {"direct-widgets", "cycle", "depth"})
+        for (const char* kind : { "direct-widgets", "cycle", "depth" })
             QTest::newRow(kind) << QString::fromLatin1(kind);
     }
 
@@ -3696,11 +3818,13 @@ class TestDocument : public QObject {
                                 "/Rect [10 10 30 30] /AS /Off /AP << /N << /Off 7 0 R /A 7 0 R >> >> >>");
         QVERIFY(writePdfObjects(
             path,
-            {"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
-             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [5 0 R 6 0 R] >>",
-             "<< /FT /Btn /T (Options) /Ff 32768 /V /Off /Kids [5 0 R 6 0 R] >>", widget, widget,
-             "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Resources << >> /Length 0 >>\nstream\nendstream"}));
+            { "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+              "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [5 0 R 6 0 R] >>",
+              "<< /FT /Btn /T (Options) /Ff 32768 /V /Off /Kids [5 0 R 6 0 R] >>",
+              widget,
+              widget,
+              "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Resources << >> /Length 0 >>\nstream\nendstream" }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument owner;
@@ -3721,8 +3845,8 @@ class TestDocument : public QObject {
             auto* kids = pdf_dict_get(context, group, PDF_NAME(Kids));
             if (kind == "direct-widgets") {
                 for (int index = 0; index < 2; ++index)
-                    pdf_array_put(context, kids, index,
-                                  pdf_resolve_indirect(context, pdf_array_get(context, kids, index)));
+                    pdf_array_put(
+                        context, kids, index, pdf_resolve_indirect(context, pdf_array_get(context, kids, index)));
             } else if (kind == "cycle") {
                 pdf_array_push(context, kids, group);
             } else {
@@ -3735,13 +3859,16 @@ class TestDocument : public QObject {
             pdf_toggle_widget(context, selected);
             if (kind == "direct-widgets") {
                 selectionCorrect =
-                    pdf_name_eq(context, pdf_dict_get(context, pdf_array_get(context, kids, 0), PDF_NAME(AS)),
-                                PDF_NAME(A)) &&
-                    pdf_name_eq(context, pdf_dict_get(context, pdf_array_get(context, kids, 1), PDF_NAME(AS)),
-                                PDF_NAME(Off));
+                    pdf_name_eq(
+                        context, pdf_dict_get(context, pdf_array_get(context, kids, 0), PDF_NAME(AS)), PDF_NAME(A))
+                    && pdf_name_eq(
+                        context, pdf_dict_get(context, pdf_array_get(context, kids, 1), PDF_NAME(AS)), PDF_NAME(Off));
             }
         }
-        fz_catch(context) { failed = true; }
+        fz_catch(context)
+        {
+            failed = true;
+        }
         QCOMPARE(failed, kind != "direct-widgets");
         if (!failed)
             QVERIFY(selectionCorrect);
@@ -3754,12 +3881,12 @@ class TestDocument : public QObject {
         QTest::addColumn<bool>("inUnison");
         QTest::addColumn<bool>("crossPage");
         QTest::addColumn<bool>("noToggleToOff");
-        for (bool inUnison : {false, true}) {
-            for (bool crossPage : {false, true}) {
-                for (bool noToggleToOff : {false, true}) {
-                    const QByteArray name = QByteArray(inUnison ? "unison" : "exclusive") +
-                                            (crossPage ? "-cross-page" : "-same-page") +
-                                            (noToggleToOff ? "-no-toggle-off" : "-toggle-off");
+        for (bool inUnison : { false, true }) {
+            for (bool crossPage : { false, true }) {
+                for (bool noToggleToOff : { false, true }) {
+                    const QByteArray name = QByteArray(inUnison ? "unison" : "exclusive")
+                        + (crossPage ? "-cross-page" : "-same-page")
+                        + (noToggleToOff ? "-no-toggle-off" : "-toggle-off");
                     QTest::newRow(name.constData()) << inUnison << crossPage << noToggleToOff;
                 }
             }
@@ -3776,28 +3903,31 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("radio-values.pdf");
-        const int flags = PDF_BTN_FIELD_IS_RADIO | (inUnison ? PDF_BTN_FIELD_IS_RADIOS_IN_UNISON : 0) |
-                          (noToggleToOff ? PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF : 0);
+        const int flags = PDF_BTN_FIELD_IS_RADIO | (inUnison ? PDF_BTN_FIELD_IS_RADIOS_IN_UNISON : 0)
+            | (noToggleToOff ? PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF : 0);
         const QByteArray appearance("<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] "
                                     "/Resources << >> /Length 0 >>\nstream\nendstream");
         QVERIFY(writePdfObjects(
-            path, {"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
-                   crossPage ? "<< /Type /Pages /Count 2 /Kids [3 0 R 9 0 R] >>"
-                             : "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                   "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots " +
-                       QByteArray(crossPage ? "[5 0 R 6 0 R]" : "[5 0 R 6 0 R 7 0 R 8 0 R]") + " >>",
-                   "<< /FT /Btn /T (Options) /Ff " + QByteArray::number(flags) +
-                       " /V /Off /DV /Off /Kids [5 0 R 6 0 R 7 0 R 8 0 R] >>",
-                   "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P 3 0 R /F 4 /Rect [10 10 30 30] "
-                   "/AS /Off /AP << /N << /Off 10 0 R /A 11 0 R >> >> >>",
-                   "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P 3 0 R /F 4 /Rect [40 10 60 30] "
-                   "/AS /Off /AP << /N << /Off 10 0 R /B 12 0 R >> >> >>",
-                   "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P " + QByteArray::number(crossPage ? 9 : 3) +
-                       " 0 R /F 4 /Rect [10 40 30 60] /AS /Off /AP << /N << /Off 10 0 R /A 11 0 R >> >> >>",
-                   "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P " + QByteArray::number(crossPage ? 9 : 3) +
-                       " 0 R /F 4 /Rect [40 40 60 60] /AS /Off /AP << /N << /Off 10 0 R /B 12 0 R >> >> >>",
-                   "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [7 0 R 8 0 R] >>",
-                   appearance, appearance, appearance}));
+            path,
+            { "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+              crossPage ? "<< /Type /Pages /Count 2 /Kids [3 0 R 9 0 R] >>"
+                        : "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots "
+                  + QByteArray(crossPage ? "[5 0 R 6 0 R]" : "[5 0 R 6 0 R 7 0 R 8 0 R]") + " >>",
+              "<< /FT /Btn /T (Options) /Ff " + QByteArray::number(flags)
+                  + " /V /Off /DV /Off /Kids [5 0 R 6 0 R 7 0 R 8 0 R] >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P 3 0 R /F 4 /Rect [10 10 30 30] "
+              "/AS /Off /AP << /N << /Off 10 0 R /A 11 0 R >> >> >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P 3 0 R /F 4 /Rect [40 10 60 30] "
+              "/AS /Off /AP << /N << /Off 10 0 R /B 12 0 R >> >> >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P " + QByteArray::number(crossPage ? 9 : 3)
+                  + " 0 R /F 4 /Rect [10 40 30 60] /AS /Off /AP << /N << /Off 10 0 R /A 11 0 R >> >> >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /P " + QByteArray::number(crossPage ? 9 : 3)
+                  + " 0 R /F 4 /Rect [40 40 60 60] /AS /Off /AP << /N << /Off 10 0 R /B 12 0 R >> >> >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [7 0 R 8 0 R] >>",
+              appearance,
+              appearance,
+              appearance }));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument doc;
@@ -3819,27 +3949,31 @@ class TestDocument : public QObject {
                 }
             }
             std::sort(checked.begin(), checked.end());
-            const std::vector<int> expected = selected < 0   ? std::vector<int>{}
-                                              : !inUnison    ? std::vector<int>{selected}
-                                              : selected % 2 ? std::vector<int>{5, 7}
-                                                             : std::vector<int>{6, 8};
+            const std::vector<int> expected = selected < 0 ? std::vector<int> { }
+                : !inUnison                                ? std::vector<int> { selected }
+                : selected % 2                             ? std::vector<int> { 5, 7 }
+                                                           : std::vector<int> { 6, 8 };
             QCOMPARE(checked, expected);
         };
         verifySelection(doc, -1);
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        for (int selected : {5, 7, 6, 8, 8, 7}) {
-            QVERIFY2(doc.updateFormField(crossPage && selected >= 7 ? 1 : 0, selected,
-                                         ::paperbox::model::FormCheckValue{true}, &mutations, &error),
+        for (int selected : { 5, 7, 6, 8, 8, 7 }) {
+            QVERIFY2(doc.updateFormField(crossPage && selected >= 7 ? 1 : 0,
+                                         selected,
+                                         ::paperbox::model::FormCheckValue { true },
+                                         &mutations,
+                                         &error),
                      error.c_str());
             QCOMPARE(mutations.size(), std::size_t(4));
             verifySelection(doc, selected);
         }
         QCOMPARE(
-            doc.updateFormField(crossPage ? 1 : 0, 7, ::paperbox::model::FormCheckValue{false}, &mutations, &error),
+            doc.updateFormField(crossPage ? 1 : 0, 7, ::paperbox::model::FormCheckValue { false }, &mutations, &error),
             !noToggleToOff);
         verifySelection(doc, noToggleToOff ? 7 : -1);
-        QVERIFY2(doc.updateFormField(crossPage ? 1 : 0, 8, ::paperbox::model::FormCheckValue{true}, &mutations, &error),
-                 error.c_str());
+        QVERIFY2(
+            doc.updateFormField(crossPage ? 1 : 0, 8, ::paperbox::model::FormCheckValue { true }, &mutations, &error),
+            error.c_str());
         const auto savedPath = directory.filePath("radio-values-saved.pdf");
         const int outputFd = ::open(savedPath.toUtf8().constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
         QVERIFY(outputFd >= 0);
@@ -3878,8 +4012,8 @@ class TestDocument : public QObject {
             // Parent radio field with Kids
             pdf_obj* parentField = pdf_new_dict(ctx, pdfDoc, 5);
             pdf_dict_put(ctx, parentField, PDF_NAME(FT), PDF_NAME(Btn));
-            pdf_dict_put_int(ctx, parentField, PDF_NAME(Ff),
-                             PDF_BTN_FIELD_IS_RADIO | PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF);
+            pdf_dict_put_int(
+                ctx, parentField, PDF_NAME(Ff), PDF_BTN_FIELD_IS_RADIO | PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF);
             pdf_dict_put_text_string(ctx, parentField, PDF_NAME(T), "RadioSync");
             pdf_dict_put_name(ctx, parentField, PDF_NAME(V), "ChoiceA");
             pdf_obj* containerField = pdf_new_dict(ctx, pdfDoc, 3);
@@ -3935,7 +4069,9 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(path).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) {}
+        fz_catch(ctx)
+        {
+        }
         fz_drop_context(ctx);
 
         QFile file(path);
@@ -3953,8 +4089,8 @@ class TestDocument : public QObject {
 
         // Selecting Radio on Page 1 (ChoiceB) must atomically uncheck Radio on Page 0 (ChoiceA)
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY(doc.updateFormField(1, p1.formFields[0].pdfObjectNumber, ::paperbox::model::FormCheckValue{true},
-                                    &mutations, &error));
+        QVERIFY(doc.updateFormField(
+            1, p1.formFields[0].pdfObjectNumber, ::paperbox::model::FormCheckValue { true }, &mutations, &error));
         QCOMPARE(mutations.size(), 2u);
 
         // One is checked (page 1, ChoiceB), sibling is unchecked (page 0, ChoiceA)
@@ -3973,8 +4109,8 @@ class TestDocument : public QObject {
 
         // Directly unchecking radio button in NoToggleToOff group must be rejected
         mutations.clear();
-        QVERIFY(!doc.updateFormField(1, p1.formFields[0].pdfObjectNumber, ::paperbox::model::FormCheckValue{false},
-                                     &mutations, &error));
+        QVERIFY(!doc.updateFormField(
+            1, p1.formFields[0].pdfObjectNumber, ::paperbox::model::FormCheckValue { false }, &mutations, &error));
         QVERIFY(QString::fromStdString(error).contains(QStringLiteral("cannot be unchecked directly")));
 
         error.clear();
@@ -4060,7 +4196,9 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(path).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) {}
+        fz_catch(ctx)
+        {
+        }
         fz_drop_context(ctx);
 
         QFile file(path);
@@ -4084,20 +4222,23 @@ class TestDocument : public QObject {
 
         // 1. Modifying read-only field must be rejected
         std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
-        QVERIFY(!doc.updateFormField(0, roField->pdfObjectNumber, ::paperbox::model::FormTextValue{"NewText"},
-                                     &mutations, &error));
+        QVERIFY(!doc.updateFormField(
+            0, roField->pdfObjectNumber, ::paperbox::model::FormTextValue { "NewText" }, &mutations, &error));
         QVERIFY(QString::fromStdString(error).contains(QStringLiteral("read-only")));
 
         // 2. Mismatched variant (bool into combobox field) must be rejected
         mutations.clear();
-        QVERIFY(!doc.updateFormField(0, comboField->pdfObjectNumber, ::paperbox::model::FormCheckValue{true},
-                                     &mutations, &error));
+        QVERIFY(!doc.updateFormField(
+            0, comboField->pdfObjectNumber, ::paperbox::model::FormCheckValue { true }, &mutations, &error));
         QVERIFY(QString::fromStdString(error).contains(QStringLiteral("not a checkbox")));
 
         // 3. Custom text on non-editable combobox must be rejected
         mutations.clear();
-        QVERIFY(!doc.updateFormField(0, comboField->pdfObjectNumber,
-                                     ::paperbox::model::FormChoiceCustomText{"CustomText"}, &mutations, &error));
+        QVERIFY(!doc.updateFormField(0,
+                                     comboField->pdfObjectNumber,
+                                     ::paperbox::model::FormChoiceCustomText { "CustomText" },
+                                     &mutations,
+                                     &error));
         QVERIFY(QString::fromStdString(error).contains(QStringLiteral("not editable")));
     }
 
@@ -4164,7 +4305,9 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(path).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) {}
+        fz_catch(ctx)
+        {
+        }
         fz_drop_context(ctx);
 
         QFile file(path);
@@ -4177,12 +4320,12 @@ class TestDocument : public QObject {
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(details.formFields.size(), 3u);
         const auto reset = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
-            return field.type == ::paperbox::model::FormFieldType::PushButton &&
-                   field.pushButtonAction == ::paperbox::model::FormPushButtonAction::Reset;
+            return field.type == ::paperbox::model::FormFieldType::PushButton
+                && field.pushButtonAction == ::paperbox::model::FormPushButtonAction::Reset;
         });
         const auto inert = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
-            return field.type == ::paperbox::model::FormFieldType::PushButton &&
-                   field.pushButtonAction == ::paperbox::model::FormPushButtonAction::None;
+            return field.type == ::paperbox::model::FormFieldType::PushButton
+                && field.pushButtonAction == ::paperbox::model::FormPushButtonAction::None;
         });
         const auto text = std::find_if(details.formFields.begin(), details.formFields.end(), [](const auto& field) {
             return field.type == ::paperbox::model::FormFieldType::Text;
@@ -4224,7 +4367,7 @@ class TestDocument : public QObject {
         ::paperbox::worker::engine::PdfDocument doc;
         QVERIFY2(doc.openFd(::dup(file.handle()), "paper.pdf", &error), error.c_str());
 
-        const ::paperbox::worker::engine::DocumentBase::RenderRequest request{0, 300, 300, std::nullopt};
+        const ::paperbox::worker::engine::DocumentBase::RenderRequest request { 0, 300, 300, std::nullopt };
         std::vector<std::uint8_t> pixels(300U * 300U * 4U);
 
         // Default settings keep the white background.
@@ -4266,13 +4409,14 @@ class TestDocument : public QObject {
 
         // A minimal, valid PDF with an indirect XFA stream. Its XML is never
         // interpreted; the catalog entry alone determines the metadata flag.
-        const QList<QByteArray> objects{
+        const QList<QByteArray> objects {
             "<< /Type /Catalog /Pages 2 0 R " + acroForm + " >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources <<>> /Contents 4 0 R >>",
             "<< /Length 0 >>\nstream\n\nendstream",
             "<< /Length 6 >>\nstream\n<xfa/>\nendstream",
-            "<< /Fields [] /XFA 5 0 R >>"};
+            "<< /Fields [] /XFA 5 0 R >>"
+        };
         QByteArray data("%PDF-1.7\n");
         QByteArray xref("0000000000 65535 f \n");
         for (qsizetype i = 0; i < objects.size(); ++i) {
@@ -4280,8 +4424,8 @@ class TestDocument : public QObject {
             data += QByteArray::number(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
         }
         const auto xrefOffset = data.size();
-        data += "xref\n0 7\n" + xref + "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n" +
-                QByteArray::number(xrefOffset) + "\n%%EOF\n";
+        data += "xref\n0 7\n" + xref + "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n"
+            + QByteArray::number(xrefOffset) + "\n%%EOF\n";
 
         QFile file(dir.filePath(QStringLiteral("xfa.pdf")));
         QVERIFY(file.open(QIODevice::ReadWrite));
@@ -4290,11 +4434,11 @@ class TestDocument : public QObject {
         std::string error;
         ::paperbox::worker::engine::PdfDocument doc;
         QVERIFY2(doc.openFd(::dup(file.handle()), "xfa.pdf", &error), error.c_str());
-        const auto info = doc.metadata({"hasXfaForm"}, &error);
+        const auto info = doc.metadata({ "hasXfaForm" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(info.values.at("hasXfaForm"), std::string(expected ? "true" : "false"));
         QCOMPARE(info.values.size(), size_t(1));
-        QVERIFY(!doc.metadata({"title"}, &error).values.contains("hasXfaForm"));
+        QVERIFY(!doc.metadata({ "title" }, &error).values.contains("hasXfaForm"));
 
         // Reusing the document for a plain PDF must not retain XFA state.
         const QString plainPath = dir.filePath(QStringLiteral("plain.pdf"));
@@ -4302,7 +4446,7 @@ class TestDocument : public QObject {
         QFile plain(plainPath);
         QVERIFY(plain.open(QIODevice::ReadOnly));
         QVERIFY2(doc.openFd(::dup(plain.handle()), "plain.pdf", &error), error.c_str());
-        QCOMPARE(doc.metadata({"hasXfaForm"}, &error).values.at("hasXfaForm"), std::string("false"));
+        QCOMPARE(doc.metadata({ "hasXfaForm" }, &error).values.at("hasXfaForm"), std::string("false"));
         QVERIFY2(error.empty(), error.c_str());
     }
 
@@ -4321,7 +4465,7 @@ class TestDocument : public QObject {
         std::string error;
         ::paperbox::worker::engine::PdfDocument intact;
         QVERIFY2(intact.openFd(::dup(intactFile.handle()), "intact.pdf", &error), error.c_str());
-        const auto intactMeta = intact.metadata({"repaired"}, &error);
+        const auto intactMeta = intact.metadata({ "repaired" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(intactMeta.values.at("repaired"), std::string("false"));
 
@@ -4348,7 +4492,7 @@ class TestDocument : public QObject {
         ::paperbox::worker::engine::PdfDocument broken;
         QVERIFY2(broken.openFd(::dup(reopenedFile.handle()), "broken.pdf", &error), error.c_str());
         QCOMPARE(broken.pageCount(), 1);
-        const auto brokenMeta = broken.metadata({"repaired"}, &error);
+        const auto brokenMeta = broken.metadata({ "repaired" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(brokenMeta.values.at("repaired"), std::string("true"));
     }
@@ -4358,15 +4502,15 @@ class TestDocument : public QObject {
         QTest::addColumn<bool>("epub");
         QTest::addColumn<QStringList>("keys");
         QTest::addColumn<bool>("expectLookup");
-        for (const bool epub : {false, true}) {
+        for (const bool epub : { false, true }) {
             const QByteArray prefix = epub ? "epub-" : "pdf-";
-            QTest::newRow((prefix + "unknown").constData()) << epub << QStringList{"unknown"} << false;
-            QTest::newRow((prefix + "special").constData()) << epub << QStringList{"repaired"} << false;
-            QTest::newRow((prefix + "title").constData()) << epub << QStringList{"title"} << false;
-            QTest::newRow((prefix + "author").constData()) << epub << QStringList{"author"} << true;
-            QTest::newRow((prefix + "hash").constData()) << epub << QStringList{"hash"} << true;
-            QTest::newRow((prefix + "title-and-hash").constData()) << epub << QStringList{"title", "hash"} << true;
-            QTest::newRow((prefix + "all").constData()) << epub << QStringList{} << true;
+            QTest::newRow((prefix + "unknown").constData()) << epub << QStringList { "unknown" } << false;
+            QTest::newRow((prefix + "special").constData()) << epub << QStringList { "repaired" } << false;
+            QTest::newRow((prefix + "title").constData()) << epub << QStringList { "title" } << false;
+            QTest::newRow((prefix + "author").constData()) << epub << QStringList { "author" } << true;
+            QTest::newRow((prefix + "hash").constData()) << epub << QStringList { "hash" } << true;
+            QTest::newRow((prefix + "title-and-hash").constData()) << epub << QStringList { "title", "hash" } << true;
+            QTest::newRow((prefix + "all").constData()) << epub << QStringList { } << true;
         }
     }
 
@@ -4379,16 +4523,17 @@ class TestDocument : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString pdfPath = directory.filePath("metadata.pdf");
-        QVERIFY(
-            writePdfObjects(pdfPath, {"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-                                      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>"}));
+        QVERIFY(writePdfObjects(pdfPath,
+                                { "<< /Type /Catalog /Pages 2 0 R >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>" }));
         QFile file(epub ? QStringLiteral(TEST_EPUB_DIR "/sample.epub") : pdfPath);
         QVERIFY(file.open(QIODevice::ReadOnly));
         ::paperbox::worker::engine::PdfDocument pdfDocument;
         ::paperbox::worker::engine::EpubDocument epubDocument;
-        ::paperbox::worker::engine::DocumentBase& document =
-            epub ? static_cast<::paperbox::worker::engine::DocumentBase&>(epubDocument)
-                 : static_cast<::paperbox::worker::engine::DocumentBase&>(pdfDocument);
+        ::paperbox::worker::engine::DocumentBase& document = epub
+            ? static_cast<::paperbox::worker::engine::DocumentBase&>(epubDocument)
+            : static_cast<::paperbox::worker::engine::DocumentBase&>(pdfDocument);
         std::string error;
         QVERIFY2(document.openFd(::dup(file.handle()), epub ? "sample.epub" : "metadata.pdf", &error), error.c_str());
 
@@ -4444,7 +4589,10 @@ class TestDocument : public QObject {
             pdf_save_document(ctx, pdfDoc, QFile::encodeName(infoPath).constData(), &pdf_default_write_options);
             pdf_drop_document(ctx, pdfDoc);
         }
-        fz_catch(ctx) { buildError = fz_caught_message(ctx); }
+        fz_catch(ctx)
+        {
+            buildError = fz_caught_message(ctx);
+        }
         fz_drop_context(ctx);
         QVERIFY2(buildError.empty(), buildError.c_str());
 
@@ -4456,19 +4604,19 @@ class TestDocument : public QObject {
 
         // Unfiltered query: date values are normalized to ISO 8601 UTC
         // instants; the engine version is reported via ping, not metadata.
-        const auto all = doc.metadata({}, &error);
+        const auto all = doc.metadata({ }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(all.values.at("creationDate"), std::string("2024-01-01T11:00:00Z"));
         QCOMPARE(all.values.at("modificationDate"), std::string("2024-02-03T04:05:06Z"));
         QCOMPARE(all.values.count("engineVersion"), size_t(0));
 
         // A non-empty key list filters common values like every other key.
-        const auto filtered = doc.metadata({"creationDate"}, &error);
+        const auto filtered = doc.metadata({ "creationDate" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(filtered.values.size(), size_t(1));
         QCOMPARE(filtered.values.count("modificationDate"), size_t(0));
 
-        const auto hashOnly = doc.metadata({"hash"}, &error);
+        const auto hashOnly = doc.metadata({ "hash" }, &error);
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(hashOnly.values.size(), size_t(1));
         QCOMPARE(hashOnly.values.at("hash"), all.values.at("hash"));

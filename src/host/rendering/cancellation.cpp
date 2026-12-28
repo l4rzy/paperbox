@@ -10,24 +10,32 @@
 #include <unistd.h>
 
 namespace paperbox {
+
 RenderJob::RenderJob(RenderJob&&) noexcept = default;
 RenderJob& RenderJob::operator=(RenderJob&&) noexcept = default;
+
 RenderJob::RenderJob(std::shared_ptr<host::detail::CancellationState> state, std::future<Result<RenderedPage>> result)
-    : m_state(std::move(state)), m_result(std::move(result))
+    : m_state(std::move(state))
+    , m_result(std::move(result))
 {
 }
 
-::paperbox::host::detail::CancellationState::CancellationState() : cookie(MAP_FAILED)
+::paperbox::host::detail::CancellationState::CancellationState()
+    : cookie(MAP_FAILED)
 {
     descriptor.reset(::memfd_create("paperbox-render-cancel", MFD_CLOEXEC | MFD_ALLOW_SEALING));
-    if (descriptor && ::ftruncate(descriptor.get(), ::paperbox::internal::ipc::RenderCookieBytes) == 0 &&
-        ::fcntl(descriptor.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0)
-        cookie = ::mmap(nullptr, ::paperbox::internal::ipc::RenderCookieBytes, PROT_READ | PROT_WRITE, MAP_SHARED,
-                        descriptor.get(), 0);
+    if (descriptor && ::ftruncate(descriptor.get(), ::paperbox::internal::ipc::RenderCookieBytes) == 0
+        && ::fcntl(descriptor.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0)
+        cookie = ::mmap(nullptr,
+                        ::paperbox::internal::ipc::RenderCookieBytes,
+                        PROT_READ | PROT_WRITE,
+                        MAP_SHARED,
+                        descriptor.get(),
+                        0);
     if (cookie == MAP_FAILED) {
         descriptor.reset();
-        PAPERBOX_LOG(warning, "paperbox::host",
-                     "render cancellation cookie unavailable; active render will finish normally");
+        PAPERBOX_LOG(
+            warning, "paperbox::host", "render cancellation cookie unavailable; active render will finish normally");
     }
 }
 
@@ -49,7 +57,10 @@ void ::paperbox::host::detail::CancellationState::request()
     ready.notify_all();
 }
 
-void RenderJob::cancel() const { m_state->request(); }
+void RenderJob::cancel() const
+{
+    m_state->request();
+}
 
 bool RenderJob::waitFor(std::chrono::milliseconds timeout) const
 {
@@ -66,7 +77,7 @@ Result<RenderedPage> RenderJob::takeResult()
         return m_state->requested || m_result.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready;
     });
     if (m_state->requested)
-        return std::unexpected(OperationError{model::ErrorCode::Cancelled, "render cancelled"});
+        return std::unexpected(OperationError { model::ErrorCode::Cancelled, "render cancelled" });
     lock.unlock();
     return m_result.get();
 }

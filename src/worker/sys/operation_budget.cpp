@@ -17,11 +17,11 @@ void armTimer(timer_t* timer, clockid_t clock, std::chrono::milliseconds duratio
     if (duration.count() <= 0) {
         errno = EINVAL;
     } else {
-        sigevent event{};
+        sigevent event { };
         event.sigev_notify = SIGEV_SIGNAL;
         event.sigev_signo = SIGKILL;
         if (::timer_create(clock, &event, timer) == 0) {
-            itimerspec timeout{};
+            itimerspec timeout { };
             const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(duration);
             timeout.it_value.tv_sec = seconds.count();
             timeout.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(duration - seconds).count();
@@ -44,7 +44,7 @@ OperationBudget::OperationBudget(std::chrono::milliseconds cpu, std::chrono::mil
 #ifdef __linux__
     armTimer(&m_cpu, CLOCK_THREAD_CPUTIME_ID, cpu);
     armTimer(&m_elapsed, CLOCK_MONOTONIC, elapsed);
-#else  // __linux__
+#else // __linux__
     (void)cpu;
     (void)elapsed;
 #endif // __linux__

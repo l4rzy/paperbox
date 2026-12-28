@@ -37,12 +37,20 @@ bool validatesSigningCallbacks()
         Expired,
         Overrun
     };
-    for (const auto scenario :
-         {Scenario::Success, Scenario::Missing, Scenario::Failure, Scenario::Throws, Scenario::NonStandardException,
-          Scenario::Idle, Scenario::WrongRequest, Scenario::WrongCertificate, Scenario::Consumed, Scenario::Reset,
-          Scenario::Expired, Scenario::Overrun}) {
-        ::paperbox::host::SigningAuthorization authorization{42, "selected"};
-        ::paperbox::internal::protocol::SignInput input{42, "request-nonce", {"selected", {1, 2, 3}}};
+    for (const auto scenario : { Scenario::Success,
+                                 Scenario::Missing,
+                                 Scenario::Failure,
+                                 Scenario::Throws,
+                                 Scenario::NonStandardException,
+                                 Scenario::Idle,
+                                 Scenario::WrongRequest,
+                                 Scenario::WrongCertificate,
+                                 Scenario::Consumed,
+                                 Scenario::Reset,
+                                 Scenario::Expired,
+                                 Scenario::Overrun }) {
+        ::paperbox::host::SigningAuthorization authorization { 42, "selected" };
+        ::paperbox::internal::protocol::SignInput input { 42, "request-nonce", { "selected", { 1, 2, 3 } } };
         auto deadline = Clock::now() + std::chrono::minutes(1);
         int calls = 0;
         bool receivedInput = false;
@@ -56,14 +64,14 @@ bool validatesSigningCallbacks()
                 throw 42;
             if (scenario == Scenario::Overrun)
                 std::this_thread::sleep_until(deadline + std::chrono::milliseconds(1));
-            return {scenario == Scenario::Failure ? ::paperbox::model::SigningResult::BadPassphrase
-                                                  : ::paperbox::model::SigningResult::Success,
-                    scenario == Scenario::Failure ? "provider rejected credentials" : "",
-                    {4, 5, 6}};
+            return { scenario == Scenario::Failure ? ::paperbox::model::SigningResult::BadPassphrase
+                                                   : ::paperbox::model::SigningResult::Success,
+                     scenario == Scenario::Failure ? "provider rejected credentials" : "",
+                     { 4, 5, 6 } };
         };
         switch (scenario) {
         case Scenario::Missing:
-            provider = {};
+            provider = { };
             break;
         case Scenario::Idle:
             authorization.requestId = 0;
@@ -78,7 +86,7 @@ bool validatesSigningCallbacks()
             CHECK(authorization.accept(input));
             break;
         case Scenario::Reset:
-            authorization = {};
+            authorization = { };
             break;
         case Scenario::Expired:
             deadline = Clock::now() - std::chrono::seconds(1);
@@ -91,10 +99,9 @@ bool validatesSigningCallbacks()
         }
         std::string error;
         const auto reply = ::paperbox::host::createSignReply(authorization, input, provider, deadline, &error);
-        const bool rejected = scenario == Scenario::Idle || scenario == Scenario::WrongRequest ||
-                              scenario == Scenario::WrongCertificate || scenario == Scenario::Consumed ||
-                              scenario == Scenario::Reset || scenario == Scenario::Expired ||
-                              scenario == Scenario::Overrun;
+        const bool rejected = scenario == Scenario::Idle || scenario == Scenario::WrongRequest
+            || scenario == Scenario::WrongCertificate || scenario == Scenario::Consumed || scenario == Scenario::Reset
+            || scenario == Scenario::Expired || scenario == Scenario::Overrun;
         CHECK(bool(reply) != rejected);
         CHECK(error.empty() != rejected);
         if (rejected) {
@@ -107,12 +114,12 @@ bool validatesSigningCallbacks()
         CHECK(calls == 0 || receivedInput);
         if (scenario == Scenario::Success) {
             CHECK(reply->outcome.result == ::paperbox::model::SigningResult::Success);
-            CHECK(reply->outcome.cms == std::vector<std::uint8_t>({4, 5, 6}));
+            CHECK(reply->outcome.cms == std::vector<std::uint8_t>({ 4, 5, 6 }));
         } else {
             CHECK(reply->outcome.cms.empty());
-            CHECK(reply->outcome.result == (scenario == Scenario::Failure
-                                                ? ::paperbox::model::SigningResult::BadPassphrase
-                                                : ::paperbox::model::SigningResult::GenericError));
+            CHECK(reply->outcome.result
+                  == (scenario == Scenario::Failure ? ::paperbox::model::SigningResult::BadPassphrase
+                                                    : ::paperbox::model::SigningResult::GenericError));
             CHECK(reply->outcome.details.find("private credential material") == std::string::npos);
         }
         // Every authorized attempt, including provider failure, is single-use.
@@ -125,8 +132,8 @@ bool validatesSigningCallbacks()
 
 bool failedAuthorizationDoesNotConsumeTheRequest()
 {
-    ::paperbox::host::SigningAuthorization authorization{7, "certificate"};
-    ::paperbox::internal::protocol::SignInput input{8, "nonce", {"certificate", {}}};
+    ::paperbox::host::SigningAuthorization authorization { 7, "certificate" };
+    ::paperbox::internal::protocol::SignInput input { 8, "nonce", { "certificate", { } } };
     CHECK(!authorization.accept(input) && !authorization.consumed);
     input.jobId = 7;
     input.input.certificateNickname = "wrong";
@@ -151,14 +158,14 @@ bool providerIsOwnedThroughTheCallback()
     ::paperbox::SigningProvider provider;
     bool aliveDuringCallback = false;
     provider = [state, &provider, &destroyed, &aliveDuringCallback](const ::paperbox::model::SigningInput&) {
-        provider = {};
+        provider = { };
         aliveDuringCallback = state && !destroyed;
-        return ::paperbox::CmsResult{::paperbox::model::SigningResult::Success, {}, {1}};
+        return ::paperbox::CmsResult { ::paperbox::model::SigningResult::Success, { }, { 1 } };
     };
     state.reset();
-    ::paperbox::host::SigningAuthorization authorization{7, "certificate"};
-    const auto reply = ::paperbox::host::createSignReply(authorization, {7, "nonce", {"certificate", {}}}, provider,
-                                                         Clock::now() + std::chrono::seconds(1));
+    ::paperbox::host::SigningAuthorization authorization { 7, "certificate" };
+    const auto reply = ::paperbox::host::createSignReply(
+        authorization, { 7, "nonce", { "certificate", { } } }, provider, Clock::now() + std::chrono::seconds(1));
     CHECK(reply && aliveDuringCallback && destroyed && !provider);
     return true;
 }
@@ -167,8 +174,8 @@ bool providerIsOwnedThroughTheCallback()
 
 int main()
 {
-    return validatesSigningCallbacks() && failedAuthorizationDoesNotConsumeTheRequest() &&
-                   providerIsOwnedThroughTheCallback()
-               ? 0
-               : 1;
+    return validatesSigningCallbacks() && failedAuthorizationDoesNotConsumeTheRequest()
+            && providerIsOwnedThroughTheCallback()
+        ? 0
+        : 1;
 }

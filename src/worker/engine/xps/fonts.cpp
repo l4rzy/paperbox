@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 l4rzy <me@23ro.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "internal/model/limits.hpp"
 #include "engine/xps/document.hpp"
+#include "internal/model/limits.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -101,7 +101,9 @@ std::vector<Font> XpsDocument::fonts(const std::vector<int>&, std::string* error
         fz_drop_archive(m_context, value);
     };
     const std::unique_ptr<fz_archive, decltype(dropArchive)> owner(archive, dropArchive);
-    if (entryCount < 0 || static_cast<std::size_t>(entryCount) > ::paperbox::internal::protocol::limit::MaxContainerAllocationBytes / sizeof(Font)) {
+    if (entryCount < 0
+        || static_cast<std::size_t>(entryCount)
+            > ::paperbox::internal::protocol::limit::MaxContainerAllocationBytes / sizeof(Font)) {
         fail(error, "resource limit: XPS archive has too many entries");
         return { };
     }

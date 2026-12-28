@@ -78,7 +78,7 @@ struct AllocationState {
 class TestMobi : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
 
     void testDocumentFactory_data()
     {
@@ -178,11 +178,12 @@ class TestMobi : public QObject {
         // all retries. Each iteration owns a fresh context and source buffer.
         for (std::size_t failAt = 0; failAt <= allocationCount; ++failAt) {
             AllocationState state;
-            fz_alloc_context allocator{&state, AllocationState::allocate, AllocationState::resize,
-                                       AllocationState::release};
+            fz_alloc_context allocator {
+                &state, AllocationState::allocate, AllocationState::resize, AllocationState::release
+            };
             fz_context* ctx = fz_new_context(&allocator, nullptr, 0);
             QVERIFY(ctx);
-            fz_set_error_callback(ctx, [](void*, const char*){}, nullptr);
+            fz_set_error_callback(ctx, [](void*, const char*) { }, nullptr);
             fz_buffer* source = nullptr;
             fz_archive* archive = nullptr;
             int error = 0;
@@ -192,8 +193,8 @@ class TestMobi : public QObject {
             fz_var(state);
             fz_try(ctx)
             {
-                source = fz_new_buffer_from_copied_data(ctx, reinterpret_cast<const unsigned char*>(bytes.constData()),
-                                                        std::size_t(bytes.size()));
+                source = fz_new_buffer_from_copied_data(
+                    ctx, reinterpret_cast<const unsigned char*>(bytes.constData()), std::size_t(bytes.size()));
                 state.requests = 0;
                 state.failAt = failAt;
                 archive = fz_extract_html_from_mobi(ctx, source);
@@ -208,7 +209,7 @@ class TestMobi : public QObject {
             fz_drop_archive(ctx, archive);
             fz_drop_buffer(ctx, source);
             fz_drop_context(ctx);
-            QCOMPARE(state.live, std::size_t{0});
+            QCOMPARE(state.live, std::size_t { 0 });
             if (failAt == 0) {
                 QCOMPARE(error, 0);
                 allocationCount = requests;
@@ -261,15 +262,18 @@ class TestMobi : public QObject {
         QString error;
         fz_try(context)
         {
-            source = fz_new_buffer_from_copied_data(context, reinterpret_cast<const unsigned char*>(bytes.constData()),
-                                                    std::size_t(bytes.size()));
+            source = fz_new_buffer_from_copied_data(
+                context, reinterpret_cast<const unsigned char*>(bytes.constData()), std::size_t(bytes.size()));
             archive = fz_extract_html_from_mobi(context, source);
             html = fz_read_archive_entry(context, archive, "index.html");
             unsigned char* data = nullptr;
             const auto size = fz_buffer_storage(context, html, &data);
             extracted = QByteArray(reinterpret_cast<const char*>(data), qsizetype(size));
         }
-        fz_catch(context) { error = QString::fromUtf8(fz_caught_message(context)); }
+        fz_catch(context)
+        {
+            error = QString::fromUtf8(fz_caught_message(context));
+        }
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(extracted.contains(before));
         QVERIFY(extracted.contains(after));
@@ -283,15 +287,18 @@ class TestMobi : public QObject {
         QTest::addColumn<QString>("fixture");
         QTest::addColumn<QStringList>("roots");
         QTest::addColumn<QStringList>("children");
-        QTest::newRow("skipped-levels") << QStringLiteral("toc-skipped-levels.mobi") << QStringList{"First", "Third"}
-                                        << QStringList{"Detail", "Second"};
-        QTest::newRow("comment-offset") << QStringLiteral("toc-comment.mobi") << QStringList{"First"} << QStringList{};
+        QTest::newRow("skipped-levels") << QStringLiteral("toc-skipped-levels.mobi") << QStringList { "First", "Third" }
+                                        << QStringList { "Detail", "Second" };
+        QTest::newRow("comment-offset") << QStringLiteral("toc-comment.mobi") << QStringList { "First" }
+                                        << QStringList { };
         QTest::newRow("comment-bang-close")
-            << QStringLiteral("toc-comment-bang.mobi") << QStringList{"First"} << QStringList{};
-        QTest::newRow("raw-style") << QStringLiteral("toc-raw-style.mobi") << QStringList{"First"} << QStringList{};
-        QTest::newRow("raw-script") << QStringLiteral("toc-raw-script.mobi") << QStringList{"First"} << QStringList{};
+            << QStringLiteral("toc-comment-bang.mobi") << QStringList { "First" } << QStringList { };
+        QTest::newRow("raw-style") << QStringLiteral("toc-raw-style.mobi") << QStringList { "First" }
+                                   << QStringList { };
+        QTest::newRow("raw-script") << QStringLiteral("toc-raw-script.mobi") << QStringList { "First" }
+                                    << QStringList { };
         QTest::newRow("single-byte-target")
-            << QStringLiteral("toc-byte-1252.mobi") << QStringList{"First"} << QStringList{};
+            << QStringLiteral("toc-byte-1252.mobi") << QStringList { "First" } << QStringList { };
     }
 
     void repairsToc()
@@ -311,7 +318,7 @@ class TestMobi : public QObject {
         for (std::size_t i = 0; i < outline.size(); ++i) {
             QCOMPARE(QString::fromStdString(outline[i].title), roots.at(qsizetype(i)));
             QVERIFY(outline[i].link.valid);
-            QCOMPARE(outline[i].children.size(), i == 0 ? std::size_t(children.size()) : std::size_t{0});
+            QCOMPARE(outline[i].children.size(), i == 0 ? std::size_t(children.size()) : std::size_t { 0 });
         }
         for (std::size_t i = 0; i < outline.front().children.size(); ++i) {
             const auto& child = outline.front().children[i];
@@ -348,13 +355,13 @@ class TestMobi : public QObject {
         QVERIFY2(document.openFd(::dup(file.handle()), "misnamed.pdf", &error), error.c_str());
         QVERIFY(document.pageCount() > 0);
         QVERIFY(!document.isLocked());
-        QCOMPARE(document.metadata({}, &error).mimeType,
+        QCOMPARE(document.metadata({ }, &error).mimeType,
                  ::paperbox::model::documentTypeToMime(::paperbox::model::DocumentType::Mobi));
         const auto geometry = document.pageGeometry(0, &error);
         QVERIFY(geometry.widthPoints > 600);
         QVERIFY(!document.textBoxes(0, 72, 72, 10000, true, &error).empty());
         const auto outline = document.outline(&error);
-        QCOMPARE(outline.size(), std::size_t{1});
+        QCOMPARE(outline.size(), std::size_t { 1 });
         QCOMPARE(outline.front().title, std::string("Legacy MOBI"));
         QVERIFY(outline.front().link.valid);
         QCOMPARE(outline.front().link.viewport.page, 0);
@@ -363,7 +370,7 @@ class TestMobi : public QObject {
             return link.target.external && link.target.uri == "https://example.org/";
         }));
         std::vector<std::uint8_t> pixels(320U * 240U * 4U);
-        const worker::engine::DocumentBase::RenderRequest request{0, 320, 240, std::nullopt};
+        const worker::engine::DocumentBase::RenderRequest request { 0, 320, 240, std::nullopt };
         QVERIFY2(document.renderToBuffer(request, pixels.data(), 320U * 4U, &error), error.c_str());
         QVERIFY2(error.empty(), error.c_str());
     }
@@ -394,14 +401,15 @@ class TestMobi : public QObject {
         std::string error;
         QVERIFY2(document.openFd(::dup(file.handle()), "toc.mobi", &error), error.c_str());
         const auto outline = document.outline(&error);
-        QCOMPARE(outline.size(), std::size_t{2});
+        QCOMPARE(outline.size(), std::size_t { 2 });
         QCOMPARE(outline[0].title, std::string("First café"));
-        QCOMPARE(outline[0].children.size(), std::size_t{1});
+        QCOMPARE(outline[0].children.size(), std::size_t { 1 });
         QCOMPARE(outline[0].children[0].title, std::string("Detail"));
         QCOMPARE(outline[1].title, std::string("Second"));
-        const std::array<const ::paperbox::model::OutlineNode*, 3> entries{&outline[0], &outline[0].children[0],
-                                                                           &outline[1]};
-        const std::array<std::string, 3> expectedText{"First", "Detail", "Second"};
+        const std::array<const ::paperbox::model::OutlineNode*, 3> entries { &outline[0],
+                                                                             &outline[0].children[0],
+                                                                             &outline[1] };
+        const std::array<std::string, 3> expectedText { "First", "Detail", "Second" };
         int previousPage = -1;
         for (std::size_t i = 0; i < entries.size(); ++i) {
             const auto& link = entries[i]->link;
@@ -418,8 +426,8 @@ class TestMobi : public QObject {
         for (int page = 0; page < document.pageCount(); ++page) {
             const auto links = document.extractLinks(page, &error);
             foundInternalLink |= std::any_of(links.begin(), links.end(), [&](const auto& link) {
-                return link.target.valid && !link.target.external &&
-                       link.target.viewport.page == outline[0].link.viewport.page;
+                return link.target.valid && !link.target.external
+                    && link.target.viewport.page == outline[0].link.viewport.page;
             });
         }
         QVERIFY(foundInternalLink);
@@ -482,13 +490,13 @@ class TestMobi : public QObject {
     {
         QTest::addColumn<QString>("fixture");
         QTest::addColumn<std::string>("expectedError");
-        for (const auto* name : {"magic", "truncated"})
+        for (const auto* name : { "magic", "truncated" })
             QTest::newRow(name) << QStringLiteral("invalid-%1.mobi").arg(QLatin1String(name))
                                 << std::string("invalid legacy MOBI header");
-        for (const auto* name : {"record-count", "record-offset", "record-order", "short-record"})
+        for (const auto* name : { "record-count", "record-offset", "record-order", "short-record" })
             QTest::newRow(name) << QStringLiteral("invalid-%1.mobi").arg(QLatin1String(name))
                                 << std::string("invalid MOBI record table");
-        for (const auto* name : {"record-magic", "truncated-record"})
+        for (const auto* name : { "record-magic", "truncated-record" })
             QTest::newRow(name) << QStringLiteral("invalid-%1.mobi").arg(QLatin1String(name))
                                 << std::string("invalid legacy MOBI record header");
         QTest::newRow("compression")

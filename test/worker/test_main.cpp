@@ -28,7 +28,7 @@ struct WorkerResult {
     QString processError;
 };
 
-WorkerResult runWorker(const QStringList& arguments, const QString& directory = {})
+WorkerResult runWorker(const QStringList& arguments, const QString& directory = { })
 {
     QProcess process;
     if (!directory.isEmpty())
@@ -55,14 +55,14 @@ WorkerResult runWorker(const QStringList& arguments, const QString& directory = 
 class TestWorkerMain : public QObject {
     Q_OBJECT
 
-  private slots:
+private slots:
 
     void printsHelp_data()
     {
         QTest::addColumn<QStringList>("arguments");
-        QTest::newRow("long") << QStringList{"--help"};
-        QTest::newRow("short") << QStringList{"-h"};
-        QTest::newRow("help-before-version") << QStringList{"--version", "--help"};
+        QTest::newRow("long") << QStringList { "--help" };
+        QTest::newRow("short") << QStringList { "-h" };
+        QTest::newRow("help-before-version") << QStringList { "--version", "--help" };
     }
 
     void printsHelp()
@@ -81,14 +81,14 @@ class TestWorkerMain : public QObject {
 
     void printsVersion()
     {
-        const auto result = runWorker({"--version"});
+        const auto result = runWorker({ "--version" });
         QVERIFY2(result.completed, qPrintable(result.processError));
         QCOMPARE(result.exitCode, 0);
         QVERIFY(result.error.isEmpty());
-        const QByteArray expected = "paperbox-worker " +
-                                    QByteArray(::paperbox::internal::ipc::COMPAT.data(),
-                                               static_cast<qsizetype>(::paperbox::internal::ipc::COMPAT.size())) +
-                                    "\nMuPDF " + FZ_VERSION + "\n";
+        const QByteArray expected = "paperbox-worker "
+            + QByteArray(::paperbox::internal::ipc::COMPAT.data(),
+                         static_cast<qsizetype>(::paperbox::internal::ipc::COMPAT.size()))
+            + "\nMuPDF " + FZ_VERSION + "\n";
         QCOMPARE(result.output, expected);
     }
 
@@ -96,19 +96,19 @@ class TestWorkerMain : public QObject {
     {
         QTest::addColumn<QStringList>("arguments");
         QTest::addColumn<QByteArray>("diagnostic");
-        QTest::newRow("no-endpoints") << QStringList{} << QByteArray("socket");
-        QTest::newRow("missing-control-endpoint") << QStringList{"--fd-socket", "unused"} << QByteArray("socket");
-        QTest::newRow("missing-fd-endpoint") << QStringList{"--socket", "unused"} << QByteArray("fd-socket");
-        QTest::newRow("missing-option-value") << QStringList{"--socket"} << QByteArray("socket");
-        QTest::newRow("unknown-option") << QStringList{"--unknown-option"} << QByteArray("unknown-option");
+        QTest::newRow("no-endpoints") << QStringList { } << QByteArray("socket");
+        QTest::newRow("missing-control-endpoint") << QStringList { "--fd-socket", "unused" } << QByteArray("socket");
+        QTest::newRow("missing-fd-endpoint") << QStringList { "--socket", "unused" } << QByteArray("fd-socket");
+        QTest::newRow("missing-option-value") << QStringList { "--socket" } << QByteArray("socket");
+        QTest::newRow("unknown-option") << QStringList { "--unknown-option" } << QByteArray("unknown-option");
         QTest::newRow("invalid-report-format")
-            << QStringList{"--sandbox-check=xml"} << QByteArray("expected no format or '=json'");
+            << QStringList { "--sandbox-check=xml" } << QByteArray("expected no format or '=json'");
         QTest::newRow("empty-report-format")
-            << QStringList{"--sandbox-check="} << QByteArray("expected no format or '=json'");
-        QTest::newRow("repeated-report") << QStringList{"--sandbox-check", "--sandbox-check=json"}
+            << QStringList { "--sandbox-check=" } << QByteArray("expected no format or '=json'");
+        QTest::newRow("repeated-report") << QStringList { "--sandbox-check", "--sandbox-check=json" }
                                          << QByteArray("only once");
         QTest::newRow("unexpected-positional")
-            << QStringList{"--sandbox-check=json", "document.pdf"} << QByteArray("no positional arguments");
+            << QStringList { "--sandbox-check=json", "document.pdf" } << QByteArray("no positional arguments");
     }
 
     void rejectsInvalidArguments()
@@ -129,10 +129,10 @@ class TestWorkerMain : public QObject {
         QTest::addColumn<QStringList>("arguments");
         QTest::addColumn<bool>("json");
         QTest::addColumn<bool>("customDirectories");
-        QTest::newRow("implicit-human") << QStringList{"--sandbox-check"} << false << false;
-        QTest::newRow("explicit-human") << QStringList{"--sandbox-check=human"} << false << false;
-        QTest::newRow("json") << QStringList{"--sandbox-check=json"} << true << false;
-        QTest::newRow("normalized-optional-directories") << QStringList{"--sandbox-check=json"} << true << true;
+        QTest::newRow("implicit-human") << QStringList { "--sandbox-check" } << false << false;
+        QTest::newRow("explicit-human") << QStringList { "--sandbox-check=human" } << false << false;
+        QTest::newRow("json") << QStringList { "--sandbox-check=json" } << true << false;
+        QTest::newRow("normalized-optional-directories") << QStringList { "--sandbox-check=json" } << true << true;
     }
 
     void reportsSandboxStatus()
@@ -168,7 +168,7 @@ class TestWorkerMain : public QObject {
                 QVERIFY(!protection.value("id").toString().isEmpty());
                 QVERIFY(protection.value("required").isBool());
                 const auto state = protection.value("state").toString();
-                QVERIFY(QStringList({"unknown", "enforced", "unavailable", "disabled", "failed"}).contains(state));
+                QVERIFY(QStringList({ "unknown", "enforced", "unavailable", "disabled", "failed" }).contains(state));
                 if (protection.value("required").toBool()) {
                     hasRequired = true;
                     full = full && state == "enforced";
@@ -177,9 +177,10 @@ class TestWorkerMain : public QObject {
             }
             full = full && hasRequired;
             QCOMPARE(object.value("policySatisfied").toBool(), full);
-            QCOMPARE(object.value("isolation").toString(), full  ? QStringLiteral("full")
-                                                           : any ? QStringLiteral("degraded")
-                                                                 : QStringLiteral("none"));
+            QCOMPARE(object.value("isolation").toString(),
+                     full      ? QStringLiteral("full")
+                         : any ? QStringLiteral("degraded")
+                               : QStringLiteral("none"));
             QCOMPARE(result.exitCode, full ? 0 : any ? 1 : 2);
         } else {
             const auto lines = result.output.split('\n');
@@ -214,7 +215,7 @@ class TestWorkerMain : public QObject {
         // The descriptor listener is ready before launch. An overlong control
         // path fails synchronously, without an accept thread or connection race.
         const QString controlPath = directory.filePath(QString(256, QLatin1Char('x')));
-        const auto result = runWorker({"--socket", controlPath, "--fd-socket", fdPath});
+        const auto result = runWorker({ "--socket", controlPath, "--fd-socket", fdPath });
         QVERIFY2(result.completed, qPrintable(result.processError));
         QCOMPARE(result.exitCode, 2);
         QVERIFY(result.output.isEmpty());

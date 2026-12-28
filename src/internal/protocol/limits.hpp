@@ -4,7 +4,9 @@
 #ifndef PAPERBOX_INTERNAL_PROTOCOL_LIMITS_HPP
 #define PAPERBOX_INTERNAL_PROTOCOL_LIMITS_HPP
 #include "internal/model/limits.hpp"
+
 namespace paperbox::internal::protocol::limit {
+
 inline constexpr std::size_t MaxEpubAcceleratorBytes = 512U * 1024U;
 
 // --- Control-Channel Serialized Message Limits ---
@@ -22,5 +24,6 @@ inline constexpr std::size_t MaxDepth = 32;
 inline constexpr std::size_t MaxContainerAllocationBytes = 32U * 1024U * 1024U;
 
 static_assert(::paperbox::limit::MaxExportPages * sizeof(std::int32_t) == MaxContainerAllocationBytes);
+
 } // namespace paperbox::internal::protocol::limit
 #endif // PAPERBOX_INTERNAL_PROTOCOL_LIMITS_HPP

@@ -17,13 +17,18 @@
 #include <paperbox/file_descriptor.hpp>
 
 namespace paperbox {
+
 RenderedFrame::RenderedFrame() noexcept = default;
 RenderedFrame::~RenderedFrame() = default;
 RenderedFrame::RenderedFrame(const RenderedFrame&) noexcept = default;
 RenderedFrame& RenderedFrame::operator=(const RenderedFrame&) noexcept = default;
 RenderedFrame::RenderedFrame(RenderedFrame&&) noexcept = default;
 RenderedFrame& RenderedFrame::operator=(RenderedFrame&&) noexcept = default;
-RenderedFrame::operator bool() const noexcept { return bool(m_storage); }
+
+RenderedFrame::operator bool() const noexcept
+{
+    return bool(m_storage);
+}
 
 struct host::FrameStore::ReleaseQueue {
     std::mutex mutex;
@@ -38,7 +43,7 @@ struct host::FrameStore::ReleaseQueue {
         if (!active)
             return;
         const bool wasEmpty = pending.empty();
-        pending.push_back({session, slot, lease});
+        pending.push_back({ session, slot, lease });
         if (wasEmpty && wakeup)
             wakeup();
     }
@@ -60,10 +65,10 @@ struct RenderedFrame::Mapping {
         const auto fail = [&](const char* message) {
             if (error)
                 *error = message;
-            return std::shared_ptr<Mapping>{};
+            return std::shared_ptr<Mapping> { };
         };
 
-        struct stat info{};
+        struct stat info { };
         if (::fstat(descriptor, &info) != 0)
             return fail(std::strerror(errno));
         if (!S_ISREG(info.st_mode) || info.st_size < 0)
@@ -100,22 +105,33 @@ struct RenderedFrame::Storage {
     }
 };
 
-int RenderedFrame::width() const noexcept { return m_storage ? m_storage->frame.width : 0; }
+int RenderedFrame::width() const noexcept
+{
+    return m_storage ? m_storage->frame.width : 0;
+}
 
-int RenderedFrame::height() const noexcept { return m_storage ? m_storage->frame.height : 0; }
+int RenderedFrame::height() const noexcept
+{
+    return m_storage ? m_storage->frame.height : 0;
+}
 
-int RenderedFrame::stride() const noexcept { return m_storage ? m_storage->frame.stride : 0; }
-
+int RenderedFrame::stride() const noexcept
+{
+    return m_storage ? m_storage->frame.stride : 0;
+}
 
 std::span<const std::byte> RenderedFrame::pixels() const noexcept
 {
     if (!m_storage)
-        return {};
-    return {static_cast<const std::byte*>(::paperbox::internal::ipc::framePixelData(m_storage->mapping->address)),
-            static_cast<std::size_t>(height()) * static_cast<std::size_t>(stride())};
+        return { };
+    return { static_cast<const std::byte*>(::paperbox::internal::ipc::framePixelData(m_storage->mapping->address)),
+             static_cast<std::size_t>(height()) * static_cast<std::size_t>(stride()) };
 }
 
-host::FrameStore::~FrameStore() { close(); }
+host::FrameStore::~FrameStore()
+{
+    close();
+}
 
 void host::FrameStore::start(std::uint64_t session, std::function<void()> wakeup)
 {
@@ -131,7 +147,7 @@ void host::FrameStore::close()
         {
             const std::lock_guard lock(m_releases->mutex);
             m_releases->active = false;
-            m_releases->wakeup = {};
+            m_releases->wakeup = { };
             m_releases->pending.clear();
         }
         m_releases.reset();
@@ -139,7 +155,10 @@ void host::FrameStore::close()
     clearMappings();
 }
 
-void host::FrameStore::clearMappings() { m_slots.clear(); }
+void host::FrameStore::clearMappings()
+{
+    m_slots.clear();
+}
 
 std::deque<host::FrameRelease> host::FrameStore::takeReleases()
 {
@@ -152,14 +171,16 @@ std::deque<host::FrameRelease> host::FrameStore::takeReleases()
 }
 
 RenderedFrame host::FrameStore::acquire(const ::paperbox::internal::protocol::RenderFrame& frame,
-                                        std::uint64_t requestId, int descriptor, std::string* error)
+                                        std::uint64_t requestId,
+                                        int descriptor,
+                                        std::string* error)
 {
     ::paperbox::FileDescriptor owned(descriptor);
 
     const auto fail = [&](const char* message) {
         if (error)
             *error = message;
-        return RenderedFrame{};
+        return RenderedFrame { };
     };
     if (!m_releases)
         return fail("frame store is closed");
@@ -184,7 +205,7 @@ RenderedFrame host::FrameStore::acquire(const ::paperbox::internal::protocol::Re
             return fail("too many mapped frame slots");
         storage->mapping = RenderedFrame::Mapping::mapDescriptor(descriptor, error);
         if (!storage->mapping)
-            return {};
+            return { };
     }
 
     const auto& mapping = *storage->mapping;

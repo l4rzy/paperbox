@@ -10,7 +10,7 @@
 namespace paperbox::worker::engine {
 
 class KindleDocument final : public EpubDocument {
-  public:
+public:
     [[nodiscard]] ::paperbox::model::DocumentType type() const noexcept override
     {
         return ::paperbox::model::DocumentType::Kindle;
@@ -24,11 +24,13 @@ class KindleDocument final : public EpubDocument {
     [[nodiscard]] DocumentMetadata metadata(const std::vector<std::string>& keys,
                                             std::string* error = nullptr) const override;
 
-  protected:
-    [[nodiscard]] bool writeExport(sys::FileDescriptor output, const ::paperbox::model::ExportOptions& options,
-                                   std::string* error, const ExportProgressCallback& progress) override;
+protected:
+    [[nodiscard]] bool writeExport(sys::FileDescriptor output,
+                                   const ::paperbox::model::ExportOptions& options,
+                                   std::string* error,
+                                   const ExportProgressCallback& progress) override;
 
-  private:
+private:
     sys::FileDescriptor m_epub;
 };
 

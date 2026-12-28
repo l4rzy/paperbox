@@ -32,27 +32,29 @@ using namespace std::chrono_literals;
 
 namespace Model = paperbox::model;
 
-paperbox::Result<paperbox::OpenedDocument> openDocument(paperbox::WorkerClient& client, const fs::path& file,
-                                                        const paperbox::OpenOptions& options, bool fromMemory)
+paperbox::Result<paperbox::OpenedDocument> openDocument(paperbox::WorkerClient& client,
+                                                        const fs::path& file,
+                                                        const paperbox::OpenOptions& options,
+                                                        bool fromMemory)
 {
     if (fromMemory) {
         std::ifstream input(file, std::ios::binary);
         CHECK(input);
-        const std::string data((std::istreambuf_iterator<char>(input)), {});
+        const std::string data((std::istreambuf_iterator<char>(input)), { });
         return client.openData(std::as_bytes(std::span(data)), options);
     }
     return client.open(file, options);
 }
 
-paperbox::RenderedFrame render(paperbox::WorkerClient& client, int page, bool tiled,
-                               Model::RenderLinks* links = nullptr)
+paperbox::RenderedFrame
+render(paperbox::WorkerClient& client, int page, bool tiled, Model::RenderLinks* links = nullptr)
 {
     std::optional<Model::RenderTile> tile;
     if (tiled)
-        tile = Model::RenderTile{36, 48, 72, 96};
-    auto result = client.renderAsync({page, 192, 240, tile, links != nullptr}).takeResult();
+        tile = Model::RenderTile { 36, 48, 72, 96 };
+    auto result = client.renderAsync({ page, 192, 240, tile, links != nullptr }).takeResult();
     if (!result)
-        return {};
+        return { };
     if (links)
         *links = std::move(result->links);
     return std::move(result->frame);
@@ -75,7 +77,9 @@ void verifyAnnotationEdits(paperbox::WorkerClient& client)
     CHECK(!client.removeAnnotation(0, id));
 }
 
-void verifyBackgroundExport(paperbox::WorkerClient& client, const fs::path& target, const Model::ExportOptions& options,
+void verifyBackgroundExport(paperbox::WorkerClient& client,
+                            const fs::path& target,
+                            const Model::ExportOptions& options,
                             const fs::path& replacement)
 {
     const auto id = client.submitExport(target, options);
@@ -107,19 +111,22 @@ std::uint64_t checksum(std::span<const std::byte> bytes)
 void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
 {
     using Type = Model::DocumentType;
+
     struct Case {
         fs::path file;
         Type type;
         const char* mime;
     };
-    const Case cases[]{
-        {fixtures / "pdf/forms/application.pdf", Type::Pdf, "application/pdf"},
-        {fixtures / "epub/linked.epub", Type::Epub, "application/epub+zip"},
-        {fixtures / "mobi/toc-uncompressed.mobi", Type::Mobi, "application/x-mobipocket-ebook"},
-        {fixtures / "mobi/sample.azw3", Type::Kindle, "application/vnd.amazon.mobi8-ebook"},
-        {fixtures / "mobi/sample.kfx", Type::Kindle, "application/vnd.amazon.mobi8-ebook"},
-        {fixtures / "xps/text-links.xps", Type::Xps, "application/vnd.ms-xpsdocument"},
+
+    const Case cases[] {
+        { fixtures / "pdf/forms/application.pdf", Type::Pdf, "application/pdf" },
+        { fixtures / "epub/linked.epub", Type::Epub, "application/epub+zip" },
+        { fixtures / "mobi/toc-uncompressed.mobi", Type::Mobi, "application/x-mobipocket-ebook" },
+        { fixtures / "mobi/sample.azw3", Type::Kindle, "application/vnd.amazon.mobi8-ebook" },
+        { fixtures / "mobi/sample.kfx", Type::Kindle, "application/vnd.amazon.mobi8-ebook" },
+        { fixtures / "xps/text-links.xps", Type::Xps, "application/vnd.ms-xpsdocument" },
     };
+
     struct Snapshot {
         int pageCount;
         double width, height;
@@ -129,10 +136,11 @@ void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
 
         bool operator==(const Snapshot&) const = default;
     };
+
     for (const auto& row : cases) {
         std::optional<Snapshot> fileSnapshot;
-        for (const bool fromMemory : {false, true}) {
-            const auto opened = openDocument(client, row.file, {.type = row.type}, fromMemory);
+        for (const bool fromMemory : { false, true }) {
+            const auto opened = openDocument(client, row.file, { .type = row.type }, fromMemory);
             CHECK(opened);
             const auto& pages = opened->pages;
             const auto metadata = client.getDocumentInfo();
@@ -167,23 +175,24 @@ void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
             CHECK(client.close());
             CHECK(client.getDocumentInfo().pageCount == 0);
             CHECK(!full.pixels().empty() && !tile.pixels().empty());
-            const Snapshot current{metadata.pageCount,
-                                   pages.front().geometry.widthPoints,
-                                   pages.front().geometry.heightPoints,
-                                   std::move(text),
-                                   fonts.size(),
-                                   outline->size(),
-                                   formats->size(),
-                                   checksum(full.pixels()),
-                                   checksum(tile.pixels())};
+            const Snapshot current { metadata.pageCount,
+                                     pages.front().geometry.widthPoints,
+                                     pages.front().geometry.heightPoints,
+                                     std::move(text),
+                                     fonts.size(),
+                                     outline->size(),
+                                     formats->size(),
+                                     checksum(full.pixels()),
+                                     checksum(tile.pixels()) };
             if (fileSnapshot)
                 CHECK(current == *fileSnapshot);
             else
                 fileSnapshot = current;
             if (row.type == Type::Epub) {
                 const auto profile = std::find_if(
-                    formats->front().profiles.begin(), formats->front().profiles.end(),
-                    [](const auto& entry) { return entry.id == Model::ExportProfileId::SourceWithReferences; });
+                    formats->front().profiles.begin(), formats->front().profiles.end(), [](const auto& entry) {
+                        return entry.id == Model::ExportProfileId::SourceWithReferences;
+                    });
                 CHECK(profile != formats->front().profiles.end());
                 CHECK(profile->cancellation == Model::ExportCancellation::DrainAndDiscard);
             }
@@ -194,12 +203,12 @@ void inspectDocuments(paperbox::WorkerClient& client, const fs::path& fixtures)
 void inspectPdfOperations(paperbox::WorkerClient& client, const fs::path& fixtures, const fs::path& output)
 {
     const auto encrypted = fixtures / "pdf/forms/encrypted.pdf";
-    for (const bool fromMemory : {false, true}) {
-        for (const auto* password : {"", "wrong"}) {
-            const auto locked = openDocument(client, encrypted, {.password = password}, fromMemory);
+    for (const bool fromMemory : { false, true }) {
+        for (const auto* password : { "", "wrong" }) {
+            const auto locked = openDocument(client, encrypted, { .password = password }, fromMemory);
             CHECK(!locked && locked.error().code == Model::ErrorCode::PasswordRequired);
         }
-        CHECK(openDocument(client, encrypted, {.password = "forms-test"}, fromMemory));
+        CHECK(openDocument(client, encrypted, { .password = "forms-test" }, fromMemory));
         CHECK(client.close());
     }
     const auto application = client.open(fixtures / "pdf/forms/application.pdf");
@@ -210,16 +219,16 @@ void inspectPdfOperations(paperbox::WorkerClient& client, const fs::path& fixtur
     });
     CHECK(field != fields.end());
     constexpr char updatedName[] = "Updated name";
-    const auto changed = client.updateForm({field->handle, Model::FormTextValue{updatedName}});
+    const auto changed = client.updateForm({ field->handle, Model::FormTextValue { updatedName } });
     CHECK(changed && !changed->affectedFields.empty());
     const auto* value = std::get_if<Model::FormTextValue>(&changed->affectedFields.front().value);
     CHECK(value && value->text == updatedName);
-    CHECK(!client.resetForm({field->handle}));
+    CHECK(!client.resetForm({ field->handle }));
     verifyAnnotationEdits(client);
     const auto printed = output / "print.pdf";
-    CHECK(!client.exportToFile(printed, {"pdf", Model::ExportProfileId::Print, {99999}, 0}));
+    CHECK(!client.exportToFile(printed, { "pdf", Model::ExportProfileId::Print, { 99999 }, 0 }));
     CHECK(!fs::exists(printed));
-    CHECK(client.exportToFile(printed, {"pdf", Model::ExportProfileId::Print, {0}, 0}));
+    CHECK(client.exportToFile(printed, { "pdf", Model::ExportProfileId::Print, { 0 }, 0 }));
     const auto printedDocument = client.open(printed);
     CHECK(printedDocument && printedDocument->pages.size() == 1);
     CHECK(client.close());
@@ -230,7 +239,7 @@ void inspectPdfOperations(paperbox::WorkerClient& client, const fs::path& fixtur
         return entry.pushButtonAction == Model::FormPushButtonAction::Reset;
     });
     CHECK(button != resetFields.end());
-    const auto reset = client.resetForm({button->handle});
+    const auto reset = client.resetForm({ button->handle });
     CHECK(reset && reset->affectedFields.size() == 2);
     CHECK(client.close());
     CHECK(client.open(fixtures / "pdf/layers.pdf"));
@@ -240,12 +249,14 @@ void inspectPdfOperations(paperbox::WorkerClient& client, const fs::path& fixtur
         return entry.type == Model::LayerType::CheckBox && !entry.locked;
     });
     CHECK(layer != layers->entries.end());
-    const auto toggled = client.setLayer({layers->generation, layer->id, !layer->selected});
+    const auto toggled = client.setLayer({ layers->generation, layer->id, !layer->selected });
     CHECK(toggled && toggled->entries.at(static_cast<std::size_t>(layer->id)).selected != layer->selected);
     CHECK(client.close());
-    CHECK(client.open(fixtures / "epub/linked.epub", {.type = Model::DocumentType::Epub}));
+    CHECK(client.open(fixtures / "epub/linked.epub", { .type = Model::DocumentType::Epub }));
     const auto exported = output / "background.pdf";
-    verifyBackgroundExport(client, exported, {"pdf", Model::ExportProfileId::SourceWithReferences, {0}, 0},
+    verifyBackgroundExport(client,
+                           exported,
+                           { "pdf", Model::ExportProfileId::SourceWithReferences, { 0 }, 0 },
                            fixtures / "pdf/layers.pdf");
     const auto exportedDocument = client.open(exported);
     CHECK(exportedDocument && exportedDocument->pages.size() == 1);
@@ -257,17 +268,20 @@ void verifyResultApi(paperbox::WorkerClient& client, const fs::path& fixtures, c
 {
     using enum Model::ErrorCode;
     const auto encrypted = fixtures / "pdf/forms/encrypted.pdf";
+
     struct OpenCase {
         fs::path input;
         std::string password;
         Model::ErrorCode code;
     };
-    for (const auto& row : {OpenCase{output / "missing.pdf", {}, Io}, OpenCase{encrypted, {}, PasswordRequired},
-                            OpenCase{encrypted, "wrong", PasswordRequired}}) {
-        const auto result = client.open(row.input, {.password = row.password});
+
+    for (const auto& row : { OpenCase { output / "missing.pdf", { }, Io },
+                             OpenCase { encrypted, { }, PasswordRequired },
+                             OpenCase { encrypted, "wrong", PasswordRequired } }) {
+        const auto result = client.open(row.input, { .password = row.password });
         CHECK(!result && result.error().code == row.code && !result.error().message.empty());
     }
-    const auto pdf = client.open(encrypted, {.password = "forms-test"});
+    const auto pdf = client.open(encrypted, { .password = "forms-test" });
     CHECK(pdf && !pdf->pages.empty() && pdf->documentEpoch == client.documentEpoch());
 
     const auto text = client.extractPageText(0, 72, 72);
@@ -281,14 +295,14 @@ void verifyResultApi(paperbox::WorkerClient& client, const fs::path& fixtures, c
 
     const auto formats = client.queryOutputFormats();
     CHECK(formats && !formats->empty());
-    const Model::ExportOptions options{"pdf", Model::ExportProfileId::Print, {0}, 0};
+    const Model::ExportOptions options { "pdf", Model::ExportProfileId::Print, { 0 }, 0 };
     const auto badOutput = client.exportToFile(output / "missing-directory/print.pdf", options);
     CHECK(!badOutput && badOutput.error().code == Io && !badOutput.error().message.empty());
     const auto target = output / "result-api.pdf";
     CHECK(client.exportToFile(target, options));
     CHECK(fs::file_size(target) > 0);
 
-    const paperbox::PageRenderRequest request{
+    const paperbox::PageRenderRequest request {
         .width = 192,
         .height = 240,
         .documentEpoch = pdf->documentEpoch,
@@ -302,8 +316,8 @@ void verifyResultApi(paperbox::WorkerClient& client, const fs::path& fixtures, c
     const auto ebookPath = fixtures / "epub/linked.epub";
     std::ifstream input(ebookPath, std::ios::binary);
     CHECK(input);
-    const std::string data((std::istreambuf_iterator<char>(input)), {});
-    const auto ebook = client.openData(std::as_bytes(std::span(data)), {.type = Model::DocumentType::Epub});
+    const std::string data((std::istreambuf_iterator<char>(input)), { });
+    const auto ebook = client.openData(std::as_bytes(std::span(data)), { .type = Model::DocumentType::Epub });
     CHECK(ebook && !ebook->pages.empty() && ebook->documentEpoch == client.documentEpoch());
     CHECK(ebook->documentEpoch != pdf->documentEpoch);
     const auto oldRender = queued.takeResult();
@@ -313,19 +327,22 @@ void verifyResultApi(paperbox::WorkerClient& client, const fs::path& fixtures, c
         paperbox::PageRenderRequest request;
         Model::ErrorCode code;
     };
-    for (const auto& row :
-         {RenderCase{request, StaleDocument}, RenderCase{{.width = -1, .height = 240}, InvalidRequest},
-          RenderCase{{.page = 99999, .width = 192, .height = 240}, InvalidRequest}}) {
+
+    for (const auto& row : { RenderCase { request, StaleDocument },
+                             RenderCase { { .width = -1, .height = 240 }, InvalidRequest },
+                             RenderCase { { .page = 99999, .width = 192, .height = 240 }, InvalidRequest } }) {
         const auto result = client.renderAsync(row.request).takeResult();
         CHECK(!result && result.error().code == row.code && !result.error().message.empty());
     }
-    const auto newRender = client.renderAsync({.width = 192, .height = 240, .includeLinks = true}).takeResult();
+    const auto newRender = client.renderAsync({ .width = 192, .height = 240, .includeLinks = true }).takeResult();
     CHECK(newRender && newRender->frame && newRender->documentEpoch == ebook->documentEpoch);
 
     const auto unsupported = client.submitExport(target, options);
     CHECK(!unsupported && unsupported.error().code == Unavailable);
-    verifyBackgroundExport(client, output / "result-api-background.pdf",
-                           {"pdf", Model::ExportProfileId::SourceWithReferences, {0}, 0}, fixtures / "pdf/layers.pdf");
+    verifyBackgroundExport(client,
+                           output / "result-api-background.pdf",
+                           { "pdf", Model::ExportProfileId::SourceWithReferences, { 0 }, 0 },
+                           fixtures / "pdf/layers.pdf");
 }
 
 } // namespace
@@ -337,17 +354,20 @@ int main(int argc, char** argv)
     char pattern[] = "/tmp/paperbox-host-documents-XXXXXX";
     if (!::mkdtemp(pattern))
         return 1;
+
     struct TemporaryDirectory {
         fs::path path;
+
         ~TemporaryDirectory()
         {
             std::error_code error;
             fs::remove_all(path, error);
         }
-    } temporary{pattern};
+    } temporary { pattern };
+
     try {
         paperbox::WorkerClient client;
-        CHECK(client.startSession({argv[1], {}, temporary.path / "cache"}));
+        CHECK(client.startSession({ argv[1], { }, temporary.path / "cache" }));
         inspectDocuments(client, argv[2]);
         inspectPdfOperations(client, argv[2], temporary.path);
         verifyResultApi(client, argv[2], temporary.path);

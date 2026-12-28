@@ -32,9 +32,10 @@ namespace paperbox::host {
 
 /// Thread-confined document session. WorkerConnection owns its native I/O thread.
 class WorkerSession final {
-  public:
+public:
     using EventSink = std::function<void(Event)>;
-    explicit WorkerSession(EventSink events = {}, std::function<void()> wakeup = {},
+    explicit WorkerSession(EventSink events = { },
+                           std::function<void()> wakeup = { },
                            const std::atomic<bool>* stopping = nullptr);
     ~WorkerSession();
     WorkerSession(const WorkerSession&) = delete;
@@ -79,7 +80,9 @@ class WorkerSession final {
     ::paperbox::model::DocumentMetadata getDocumentInfo(const std::vector<std::string>& keys);
     std::optional<::paperbox::model::AnnotationHandle> addAnnotation(int page,
                                                                      const ::paperbox::model::Annotation& annotation);
-    bool modifyAnnotation(int page, const std::string& handle, const ::paperbox::model::Annotation& annotation,
+    bool modifyAnnotation(int page,
+                          const std::string& handle,
+                          const ::paperbox::model::Annotation& annotation,
                           bool appearance);
     bool removeAnnotation(int page, const std::string& handle);
     Result<std::vector<model::OutputFormatInfo>> queryOutputFormats();
@@ -87,7 +90,8 @@ class WorkerSession final {
     /// Atomic publication follows completion; only advertised background profiles are accepted.
     Result<std::uint64_t> submitExport(const std::filesystem::path& target, const model::ExportOptions& options);
     ::paperbox::model::SignResponse signToFile(::paperbox::internal::protocol::SignRequest request,
-                                               SigningProvider provider, const std::filesystem::path& target);
+                                               SigningProvider provider,
+                                               const std::filesystem::path& target);
     std::optional<::paperbox::model::FormUpdateResponse>
     updateForm(const ::paperbox::model::FormUpdateRequest& request);
     std::optional<::paperbox::model::FormUpdateResponse> resetForm(const ::paperbox::model::FormResetRequest& request);
@@ -95,7 +99,7 @@ class WorkerSession final {
     clickFormButton(const ::paperbox::model::FormButtonClickRequest& request);
     Result<void> applySettings(const model::DocumentSettings& settings);
 
-  private:
+private:
     friend struct TransportTests;
     void emitEvent(Event event);
     Result<void> validateExport(const ::paperbox::model::ExportOptions& options, bool asynchronous);
@@ -118,25 +122,27 @@ class WorkerSession final {
     requestLayers(::paperbox::internal::protocol::RequestPayload request);
     std::optional<::paperbox::model::FormUpdateResponse>
     requestFormUpdate(::paperbox::internal::protocol::RequestPayload request);
-    bool handleSignInput(const ::paperbox::internal::protocol::SignInput& input, std::string* error,
+    bool handleSignInput(const ::paperbox::internal::protocol::SignInput& input,
+                         std::string* error,
                          std::chrono::steady_clock::time_point deadline);
 
     /// Memoized for the retained source; reset on open or layout changes.
     std::filesystem::path epubCachePath(const InputFile& source);
     Result<OpenedDocument> openInput(InputFile source, const OpenOptions& options, bool useEpubAcceleratorCache);
+
     template <class Payload>
     static Result<Payload> takeResponse(std::optional<::paperbox::internal::protocol::ResponseMessage> response,
                                         std::string_view operation)
     {
         if (!response)
             return std::unexpected(
-                OperationError{model::ErrorCode::Unavailable, std::string(operation) + ": worker did not respond"});
+                OperationError { model::ErrorCode::Unavailable, std::string(operation) + ": worker did not respond" });
         if (response->error)
-            return std::unexpected(OperationError{response->error->code, std::move(response->error->message)});
+            return std::unexpected(OperationError { response->error->code, std::move(response->error->message) });
         if (auto* payload = std::get_if<Payload>(&response->payload))
             return std::move(*payload);
         return std::unexpected(
-            OperationError{model::ErrorCode::Internal, std::string(operation) + ": unexpected worker response"});
+            OperationError { model::ErrorCode::Internal, std::string(operation) + ": unexpected worker response" });
     }
 
     // A request may receive asynchronous notifications while its response is
@@ -150,7 +156,8 @@ class WorkerSession final {
     receiveResponse(std::uint64_t requestId, std::chrono::steady_clock::time_point deadline);
     void processIncomingNotifications();
     bool
-    handleNotification(::paperbox::internal::protocol::NotificationMessage notification, std::string* error = nullptr,
+    handleNotification(::paperbox::internal::protocol::NotificationMessage notification,
+                       std::string* error = nullptr,
                        std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
     void drainFrameReleases();
     void releaseFrameSlot(std::uint64_t session, std::uint64_t slotId, std::uint64_t leaseId);
@@ -179,7 +186,7 @@ class WorkerSession final {
     std::optional<std::chrono::steady_clock::time_point> m_exportDeadline;
     FrameStore m_frames;
     std::uint64_t m_nextId = 1, m_nextTransfer = 1, m_linkGeneration = 0;
-    std::atomic<std::uint64_t> m_documentEpoch{0};
+    std::atomic<std::uint64_t> m_documentEpoch { 0 };
     std::uint64_t m_frameSession = 0;
     std::optional<std::chrono::steady_clock::time_point> m_pageLinksStartedAt;
     bool m_intentionalStop = true;

@@ -20,9 +20,9 @@ using ::paperbox::host::caching::detail::Writer;
 
 bool preservesBigEndianEncoding()
 {
-    constexpr std::array<std::uint8_t, 26> expected{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
-                                                    0x23, 0x45, 0x67, 0x89, 0xab, 0xff, 0xff, 0xff, 0xfe,
-                                                    0x3f, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    constexpr std::array<std::uint8_t, 26> expected { 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+                                                      0x23, 0x45, 0x67, 0x89, 0xab, 0xff, 0xff, 0xff, 0xfe,
+                                                      0x3f, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
     Writer writer(expected.size());
     writer.integer(std::uint16_t(0x0123));
     writer.integer(std::uint32_t(0x456789ab));
@@ -31,18 +31,18 @@ bool preservesBigEndianEncoding()
     writer.real(1.0);
     CHECK(writer.valid() && std::ranges::equal(writer.data(), expected));
     for (std::size_t length = 0; length <= expected.size(); ++length) {
-        Reader reader{std::span(expected).first(length)};
+        Reader reader { std::span(expected).first(length) };
         std::uint16_t first = 0;
         std::uint32_t second = 0;
         std::uint64_t third = 0;
         std::int32_t fourth = 0;
         double fifth = 0;
-        const bool success = reader.integer(first) && reader.integer(second) && reader.integer(third) &&
-                             reader.integer(fourth) && reader.real(fifth);
+        const bool success = reader.integer(first) && reader.integer(second) && reader.integer(third)
+            && reader.integer(fourth) && reader.real(fifth);
         CHECK(success == (length == expected.size()));
         if (success) {
-            CHECK(first == 0x0123 && second == 0x456789ab && third == 0xcdef0123456789ab && fourth == -2 &&
-                  fifth == 1.0);
+            CHECK(first == 0x0123 && second == 0x456789ab && third == 0xcdef0123456789ab && fourth == -2
+                  && fifth == 1.0);
             CHECK(reader.finished());
         }
     }
@@ -51,7 +51,7 @@ bool preservesBigEndianEncoding()
 
 template <class T> bool handlesScalarBounds()
 {
-    for (const T value : {T(0), T(1), std::numeric_limits<T>::min(), std::numeric_limits<T>::max()}) {
+    for (const T value : { T(0), T(1), std::numeric_limits<T>::min(), std::numeric_limits<T>::max() }) {
         for (std::size_t limit = 0; limit <= sizeof(T); ++limit) {
             Writer writer(limit);
             writer.integer(value);
@@ -71,10 +71,10 @@ template <class T> bool handlesScalarBounds()
 
 int main()
 {
-    return preservesBigEndianEncoding() && handlesScalarBounds<std::uint8_t>() && handlesScalarBounds<std::int8_t>() &&
-                   handlesScalarBounds<std::uint16_t>() && handlesScalarBounds<std::int16_t>() &&
-                   handlesScalarBounds<std::uint32_t>() && handlesScalarBounds<std::int32_t>() &&
-                   handlesScalarBounds<std::uint64_t>() && handlesScalarBounds<std::int64_t>()
-               ? 0
-               : 1;
+    return preservesBigEndianEncoding() && handlesScalarBounds<std::uint8_t>() && handlesScalarBounds<std::int8_t>()
+            && handlesScalarBounds<std::uint16_t>() && handlesScalarBounds<std::int16_t>()
+            && handlesScalarBounds<std::uint32_t>() && handlesScalarBounds<std::int32_t>()
+            && handlesScalarBounds<std::uint64_t>() && handlesScalarBounds<std::int64_t>()
+        ? 0
+        : 1;
 }
