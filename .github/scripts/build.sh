@@ -16,7 +16,12 @@ case "$mode" in
     *) exit 2 ;;
 esac
 
-cmake --preset "$preset" -B build/core -DCMAKE_INSTALL_PREFIX=/usr \
+build_dir=build/core
+if [[ "$mode" == coverage ]]; then
+    build_dir=build/coverage
+fi
+
+cmake --preset "$preset" -B "$build_dir" -DCMAKE_INSTALL_PREFIX=/usr \
     "-DTESSDATA_DIR=${tessdata%/*}"
-cmake --build build/core --parallel "$jobs"
-ctest --preset "$preset" --test-dir build/core --parallel "$jobs" --output-junit "$PWD/build/core-tests.xml"
+cmake --build "$build_dir" --parallel "$jobs"
+ctest --preset "$preset" --test-dir "$build_dir" --parallel "$jobs" --output-junit "$PWD/${build_dir}-tests.xml"
