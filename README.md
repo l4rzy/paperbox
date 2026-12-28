@@ -1,4 +1,11 @@
-# Paperbox
+<h1 align="center">Paperbox</h1>
+
+<p align="center">
+  <a href="https://sonarcloud.io/dashboard?id=l4rzy_paperbox">
+  <img src="https://img.shields.io/sonar/quality_gate/l4rzy_paperbox?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud&label=quality%20gate" alt="Quality Gate"></a>
+  <a href="https://sonarcloud.io/dashboard?id=l4rzy_paperbox">
+  <img src="https://img.shields.io/sonar/coverage/l4rzy_paperbox?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud&label=coverage" alt="Coverage"></a>
+</p>
 
 Paperbox is a C++23 library for building document readers. It uses MuPDF to
 process documents in a separate, sandboxed worker on Linux, with a native
