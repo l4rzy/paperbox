@@ -99,9 +99,15 @@ struct RenderedFrame::Storage {
 
     ~Storage()
     {
-        if (frame.slotId && frame.leaseId)
-            if (const auto queue = releases.lock())
+        if (!frame.slotId || !frame.leaseId)
+            return;
+        if (const auto queue = releases.lock()) {
+            try {
                 queue->enqueue(frame.slotId, frame.leaseId);
+            } catch (...) {
+                // Destructors are noexcept; release failures must not terminate the process.
+            }
+        }
     }
 };
 

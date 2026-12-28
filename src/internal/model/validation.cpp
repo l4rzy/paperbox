@@ -289,8 +289,9 @@ bool isValidAnnotationExtensionValue(const Value& value, std::size_t depth, std:
 {
     // Extensions are recursive user data. Bound both nesting and aggregate
     // values before descending so malformed input cannot cause unbounded work.
-    if (depth > ::paperbox::limit::MaxAnnotationExtensionDepth
-        || ++entries > ::paperbox::limit::MaxAnnotationExtensionEntries)
+    if (depth > ::paperbox::limit::MaxAnnotationExtensionDepth)
+        return false;
+    if (++entries > ::paperbox::limit::MaxAnnotationExtensionEntries)
         return false;
     if (const auto* number = std::get_if<double>(&value.data)) {
         // JSON-like numeric values must not carry NaN or infinity into callers.

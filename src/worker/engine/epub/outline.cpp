@@ -32,9 +32,12 @@ EpubDocument::copyOutline(const fz_outline* source, std::size_t depth, std::size
 
     std::vector<OutlineNode> result;
     for (const fz_outline* item = source; item; item = item->next) {
-        if (count && ++(*count) > constant::MaxEpubOutlineNodes) {
-            fail(error, "resource limit: outline node limit exceeded");
-            return { };
+        if (count) {
+            ++(*count);
+            if (*count > constant::MaxEpubOutlineNodes) {
+                fail(error, "resource limit: outline node limit exceeded");
+                return { };
+            }
         }
 
         OutlineNode node;

@@ -72,13 +72,14 @@ bool RenderJob::waitFor(std::chrono::milliseconds timeout) const
 
 Result<RenderedPage> RenderJob::takeResult()
 {
-    std::unique_lock lock(m_state->mutex);
-    m_state->ready.wait(lock, [&] {
-        return m_state->requested || m_result.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready;
-    });
-    if (m_state->requested)
-        return std::unexpected(OperationError { model::ErrorCode::Cancelled, "render cancelled" });
-    lock.unlock();
+    {
+        std::unique_lock lock(m_state->mutex);
+        m_state->ready.wait(lock, [&] {
+            return m_state->requested || m_result.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready;
+        });
+        if (m_state->requested)
+            return std::unexpected(OperationError { model::ErrorCode::Cancelled, "render cancelled" });
+    }
     return m_result.get();
 }
 

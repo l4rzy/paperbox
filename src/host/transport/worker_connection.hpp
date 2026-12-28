@@ -65,18 +65,10 @@ private:
     }
 
     template <class Fn, class Reject, class Result = std::invoke_result_t<Fn, WorkerSession&>>
-    std::future<Result>
-    submitAsync(Fn&& fn, Reject reject, bool control, bool stopBarrier, std::function<void()> completed)
+    std::shared_ptr<std::packaged_task<Result()>>
+    createTask(std::uint64_t generation, bool control, bool stopBarrier, Fn&& fn, Reject reject)
     {
-        std::unique_lock lock(m_commandsMutex);
-        if (std::this_thread::get_id() == m_thread.get_id() || m_quitting || (m_commands.size() >= 256 && !stopBarrier)
-            || (!control && m_stopping.load())) {
-            std::promise<Result> rejected;
-            rejected.set_value(reject());
-            return rejected.get_future();
-        }
-        const auto generation = m_generation;
-        auto task = std::make_shared<std::packaged_task<Result()>>(
+        return std::make_shared<std::packaged_task<Result()>>(
             [this, generation, control, stopBarrier, fn = std::forward<Fn>(fn), reject = std::move(reject)]() mutable
                 -> Result {
                 {
@@ -86,13 +78,29 @@ private:
                 }
                 return fn(m_session);
             });
-        auto result = task->get_future();
-        m_commands.emplace_back([task, completed = std::move(completed)] {
-            (*task)();
-            if (completed)
-                completed();
-        });
-        lock.unlock();
+    }
+
+    template <class Fn, class Reject, class Result = std::invoke_result_t<Fn, WorkerSession&>>
+    std::future<Result>
+    submitAsync(Fn&& fn, Reject reject, bool control, bool stopBarrier, std::function<void()> completed)
+    {
+        std::future<Result> result;
+        {
+            const std::lock_guard lock(m_commandsMutex);
+            if (std::this_thread::get_id() == m_thread.get_id() || m_quitting
+                || (m_commands.size() >= 256 && !stopBarrier) || (!control && m_stopping.load())) {
+                std::promise<Result> rejected;
+                rejected.set_value(reject());
+                return rejected.get_future();
+            }
+            auto task = createTask(m_generation, control, stopBarrier, std::forward<Fn>(fn), std::move(reject));
+            result = task->get_future();
+            m_commands.emplace_back([task, completed = std::move(completed)] {
+                (*task)();
+                if (completed)
+                    completed();
+            });
+        }
         wake();
         return result;
     }

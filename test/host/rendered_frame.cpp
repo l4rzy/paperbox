@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <latch>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -272,12 +273,28 @@ bool closeSynchronizesWithReleases()
     return true;
 }
 
+bool throwingWakeupDoesNotEscapeDestruction()
+{
+    test::FrameFixture fixture;
+    CHECK(fixture.create());
+    ::paperbox::host::FrameStore store;
+    store.start(1, [] { throw std::runtime_error("wakeup failed"); });
+    auto frame = store.acquire(fixture.frame, 42, fixture.duplicate());
+    CHECK(frame);
+    frame = { };
+    const auto releases = store.takeReleases();
+    CHECK(releases.size() == 1);
+    CHECK(releases.front().session == 1 && releases.front().slotId == 1 && releases.front().leaseId == 1);
+    return true;
+}
+
 } // namespace
 
 int main()
 {
     return copiesReleaseOnFinalDestruction() && mappingsOutliveSessions() && invalidFramesAreRejected()
             && slotLimitsPreserveTransientFrames() && closeSynchronizesWithReleases()
+            && throwingWakeupDoesNotEscapeDestruction()
         ? 0
         : 1;
 }
