@@ -432,6 +432,7 @@ int verifyCatchingHelpers()
                                               })
           == PAPERBOX_STATUS_INVALID_REQUEST);
     CHECK(!present && out.data == nullptr && out.length == 0);
+    paperbox::capi::clear(&error);
 
     auto unwrapped = paperbox::capi::unwrap(paperbox::Result<int> { 42 });
     CHECK(unwrapped == 42);
@@ -885,12 +886,11 @@ int verifyContainerConversions()
     CHECK(sameText("bad password", cSignResponse.value.details));
 
     FormUpdateResponse formResponse;
-    formResponse.affectedFields = {
-        FormFieldState { "text-field", FormTextValue { "updated" } },
-        FormFieldState { "check-field", FormCheckValue { true } },
-        FormFieldState { "choice-field", FormChoiceSelection { { 1, 3 } } },
-        FormFieldState { "custom-field", FormChoiceCustomText { "custom" } },
-    };
+    formResponse.affectedFields.reserve(4);
+    formResponse.affectedFields.emplace_back("text-field", FormTextValue { "updated" });
+    formResponse.affectedFields.emplace_back("check-field", FormCheckValue { true });
+    formResponse.affectedFields.emplace_back("choice-field", FormChoiceSelection { { 1, 3 } });
+    formResponse.affectedFields.emplace_back("custom-field", FormChoiceCustomText { "custom" });
     formResponse.affectedPages = { 0, 2 };
     Owned<paperbox_form_update_response> cFormResponse;
     paperbox::capi::toC(formResponse, cFormResponse.value);
