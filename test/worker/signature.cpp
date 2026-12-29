@@ -4,14 +4,17 @@
 #include "internal/protocol/types.hpp"
 
 #include "support/export_document.hpp"
+#include <QBuffer>
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImage>
 #include <QScopeGuard>
 #include <QTemporaryFile>
 #include <QTest>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdint>
@@ -53,6 +56,49 @@ QByteArray cmsFromSignatureGap(const QByteArray& gap)
     if (gap.size() < 2 || gap.front() != '<' || gap.back() != '>')
         return { };
     return QByteArray::fromHex(gap.mid(1, gap.size() - 2));
+}
+
+std::vector<std::uint8_t> signatureTestPng()
+{
+    QImage image(3, 2, QImage::Format_ARGB32);
+    image.fill(Qt::blue);
+    QByteArray encoded;
+    QBuffer buffer(&encoded);
+    if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG"))
+        return { };
+    return { encoded.begin(), encoded.end() };
+}
+
+bool createReadOnlySignaturePDF(fz_context* context, const QString& path)
+{
+    bool saved = false;
+    fz_try(context)
+    {
+        pdf_document* document = pdf_create_document(context);
+        const char* emptyContent = "q Q\n";
+        fz_buffer* contents = fz_new_buffer_from_copied_data(
+            context, reinterpret_cast<const unsigned char*>(emptyContent), std::strlen(emptyContent));
+        pdf_obj* pageObject = pdf_add_page(context, document, { 0, 0, 612, 792 }, 0, nullptr, contents);
+        pdf_insert_page(context, document, -1, pageObject);
+        pdf_page* page = pdf_load_page(context, document, 0);
+        pdf_annot* widget = pdf_create_signature_widget(context, page, const_cast<char*>("ReadOnlySignature"));
+        pdf_set_annot_rect(context, widget, { 72, 650, 240, 700 });
+        pdf_obj* field = pdf_annot_obj(context, widget);
+        const int flags = pdf_dict_get_int(context, field, PDF_NAME(Ff)) | PDF_FIELD_IS_READ_ONLY;
+        pdf_dict_put_int(context, field, PDF_NAME(Ff), flags);
+        pdf_update_page(context, page);
+        pdf_drop_annot(context, widget);
+        pdf_drop_page(context, page);
+        pdf_drop_obj(context, pageObject);
+        fz_drop_buffer(context, contents);
+        pdf_save_document(context, document, QFile::encodeName(path).constData(), &pdf_default_write_options);
+        pdf_drop_document(context, document);
+        saved = true;
+    }
+    fz_catch(context)
+    {
+    }
+    return saved;
 }
 
 } // namespace
@@ -198,6 +244,236 @@ private slots:
         QVERIFY(!restored.signatures.front().signedField);
         QVERIFY(restored.signatures.front().reason.empty());
         QVERIFY(restored.signatures.front().location.empty());
+    }
+
+    void successfulSigningCoversAppearancePaths_data()
+    {
+        QTest::addColumn<bool>("existingField");
+        QTest::addColumn<int>("elements");
+        QTest::addColumn<bool>("background");
+        QTest::addColumn<bool>("emblem");
+        QTest::addColumn<bool>("border");
+        QTest::addColumn<bool>("customDisplayDate");
+        QTest::addColumn<bool>("metadata");
+
+        QTest::newRow("new-rich")
+            << false << int(::paperbox::model::SignatureElementDefault) << false << false << false << false << true;
+        QTest::newRow("new-empty") << false << 0 << false << false << false << false << false;
+        QTest::newRow("existing-date")
+            << true << int(::paperbox::model::SignatureElementSimple) << false << false << false << true << false;
+        const int labelsWithBackground = int(::paperbox::model::SignatureElement::Labels)
+            | int(::paperbox::model::SignatureElement::DistinguishedName)
+            | int(::paperbox::model::SignatureElement::Location);
+        QTest::newRow("existing-background-border")
+            << true << labelsWithBackground << true << false << true << true << true;
+        const int emblemElements = int(::paperbox::model::SignatureElement::TextName)
+            | int(::paperbox::model::SignatureElement::Date);
+        QTest::newRow("existing-emblem") << true << emblemElements << false << true << true << false << false;
+    }
+
+    void successfulSigningCoversAppearancePaths()
+    {
+        QFETCH(bool, existingField);
+        QFETCH(int, elements);
+        QFETCH(bool, background);
+        QFETCH(bool, emblem);
+        QFETCH(bool, border);
+        QFETCH(bool, customDisplayDate);
+        QFETCH(bool, metadata);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString sourcePath = directory.filePath(QStringLiteral("source.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createSignaturePDF(context, sourcePath);
+        fz_drop_context(context);
+
+        QFile source(sourcePath);
+        paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(openDocument(document, source, sourcePath, error), error.c_str());
+        const auto fields = document.pageDetails(0, &error).signatures;
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(fields.size(), size_t(1));
+
+        const QString outputPath = directory.filePath(QStringLiteral("signed.pdf"));
+        const int outputFd = ::open(QFile::encodeName(outputPath).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        QVERIFY(outputFd >= 0);
+
+        const auto png = signatureTestPng();
+        QVERIFY(!png.empty());
+        constexpr std::int64_t signingEpoch = 1'788'804'840;
+        const std::vector<std::uint8_t> cms { 0x30, 0x03, 0x02, 0x01, 0x01 };
+        unsigned callbackCount = 0;
+        std::string callbackNickname;
+        bool digestWasPopulated = false;
+        const ::paperbox::model::SignOptions options {
+            .page = 0,
+            .rectangle = { .left = .1, .top = .1, .right = .5, .bottom = .3 },
+            .certificateNickname = "paperbox-test",
+            .certificateSubjectCommonName = "Alice Test Signer",
+            .existingFieldObjectNumber = existingField ? fields.front().objectNumber : -1,
+            .appearance = { .elements = static_cast<std::uint8_t>(elements),
+                            .reason = metadata ? std::string("Approved for release") : std::string(),
+                            .location = metadata ? std::string("Winnipeg") : std::string(),
+                            .signingEpochSeconds = signingEpoch,
+                            .signingDisplayDate = customDisplayDate ? std::string("Sep 7, 2026 13:14 CDT")
+                                                                    : std::string(),
+                            .backgroundImage = background ? png : std::vector<std::uint8_t>(),
+                            .drawBorder = border,
+                            .emblemImage = emblem ? png : std::vector<std::uint8_t>() },
+        };
+        ::paperbox::model::SigningResult signingResult = ::paperbox::model::SigningResult::GenericError;
+        const bool signedPdf = document.signFd(
+            options,
+            [&](const std::array<std::uint8_t, 32>& digest, const std::string& nickname) -> ::paperbox::CmsResult {
+                ++callbackCount;
+                callbackNickname = nickname;
+                for (const auto byte : digest) {
+                    if (byte != 0) {
+                        digestWasPopulated = true;
+                        break;
+                    }
+                }
+                return { ::paperbox::model::SigningResult::Success, { }, cms };
+            },
+            outputFd,
+            &signingResult,
+            &error);
+        QVERIFY2(signedPdf, error.c_str());
+        QCOMPARE(signingResult, ::paperbox::model::SigningResult::Success);
+        QCOMPARE(callbackCount, 1u);
+        QCOMPARE(callbackNickname, std::string("paperbox-test"));
+        QVERIFY(digestWasPopulated);
+        errno = 0;
+        QCOMPARE(::fcntl(outputFd, F_GETFD), -1);
+        QCOMPARE(errno, EBADF);
+
+        QFile signedFile(outputPath);
+        paperbox::worker::engine::PdfDocument signedDocument;
+        QVERIFY2(openDocument(signedDocument, signedFile, outputPath, error), error.c_str());
+        const auto signedFields = signedDocument.pageDetails(0, &error).signatures;
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(signedFields.size(), existingField ? size_t(1) : size_t(2));
+        const auto signedField = std::find_if(signedFields.begin(), signedFields.end(), [](const auto& field) {
+            return field.signedField;
+        });
+        QVERIFY(signedField != signedFields.end());
+        QVERIFY(!signedField->partialName.empty());
+        QVERIFY(signedField->visible);
+        QCOMPARE(signedField->reason, options.appearance.reason);
+        QCOMPARE(signedField->location, options.appearance.location);
+        QCOMPARE(signedField->signingTime.valid, true);
+        QCOMPARE(signedField->signingTime.unixMilliseconds, signingEpoch * 1000);
+        QVERIFY(signedField->signsTotalDocument);
+        QCOMPARE(signedField->byteRange.size(), size_t(4));
+        QVERIFY(signedField->cmsSignature.size() >= cms.size());
+        QVERIFY(std::equal(cms.begin(), cms.end(), signedField->cmsSignature.begin()));
+
+        const QString secondOutputPath = directory.filePath(QStringLiteral("signed-again.pdf"));
+        const int secondOutputFd = ::open(
+            QFile::encodeName(secondOutputPath).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        QVERIFY(secondOutputFd >= 0);
+        error.clear();
+        QVERIFY(!signedDocument.signFd(
+            { .page = 0,
+              .rectangle = { },
+              .certificateNickname = "paperbox-test",
+              .certificateSubjectCommonName = "Alice Test Signer",
+              .existingFieldObjectNumber = signedField->objectNumber,
+              .appearance = { } },
+            [](const std::array<std::uint8_t, 32>&, const std::string&) -> ::paperbox::CmsResult {
+                return { ::paperbox::model::SigningResult::Success, { }, { 0x01 } };
+            },
+            secondOutputFd,
+            &signingResult,
+            &error));
+        QVERIFY(error.find("already signed") != std::string::npos);
+        QVERIFY(::fcntl(secondOutputFd, F_GETFD) < 0);
+    }
+
+    void rejectsUnavailableSignatureTargets()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const auto trySign = [&](paperbox::worker::engine::PdfDocument& document,
+                                 std::int32_t objectNumber,
+                                 const QString& fileName) {
+            const int fd = ::open(
+                QFile::encodeName(directory.filePath(fileName)).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+            if (fd < 0)
+                return std::string("open failed");
+            std::string error;
+            ::paperbox::model::SigningResult result = ::paperbox::model::SigningResult::Success;
+            const bool signedPdf = document.signFd(
+                { .page = 0,
+                  .rectangle = { },
+                  .certificateNickname = "paperbox-test",
+                  .certificateSubjectCommonName = "Alice Test Signer",
+                  .existingFieldObjectNumber = objectNumber,
+                  .appearance = { } },
+                [](const std::array<std::uint8_t, 32>&, const std::string&) -> ::paperbox::CmsResult {
+                    return { ::paperbox::model::SigningResult::Success, { }, { 0x01 } };
+                },
+                fd,
+                &result,
+                &error);
+            if (signedPdf || result != ::paperbox::model::SigningResult::GenericError
+                || ::fcntl(fd, F_GETFD) >= 0)
+                return std::string("unexpected signing result");
+            return error;
+        };
+
+        const QString sourcePath = directory.filePath(QStringLiteral("source.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createSignaturePDF(context, sourcePath);
+        fz_drop_context(context);
+        QFile source(sourcePath);
+        paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(openDocument(document, source, sourcePath, error), error.c_str());
+        const auto fields = document.pageDetails(0, &error).signatures;
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(fields.size(), size_t(1));
+        QVERIFY(trySign(document, fields.front().objectNumber + 1000, QStringLiteral("missing.pdf"))
+                    .find("no longer exists")
+            != std::string::npos);
+
+        const QString readOnlyPath = directory.filePath(QStringLiteral("readonly.pdf"));
+        context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        QVERIFY(createReadOnlySignaturePDF(context, readOnlyPath));
+        fz_drop_context(context);
+        QFile readOnlyFile(readOnlyPath);
+        paperbox::worker::engine::PdfDocument readOnlyDocument;
+        error.clear();
+        QVERIFY2(openDocument(readOnlyDocument, readOnlyFile, readOnlyPath, error), error.c_str());
+        const auto readOnlyFields = readOnlyDocument.pageDetails(0, &error).signatures;
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(readOnlyFields.size(), size_t(1));
+        QVERIFY(readOnlyFields.front().readOnly);
+        QVERIFY(trySign(readOnlyDocument, readOnlyFields.front().objectNumber, QStringLiteral("readonly-out.pdf"))
+                    .find("read-only")
+            != std::string::npos);
+
+        const QString textPath = directory.filePath(QStringLiteral("text-field.pdf"));
+        context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createEditableTextFieldPDF(context, textPath);
+        fz_drop_context(context);
+        QFile textFile(textPath);
+        paperbox::worker::engine::PdfDocument textDocument;
+        error.clear();
+        QVERIFY2(openDocument(textDocument, textFile, textPath, error), error.c_str());
+        const auto formFields = textDocument.pageDetails(0, &error).formFields;
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(formFields.size(), size_t(1));
+        QVERIFY(trySign(textDocument, formFields.front().pdfObjectNumber, QStringLiteral("text-out.pdf"))
+                    .find("not a signature field")
+            != std::string::npos);
     }
 };
 

@@ -4,9 +4,11 @@
 #include "genpdf.hpp"
 #include "runtime/command_service.hpp"
 #include "support/export_document.hpp"
+#include <QBuffer>
 #include <QDateTime>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImage>
 #include <QScopeGuard>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -168,6 +170,22 @@ bool pixelsMatch(const std::vector<std::uint8_t>& actual, const std::vector<std:
         && std::equal(actual.begin(), actual.end(), expected.begin(), [](auto a, auto b) {
                return std::abs(static_cast<int>(a) - static_cast<int>(b)) <= 2;
            });
+}
+
+std::vector<std::uint8_t> tinyPng()
+{
+    QImage image(2, 2, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QByteArray encoded;
+    QBuffer buffer(&encoded);
+    if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG"))
+        return { };
+    return { encoded.begin(), encoded.end() };
+}
+
+bool hasAnnotationFlag(const ::paperbox::model::Annotation& annotation, ::paperbox::model::AnnotationFlag flag)
+{
+    return (annotation.flags & ::paperbox::model::annotationFlagValue(flag)) != 0;
 }
 
 } // namespace
@@ -2483,6 +2501,400 @@ private slots:
         QCOMPARE(annotations.front().color >> 24, 128u);
         QVERIFY(annotations.front().extras.style.interiorColor);
         QVERIFY(cyan(*annotations.front().extras.style.interiorColor));
+    }
+
+    void editableAnnotationTypesRoundTrip_data()
+    {
+        QTest::addColumn<int>("subtype");
+        using Type = ::paperbox::model::AnnotationType;
+        QTest::newRow("text") << int(Type::Text);
+        QTest::newRow("free-text") << int(Type::FreeText);
+        QTest::newRow("line") << int(Type::Line);
+        QTest::newRow("square") << int(Type::Square);
+        QTest::newRow("circle") << int(Type::Circle);
+        QTest::newRow("polygon") << int(Type::Polygon);
+        QTest::newRow("polyline") << int(Type::PolyLine);
+        QTest::newRow("highlight") << int(Type::Highlight);
+        QTest::newRow("underline") << int(Type::Underline);
+        QTest::newRow("squiggly") << int(Type::Squiggly);
+        QTest::newRow("strikeout") << int(Type::StrikeOut);
+        QTest::newRow("stamp") << int(Type::Stamp);
+        QTest::newRow("caret") << int(Type::Caret);
+        QTest::newRow("ink") << int(Type::Ink);
+    }
+
+    void editableAnnotationTypesRoundTrip()
+    {
+        QFETCH(int, subtype);
+        using Type = ::paperbox::model::AnnotationType;
+        using Flag = ::paperbox::model::AnnotationFlag;
+        const auto type = static_cast<Type>(subtype);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("annotation-types.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "annotation-types.pdf", &error), error.c_str());
+
+        ::paperbox::model::Annotation annotation;
+        annotation.subtype = type;
+        annotation.uuid = "roundtrip-" + std::to_string(subtype);
+        annotation.x0 = .12;
+        annotation.y0 = .18;
+        annotation.x1 = .62;
+        annotation.y1 = .58;
+        annotation.contents = "roundtrip content";
+        annotation.author = "Paperbox Test";
+        annotation.creationDate = { true, 1'700'000'000'000 };
+        annotation.modificationDate = { true, 1'700'000'123'000 };
+        annotation.color = 0xcc336699U;
+        annotation.flags = ::paperbox::model::annotationFlagValue(Flag::Invisible)
+            | ::paperbox::model::annotationFlagValue(Flag::Hidden)
+            | ::paperbox::model::annotationFlagValue(Flag::Print)
+            | ::paperbox::model::annotationFlagValue(Flag::NoZoom)
+            | ::paperbox::model::annotationFlagValue(Flag::NoRotate)
+            | ::paperbox::model::annotationFlagValue(Flag::NoView)
+            | ::paperbox::model::annotationFlagValue(Flag::ReadOnly)
+            | ::paperbox::model::annotationFlagValue(Flag::Locked)
+            | ::paperbox::model::annotationFlagValue(Flag::ToggleNoView)
+            | ::paperbox::model::annotationFlagValue(Flag::LockedContents);
+
+        const auto supportsBorder = [type] {
+            return type == Type::FreeText || type == Type::Line || type == Type::Square || type == Type::Circle
+                || type == Type::Polygon || type == Type::PolyLine || type == Type::Ink;
+        }();
+        const auto supportsInterior = [type] {
+            return type == Type::Line || type == Type::Square || type == Type::Circle || type == Type::Polygon
+                || type == Type::PolyLine;
+        }();
+        if (supportsBorder)
+            annotation.extras.style.borderWidth = 1.5;
+        if (supportsInterior)
+            annotation.extras.style.interiorColor = 0xff00aa55U;
+
+        const auto quad = [](double x0, double y0, double x1, double y1) {
+            return ::paperbox::model::Quad { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 } };
+        };
+        switch (type) {
+        case Type::Text:
+            annotation.extras.style.appearance.emplace();
+            annotation.extras.style.appearance->icon = "Comment";
+            break;
+        case Type::FreeText:
+            annotation.extras.style.appearance.emplace();
+            annotation.extras.style.appearance->fontName = "Times New Roman";
+            annotation.extras.style.appearance->fontSize = 14;
+            annotation.extras.style.appearance->textColor = 0xff112233U;
+            annotation.extras.style.appearance->alignment = 2;
+            annotation.extras.callout = { { .15, .2 }, { .4, .35 }, { .55, .5 } };
+            annotation.extras.style.intent = ::paperbox::model::AnnotationIntent::FreeTextCallout;
+            break;
+        case Type::Line:
+            annotation.extras.points = { { .15, .2 }, { .55, .5 } };
+            annotation.extras.style.firstLineEnding = ::paperbox::model::AnnotationLineEnding::OpenArrow;
+            annotation.extras.style.lastLineEnding = ::paperbox::model::AnnotationLineEnding::Slash;
+            annotation.extras.style.intent = ::paperbox::model::AnnotationIntent::LineArrow;
+            break;
+        case Type::Polygon:
+            annotation.extras.points = { { .15, .2 }, { .55, .2 }, { .4, .5 } };
+            annotation.extras.style.firstLineEnding = ::paperbox::model::AnnotationLineEnding::Circle;
+            annotation.extras.style.lastLineEnding = ::paperbox::model::AnnotationLineEnding::RClosedArrow;
+            annotation.extras.style.intent = ::paperbox::model::AnnotationIntent::PolygonCloud;
+            break;
+        case Type::PolyLine:
+            annotation.extras.points = { { .15, .2 }, { .35, .5 }, { .55, .25 } };
+            annotation.extras.style.firstLineEnding = ::paperbox::model::AnnotationLineEnding::Diamond;
+            annotation.extras.style.lastLineEnding = ::paperbox::model::AnnotationLineEnding::ROpenArrow;
+            annotation.extras.style.intent = ::paperbox::model::AnnotationIntent::PolyLineDimension;
+            break;
+        case Type::Highlight:
+        case Type::Underline:
+        case Type::Squiggly:
+        case Type::StrikeOut:
+            annotation.extras.quads = { quad(.12, .18, .62, .28), quad(.12, .4, .62, .58) };
+            break;
+        case Type::Stamp:
+            annotation.extras.style.appearance.emplace();
+            annotation.extras.style.appearance->icon = "Approved";
+            annotation.extras.style.intent = ::paperbox::model::AnnotationIntent::StampImage;
+            break;
+        case Type::Caret:
+            annotation.extras.caretSymbolP = true;
+            break;
+        case Type::Ink:
+            annotation.extras.inkPaths = { { { .15, .2 }, { .25, .3 }, { .35, .25 } },
+                                           { { .45, .45 }, { .55, .5 } } };
+            break;
+        case Type::Square:
+        case Type::Circle:
+        default:
+            break;
+        }
+
+        std::int32_t objectNumber = -1;
+        QVERIFY2(document.addAnnotation(0, annotation, &objectNumber, &error), error.c_str());
+        QVERIFY(objectNumber > 0);
+
+        const auto extracted = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(extracted.size(), size_t(1));
+        const auto& result = extracted.front();
+        QCOMPARE(result.subtype, type);
+        QCOMPARE(result.uuid, annotation.uuid);
+        QCOMPARE(result.contents, annotation.contents);
+        QCOMPARE(result.author, annotation.author);
+        QCOMPARE(result.flags, annotation.flags);
+        QCOMPARE(result.creationDate.valid, true);
+        QCOMPARE(result.creationDate.unixMilliseconds, annotation.creationDate.unixMilliseconds);
+        QCOMPARE(result.modificationDate.valid, true);
+        QCOMPARE(result.modificationDate.unixMilliseconds, annotation.modificationDate.unixMilliseconds);
+        QCOMPARE(result.color >> 24, annotation.color >> 24);
+        QVERIFY(hasAnnotationFlag(result, Flag::Print));
+        QVERIFY(hasAnnotationFlag(result, Flag::LockedContents));
+        if (supportsBorder)
+            QCOMPARE(result.extras.style.borderWidth, annotation.extras.style.borderWidth);
+        if (supportsInterior) {
+            QVERIFY(result.extras.style.interiorColor);
+            QCOMPARE((*result.extras.style.interiorColor >> 8) & 0xff, 0xaaU);
+        }
+        switch (type) {
+        case Type::Text:
+            QVERIFY(result.extras.style.appearance);
+            QCOMPARE(result.extras.style.appearance->icon, std::string("Comment"));
+            break;
+        case Type::FreeText:
+            QVERIFY(result.extras.style.appearance);
+            QCOMPARE(result.extras.style.appearance->fontName, std::string("TiRo"));
+            QCOMPARE(result.extras.style.appearance->fontSize, 14.0);
+            QCOMPARE(result.extras.style.appearance->alignment, 2);
+            QCOMPARE(result.extras.callout.size(), size_t(3));
+            QCOMPARE(result.extras.style.intent, ::paperbox::model::AnnotationIntent::FreeTextCallout);
+            break;
+        case Type::Line:
+            QCOMPARE(result.extras.points.size(), size_t(2));
+            QCOMPARE(result.extras.style.firstLineEnding, ::paperbox::model::AnnotationLineEnding::OpenArrow);
+            QCOMPARE(result.extras.style.lastLineEnding, ::paperbox::model::AnnotationLineEnding::Slash);
+            QCOMPARE(result.extras.style.intent, ::paperbox::model::AnnotationIntent::LineArrow);
+            break;
+        case Type::Polygon:
+            QCOMPARE(result.extras.points.size(), size_t(3));
+            QCOMPARE(result.extras.style.closed, true);
+            QCOMPARE(result.extras.style.intent, ::paperbox::model::AnnotationIntent::PolygonCloud);
+            break;
+        case Type::PolyLine:
+            QCOMPARE(result.extras.points.size(), size_t(3));
+            QCOMPARE(result.extras.style.closed, false);
+            QCOMPARE(result.extras.style.intent, ::paperbox::model::AnnotationIntent::PolyLineDimension);
+            break;
+        case Type::Highlight:
+        case Type::Underline:
+        case Type::Squiggly:
+        case Type::StrikeOut:
+            QCOMPARE(result.extras.quads.size(), size_t(2));
+            break;
+        case Type::Stamp:
+            QCOMPARE(result.extras.style.appearance->icon, std::string("Approved"));
+            break;
+        case Type::Caret:
+            QCOMPARE(result.extras.caretSymbolP, true);
+            break;
+        case Type::Ink:
+            QCOMPARE(result.extras.inkPaths.size(), size_t(2));
+            QCOMPARE(result.extras.inkPaths.front().size(), size_t(3));
+            break;
+        case Type::Square:
+        case Type::Circle:
+        default:
+            break;
+        }
+
+        annotation.contents += " updated";
+        annotation.color = 0x99339966U;
+        QVERIFY2(document.modifyAnnotation(0, objectNumber, annotation, true, &error), error.c_str());
+        const auto modified = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(modified.size(), size_t(1));
+        QCOMPARE(modified.front().subtype, type);
+        QCOMPARE(modified.front().contents, annotation.contents);
+        QCOMPARE(modified.front().color >> 24, annotation.color >> 24);
+    }
+
+    void annotationFontsAndDefaults_data()
+    {
+        QTest::addColumn<QString>("fontName");
+        QTest::addColumn<QString>("expectedPdfFont");
+        QTest::newRow("courier") << QStringLiteral("Courier") << QStringLiteral("Cour");
+        QTest::newRow("monospace") << QStringLiteral("monospace") << QStringLiteral("Cour");
+        QTest::newRow("times") << QStringLiteral("Times") << QStringLiteral("TiRo");
+        QTest::newRow("times-new-roman") << QStringLiteral("Times New Roman") << QStringLiteral("TiRo");
+        QTest::newRow("serif") << QStringLiteral("serif") << QStringLiteral("TiRo");
+        QTest::newRow("helvetica") << QStringLiteral("Helvetica") << QStringLiteral("Helv");
+        QTest::newRow("unknown") << QStringLiteral("Comic Sans") << QStringLiteral("Helv");
+        QTest::newRow("empty") << QString { } << QStringLiteral("Helv");
+    }
+
+    void annotationFontsAndDefaults()
+    {
+        QFETCH(QString, fontName);
+        QFETCH(QString, expectedPdfFont);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("annotation-fonts.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "annotation-fonts.pdf", &error), error.c_str());
+
+        ::paperbox::model::Annotation annotation;
+        annotation.subtype = ::paperbox::model::AnnotationType::FreeText;
+        annotation.x0 = .1;
+        annotation.y0 = .1;
+        annotation.x1 = .5;
+        annotation.y1 = .3;
+        annotation.contents = "Free text";
+        annotation.extras.style.appearance.emplace();
+        annotation.extras.style.appearance->fontName = fontName.toStdString();
+        annotation.extras.style.appearance->fontSize = 18;
+        annotation.extras.style.appearance->textColor = 0xff336699U;
+        annotation.extras.style.appearance->alignment = 1;
+        std::int32_t objectNumber = -1;
+        QVERIFY2(document.addAnnotation(0, annotation, &objectNumber, &error), error.c_str());
+
+        const auto result = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(result.size(), size_t(1));
+        QVERIFY(result.front().extras.style.appearance);
+        const auto& appearance = *result.front().extras.style.appearance;
+        QCOMPARE(appearance.fontName, expectedPdfFont.toStdString());
+        QCOMPARE(appearance.fontSize, 18.0);
+        QCOMPARE(appearance.alignment, 1);
+        QVERIFY(appearance.textColor != 0);
+    }
+
+    void caretSymbolAndStampImageRoundTrip()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("annotation-style.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "annotation-style.pdf", &error), error.c_str());
+
+        ::paperbox::model::Annotation caret;
+        caret.subtype = ::paperbox::model::AnnotationType::Caret;
+        caret.x0 = .2;
+        caret.y0 = .2;
+        caret.x1 = .3;
+        caret.y1 = .3;
+        caret.extras.caretSymbolP = true;
+        std::int32_t caretObject = -1;
+        QVERIFY2(document.addAnnotation(0, caret, &caretObject, &error), error.c_str());
+        auto annotations = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(annotations.size(), size_t(1));
+        QCOMPARE(annotations.front().extras.caretSymbolP, true);
+
+        caret.extras.caretSymbolP = false;
+        QVERIFY2(document.modifyAnnotation(0, caretObject, caret, false, &error), error.c_str());
+        annotations = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(annotations.front().extras.caretSymbolP, false);
+
+        const auto png = tinyPng();
+        QVERIFY(!png.empty());
+        ::paperbox::model::Annotation stamp;
+        stamp.subtype = ::paperbox::model::AnnotationType::Stamp;
+        stamp.x0 = .4;
+        stamp.y0 = .4;
+        stamp.x1 = .7;
+        stamp.y1 = .6;
+        stamp.extras.style.appearance.emplace();
+        stamp.extras.style.appearance->icon = "Approved";
+        stamp.extras.stampImage = png;
+        std::int32_t stampObject = -1;
+        QVERIFY2(document.addAnnotation(0, stamp, &stampObject, &error), error.c_str());
+        annotations = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(annotations.size(), size_t(2));
+        QCOMPARE(annotations.back().subtype, ::paperbox::model::AnnotationType::Stamp);
+
+        stamp.extras.stampImage.emplace();
+        QVERIFY2(document.modifyAnnotation(0, stampObject, stamp, false, &error), error.c_str());
+        annotations = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(annotations.size(), size_t(2));
+        QCOMPARE(annotations.back().subtype, ::paperbox::model::AnnotationType::Stamp);
+    }
+
+    void extractsNonEditableAnnotationSubtypes()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("annotation-subtypes.pdf"));
+        const QList<QPair<QByteArray, ::paperbox::model::AnnotationType>> extractableSubtypes {
+            { "Redact", ::paperbox::model::AnnotationType::Redact },
+            { "FileAttachment", ::paperbox::model::AnnotationType::FileAttachment },
+            { "Sound", ::paperbox::model::AnnotationType::Sound },
+            { "Movie", ::paperbox::model::AnnotationType::Movie },
+            { "RichMedia", ::paperbox::model::AnnotationType::RichMedia },
+            { "Screen", ::paperbox::model::AnnotationType::Screen },
+            { "PrinterMark", ::paperbox::model::AnnotationType::PrinterMark },
+            { "TrapNet", ::paperbox::model::AnnotationType::TrapNet },
+            { "Watermark", ::paperbox::model::AnnotationType::Watermark },
+            { "3D", ::paperbox::model::AnnotationType::ThreeD },
+            { "Projection", ::paperbox::model::AnnotationType::Projection },
+            { "UnknownSubtype", ::paperbox::model::AnnotationType::Unknown },
+        };
+        QList<QByteArray> annotationObjects;
+        QByteArray annotationRefs;
+        for (const auto& [name, type] : extractableSubtypes) {
+            annotationRefs += QByteArray::number(annotationObjects.size() + 4) + " 0 R ";
+            annotationObjects.push_back("<< /Type /Annot /Subtype /" + name + " /Rect [20 20 80 80] >>");
+        }
+        // These entries are consumed by MuPDF as links, popups, or form widgets
+        // and must not appear in the annotation snapshot.
+        for (const auto name : { "Link", "Popup", "Widget" }) {
+            annotationRefs += QByteArray::number(annotationObjects.size() + 4) + " 0 R ";
+            annotationObjects.push_back(QByteArray("<< /Type /Annot /Subtype /") + name + " /Rect [90 90 150 150] >>");
+        }
+        QList<QByteArray> objects { "<< /Type /Catalog /Pages 2 0 R >>",
+                                    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [" + annotationRefs
+                                        + "] >>" };
+        objects.append(annotationObjects);
+        QVERIFY(writePdfObjects(path, objects));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "annotation-subtypes.pdf", &error), error.c_str());
+        const auto annotations = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(annotations.size(), std::size_t(extractableSubtypes.size()));
+        for (std::size_t index = 0; index < extractableSubtypes.size(); ++index)
+            QCOMPARE(annotations[index].subtype, extractableSubtypes[static_cast<qsizetype>(index)].second);
     }
 
     void annotationVertexSetters_data()

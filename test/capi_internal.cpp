@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -13,6 +14,7 @@
 #include <limits>
 #include <new>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -90,6 +92,21 @@ paperbox_i32_list ownedInts(std::initializer_list<std::int32_t> values)
     std::copy(values.begin(), values.end(), list.items);
     return list;
 }
+
+paperbox_string borrowedString(std::string_view value)
+{
+    return { value.empty() ? nullptr : const_cast<char*>(value.data()), value.size() };
+}
+
+struct TempDirectory {
+    std::filesystem::path path;
+
+    ~TempDirectory()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+};
 
 const paperbox_value_object_entry* findEntry(const paperbox_value_object_list& list, std::string_view key)
 {
@@ -453,6 +470,226 @@ int verifyCatchingHelpers()
         unwrapThrew = failure.code() == ErrorCode::Io && std::string_view(failure.what()) == "io failed";
     }
     CHECK(unwrapThrew);
+
+    return 0;
+}
+
+int verifyDefaultsAndCacheHelpers()
+{
+    const auto launch = paperbox_launch_options_default();
+    CHECK(launch.binary.data == nullptr && launch.tess_data_directories.items == nullptr);
+    CHECK(paperbox_open_options_default().type == PAPERBOX_DOCUMENT_TYPE_PDF);
+    CHECK(paperbox_page_render_request_default().page == 0);
+
+    const auto epub = paperbox_epub_layout_settings_default();
+    CHECK(epub.font_size == 11 && epub.line_spacing == PAPERBOX_EPUB_LINE_SPACING_NORMAL);
+    CHECK(epub.page_size == PAPERBOX_EPUB_PAGE_SIZE_B5 && epub.font_family == PAPERBOX_EPUB_FONT_FAMILY_DEFAULT);
+    CHECK(!epub.ignore_builtin_css && epub.custom_css_base64.data == nullptr);
+
+    const auto settings = paperbox_document_settings_default();
+    CHECK(settings.graphics_antialiasing == 8 && settings.text_antialiasing == 8);
+    CHECK(settings.image_quality == 0 && settings.interpolate_images);
+    CHECK(settings.memory_cache_bytes == 64LL * 1024LL * 1024LL);
+    CHECK(settings.idle_trim_aggressiveness == PAPERBOX_IDLE_TRIM_BALANCED);
+    CHECK(settings.paper_color_rgb == 0xFFFFFFU && settings.epub.font_size == 11);
+    CHECK(!settings.form_javascript_enabled && !settings.overprint_simulation);
+    CHECK(settings.document_theme == PAPERBOX_DOCUMENT_THEME_DEFAULT);
+
+    const auto appearance = paperbox_annotation_appearance_default();
+    CHECK(appearance.icon.data == nullptr && appearance.font_name.data == nullptr);
+    const auto style = paperbox_annotation_style_default();
+    CHECK(!style.has_appearance && !style.has_border_width && !style.has_intent);
+    const auto extras = paperbox_annotation_extras_default();
+    CHECK(extras.points.items == nullptr && !extras.caret_symbol_p && !extras.has_stamp_image);
+    const auto annotation = paperbox_annotation_default();
+    CHECK(annotation.subtype == PAPERBOX_ANNOTATION_TYPE_TEXT);
+    CHECK(annotation.color == 0xFFFFFFFFU && annotation.flags == 0);
+    CHECK(annotation.native_index == -1 && annotation.pdf_object_number == -1);
+
+    const auto profile = paperbox_export_profile_default();
+    CHECK(profile.id == PAPERBOX_EXPORT_PROFILE_ID_INVALID);
+    CHECK(profile.representation == PAPERBOX_EXPORT_REPRESENTATION_NATIVE);
+    CHECK(profile.content == PAPERBOX_EXPORT_CONTENT_LIVE_DOCUMENT && profile.synchronous && !profile.asynchronous);
+    const auto exportOptions = paperbox_export_options_default();
+    CHECK(exportOptions.profile_id == PAPERBOX_EXPORT_PROFILE_ID_INVALID && exportOptions.pages.items == nullptr);
+    const auto layer = paperbox_set_layer_request_default();
+    CHECK(layer.generation == 0 && layer.id == -1 && !layer.selected);
+
+    const auto signature = paperbox_signature_appearance_default();
+    CHECK(signature.elements == 0x7FU && signature.reason.data == nullptr && signature.background_image.data == nullptr);
+    const auto sign = paperbox_sign_options_default();
+    CHECK(sign.page == -1 && sign.existing_field_object_number == -1 && sign.appearance.elements == 0x7FU);
+
+    CHECK(paperbox_form_text_value_default().text.data == nullptr);
+    CHECK(!paperbox_form_check_value_default().checked);
+    CHECK(paperbox_form_choice_selection_default().selected_indices.items == nullptr);
+    CHECK(paperbox_form_choice_custom_text_default().text.data == nullptr);
+    const auto formValue = paperbox_form_value_default();
+    CHECK(formValue.kind == PAPERBOX_FORM_VALUE_KIND_TEXT && formValue.data.text.text.data == nullptr);
+    const auto update = paperbox_form_update_request_default();
+    CHECK(update.handle.data == nullptr && update.value.kind == PAPERBOX_FORM_VALUE_KIND_TEXT);
+    CHECK(paperbox_form_reset_request_default().handle.data == nullptr);
+    CHECK(paperbox_form_button_click_request_default().handle.data == nullptr);
+
+    CHECK(paperbox_is_editable_annotation_type(PAPERBOX_ANNOTATION_TYPE_TEXT));
+    CHECK(!paperbox_is_editable_annotation_type(PAPERBOX_ANNOTATION_TYPE_LINK));
+    CHECK(paperbox_annotation_flag_value(PAPERBOX_ANNOTATION_FLAG_LOCKED_CONTENTS) == 1 << 9);
+    CHECK(paperbox_document_type_is_reflowable(PAPERBOX_DOCUMENT_TYPE_EPUB));
+    CHECK(paperbox_document_type_is_reflowable(PAPERBOX_DOCUMENT_TYPE_KINDLE));
+    CHECK(!paperbox_document_type_is_reflowable(PAPERBOX_DOCUMENT_TYPE_XPS));
+
+    Owned<paperbox_string> mime;
+    Owned<paperbox_error> error;
+    CHECK(paperbox_document_type_to_mime(PAPERBOX_DOCUMENT_TYPE_XPS, &mime.value, &error.value)
+          == PAPERBOX_STATUS_OK);
+    CHECK(sameText("application/vnd.ms-xpsdocument", mime.value));
+    CHECK(paperbox_document_type_from_mime("application/xps") == PAPERBOX_DOCUMENT_TYPE_XPS);
+    CHECK(paperbox_is_valid_epub_custom_css_base64("YQ==", 4));
+    CHECK(!paperbox_is_valid_epub_custom_css_base64(nullptr, 1));
+
+    int32_t red = -1, green = -1, blue = -1;
+    paperbox_theme_split_rgb(0x112233U, nullptr, &green, &blue);
+    CHECK(green == 0x22 && blue == 0x33);
+    paperbox_theme_split_rgb(0x445566U, &red, nullptr, nullptr);
+    CHECK(red == 0x44);
+
+    paperbox_layer_entry layers[2] { };
+    layers[0].id = 0;
+    layers[0].name = borrowedString("Parent");
+    layers[1].id = 1;
+    layers[1].depth = 1;
+    layers[1].name = borrowedString("Child");
+    layers[1].type = PAPERBOX_LAYER_TYPE_CHECK_BOX;
+    layers[1].selected = true;
+    paperbox_layers_response layerResponse { };
+    layerResponse.generation = 1;
+    layerResponse.entries = { layers, 2 };
+    CHECK(paperbox_is_valid_layers_response(&layerResponse));
+    CHECK(!paperbox_is_valid_layers_response(nullptr));
+    layers[0].name = { nullptr, 1 };
+    CHECK(!paperbox_is_valid_layers_response(&layerResponse));
+
+    paperbox_protection_status protection { };
+    protection.id = borrowedString("linux.seccomp");
+    protection.category = PAPERBOX_PROTECTION_CATEGORY_SYSCALL;
+    protection.state = PAPERBOX_PROTECTION_STATE_ENFORCED;
+    protection.required = true;
+    protection.version = borrowedString("1");
+    protection.diagnostic = borrowedString("ok");
+    paperbox_sandbox_status sandbox { };
+    sandbox.platform = borrowedString("linux");
+    sandbox.profile = borrowedString("strict");
+    sandbox.protections = { &protection, 1 };
+    CHECK(paperbox_sandbox_status_is_fully_hardened(&sandbox));
+    CHECK(!paperbox_sandbox_status_is_partially_active(&sandbox));
+    CHECK(!paperbox_sandbox_status_is_fully_hardened(nullptr));
+    CHECK(!paperbox_sandbox_status_is_partially_active(nullptr));
+    protection.state = PAPERBOX_PROTECTION_STATE_FAILED;
+    CHECK(!paperbox_sandbox_status_is_fully_hardened(&sandbox));
+    CHECK(!paperbox_sandbox_status_is_partially_active(&sandbox));
+    paperbox_protection_status protections[2] { protection, protection };
+    protections[1].state = PAPERBOX_PROTECTION_STATE_ENFORCED;
+    sandbox.protections = { protections, 2 };
+    CHECK(paperbox_sandbox_status_is_partially_active(&sandbox));
+    protections[0].id = { nullptr, 1 };
+    CHECK(!paperbox_sandbox_status_is_fully_hardened(&sandbox));
+    CHECK(!paperbox_sandbox_status_is_partially_active(&sandbox));
+
+    paperbox_export_profile nativeProfile { };
+    nativeProfile.id = PAPERBOX_EXPORT_PROFILE_ID_NATIVE;
+    nativeProfile.supported_flags = PAPERBOX_EXPORT_FLAG_INCLUDE_ANNOTATIONS;
+    nativeProfile.includes_unsaved_changes = true;
+    nativeProfile.synchronous = true;
+    paperbox_export_profile profiles[] = { nativeProfile };
+    paperbox_output_format_info format { };
+    format.id = borrowedString("pdf");
+    format.mime_type = borrowedString("application/pdf");
+    format.profiles = { profiles, 1 };
+    paperbox_output_format_list formats { &format, 1 };
+    auto options = paperbox_export_options_default();
+    options.format_id = borrowedString("pdf");
+    options.profile_id = PAPERBOX_EXPORT_PROFILE_ID_NATIVE;
+    options.flags = PAPERBOX_EXPORT_FLAG_INCLUDE_ANNOTATIONS;
+    paperbox_export_profile found { };
+    CHECK(paperbox_find_export_profile(&formats, &options, false, 1, &found, &error.value)
+          == PAPERBOX_STATUS_OK);
+    CHECK(found.id == PAPERBOX_EXPORT_PROFILE_ID_NATIVE && found.includes_unsaved_changes);
+    paperbox_error_clear(&error.value);
+    CHECK(paperbox_find_export_profile(&formats, &options, true, 1, &found, &error.value)
+          == PAPERBOX_STATUS_NOT_FOUND);
+    CHECK(error.value.code == PAPERBOX_STATUS_NOT_FOUND && error.value.message.length != 0);
+    paperbox_error_clear(&error.value);
+    CHECK(paperbox_find_export_profile(&formats, &options, false, 1, nullptr, &error.value)
+          == PAPERBOX_STATUS_INVALID_REQUEST);
+    paperbox_error_clear(&error.value);
+    CHECK(paperbox_find_export_profile(nullptr, &options, false, 1, &found, &error.value)
+          == PAPERBOX_STATUS_INVALID_REQUEST);
+    paperbox_error_clear(&error.value);
+    CHECK(paperbox_find_export_profile(&formats, nullptr, false, 1, &found, &error.value)
+          == PAPERBOX_STATUS_INVALID_REQUEST);
+    paperbox_error_clear(&error.value);
+    options.profile_id = PAPERBOX_EXPORT_PROFILE_ID_PRINT;
+    CHECK(paperbox_find_export_profile(&formats, &options, false, 1, &found, &error.value)
+          == PAPERBOX_STATUS_NOT_FOUND);
+    paperbox_error_clear(&error.value);
+    options.profile_id = PAPERBOX_EXPORT_PROFILE_ID_NATIVE;
+    options.flags = PAPERBOX_EXPORT_FLAG_PAGE_SELECTION;
+    CHECK(paperbox_find_export_profile(&formats, &options, false, 1, &found, &error.value)
+          == PAPERBOX_STATUS_NOT_FOUND);
+    paperbox_error_clear(&error.value);
+
+    TempDirectory cacheDirectory { std::filesystem::temp_directory_path() / "paperbox-capi-internal-cache" };
+    std::error_code ignored;
+    std::filesystem::remove_all(cacheDirectory.path, ignored);
+    CHECK(std::filesystem::create_directories(cacheDirectory.path));
+    const auto root = cacheDirectory.path.string();
+    const paperbox_text_box stored { borrowedString("cached text"), 0.1, 0.2, 0.7, 0.8, true };
+    paperbox_text_box_list loaded { };
+    CHECK(!paperbox_load_cached_ocr(root.c_str(), "hash", 0, "eng", PAPERBOX_OCR_BALANCED_DPI, nullptr));
+    CHECK(!paperbox_load_cached_ocr(root.c_str(), nullptr, 0, "eng", PAPERBOX_OCR_BALANCED_DPI, &loaded));
+    CHECK(!paperbox_load_cached_ocr(root.c_str(), "hash", 0, nullptr, PAPERBOX_OCR_BALANCED_DPI, &loaded));
+    CHECK(!paperbox_store_cached_ocr(root.c_str(), nullptr, 0, "eng", PAPERBOX_OCR_BALANCED_DPI, &stored, 1));
+    CHECK(!paperbox_store_cached_ocr(root.c_str(), "hash", 0, "eng", PAPERBOX_OCR_BALANCED_DPI, nullptr, 1));
+    CHECK(paperbox_store_cached_ocr(root.c_str(), "hash", 0, "eng", PAPERBOX_OCR_BALANCED_DPI, &stored, 1));
+    CHECK(paperbox_load_cached_ocr(root.c_str(), "hash", 0, "eng", PAPERBOX_OCR_BALANCED_DPI, &loaded));
+    CHECK(loaded.length == 1U && sameText("cached text", loaded.items[0].text));
+    CHECK(near(loaded.items[0].left, 0.1) && near(loaded.items[0].bottom, 0.8));
+    CHECK(!loaded.items[0].end_of_line);
+
+    const auto usage = paperbox_measure_cache_usage(root.c_str());
+    CHECK(usage.errors == 0 && usage.ocr_bytes > 0);
+    const paperbox_cache_usage totals { 1, 2, 3, 0 };
+    CHECK(paperbox_cache_usage_total_bytes(&totals) == 6U);
+    CHECK(paperbox_cache_usage_total_bytes(nullptr) == 0U);
+    CHECK(paperbox_clear_caches(root.c_str(), PAPERBOX_CACHE_KIND_PDF_TOC).errors == 0);
+    CHECK(paperbox_clear_caches(root.c_str(), PAPERBOX_CACHE_KIND_EPUB_ACCELERATOR).errors == 0);
+    const auto cleared = paperbox_clear_caches(root.c_str(), PAPERBOX_CACHE_KIND_OCR);
+    CHECK(cleared.errors == 0 && cleared.files_removed > 0);
+    CHECK(!paperbox_load_cached_ocr(root.c_str(), "hash", 0, "eng", PAPERBOX_OCR_BALANCED_DPI, &loaded));
+    CHECK(loaded.length == 0U && loaded.items == nullptr);
+
+    CHECK(paperbox_store_cached_ocr(root.c_str(), "hash", 0, "eng", PAPERBOX_OCR_BALANCED_DPI, &stored, 1));
+    const auto cutoff = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count()
+        + 60'000;
+    const auto pruned = paperbox_prune_caches(root.c_str(), cutoff);
+    CHECK(pruned.errors == 0 && pruned.files_removed > 0);
+    CHECK(paperbox_clear_caches(root.c_str(), PAPERBOX_CACHE_KIND_ALL).errors == 0);
+    CHECK(paperbox_clear_caches(root.c_str(), static_cast<paperbox_cache_kind>(99)).errors == 0);
+
+    std::ostringstream logs;
+    auto* originalBuffer = std::clog.rdbuf(logs.rdbuf());
+    paperbox_log_write(PAPERBOX_LOG_LEVEL_CRITICAL, "component", "critical message");
+    paperbox_log_write(PAPERBOX_LOG_LEVEL_WARNING, nullptr, nullptr);
+    paperbox_log_write(PAPERBOX_LOG_LEVEL_DEBUG, "debugger", "debug message");
+    paperbox_log_write(static_cast<paperbox_log_level>(99), "ignored", "ignored");
+    std::clog.rdbuf(originalBuffer);
+    const auto logText = logs.str();
+    CHECK(logText.find("[critical] [component] critical message") != std::string::npos);
+    CHECK(logText.find("[warning] [] ") != std::string::npos);
+    CHECK(logText.find("[debug] [debugger] debug message") != std::string::npos);
+    CHECK(logText.find("ignored") == std::string::npos);
 
     return 0;
 }
@@ -1297,6 +1534,8 @@ int main()
     if (verifyPrimitiveHelpers() != 0)
         return 1;
     if (verifyCatchingHelpers() != 0)
+        return 1;
+    if (verifyDefaultsAndCacheHelpers() != 0)
         return 1;
     if (verifyOpenedDocumentConversion() != 0)
         return 1;

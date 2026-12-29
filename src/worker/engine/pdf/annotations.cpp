@@ -126,6 +126,14 @@ constexpr bool isMarkupAnnotation(enum pdf_annot_type type) noexcept
         || type == PDF_ANNOT_STRIKE_OUT;
 }
 
+constexpr bool supportsAnnotationAuthor(AnnotationType type) noexcept
+{
+    // MuPDF's pdf_annot_author rejects non-markup annotation subtypes even
+    // when no author is present. Avoid letting that exception discard them.
+    return isEditableAnnotationType(type) || type == AnnotationType::Redact
+        || type == AnnotationType::FileAttachment || type == AnnotationType::Sound;
+}
+
 constexpr AnnotationType modelAnnotationType(enum pdf_annot_type type) noexcept
 {
     switch (type) {
@@ -619,8 +627,10 @@ std::vector<Annotation> PdfDocument::extractPageAnnotations(fz_page* nativePage,
                     value.uuid = copyAnnotationText(m_context, text, budget);
                 if (const char* text = pdf_annot_contents(m_context, annotation))
                     value.contents = copyAnnotationText(m_context, text, budget);
-                if (const char* text = pdf_annot_author(m_context, annotation))
-                    value.author = copyAnnotationText(m_context, text, budget);
+                if (supportsAnnotationAuthor(value.subtype)) {
+                    if (const char* text = pdf_annot_author(m_context, annotation))
+                        value.author = copyAnnotationText(m_context, text, budget);
+                }
 
                 const auto creation = pdf_annot_creation_date(m_context, annotation);
                 const auto modification = pdf_annot_modification_date(m_context, annotation);
