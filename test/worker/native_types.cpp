@@ -10,9 +10,12 @@
 #include "runtime/command_service.hpp"
 #include "runtime/render_budget.hpp"
 #include "support/export_document.hpp"
+#include "support/genpdf.hpp"
 #include <QBuffer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QImage>
+#include <QTemporaryDir>
 #include <QTest>
 #include <cmath>
 #include <fcntl.h>
@@ -789,6 +792,251 @@ private slots:
         const auto validSettingsResponse =
             service.dispatch({ 16, ::paperbox::internal::protocol::SettingsRequest { } });
         QVERIFY(!validSettingsResponse.error);
+    }
+
+    void commandServiceDisconnectedRequestsFailClosed()
+    {
+        using namespace ::paperbox;
+        using namespace ::paperbox::internal::protocol;
+
+        worker::runtime::CommandService service({ });
+        ::paperbox::internal::protocol::OpenRequest open;
+        open.file.transferId = 1;
+        open.displayName = "document.pdf";
+        ::paperbox::internal::protocol::ExportRequest exportRequest;
+        exportRequest.output.transferId = 1;
+        exportRequest.options.formatId = "pdf";
+        exportRequest.options.profileId = model::ExportProfileId::Native;
+        ::paperbox::internal::protocol::SignRequest signRequest;
+        signRequest.file.transferId = 1;
+        signRequest.options.page = 0;
+        signRequest.options.rectangle = { 0.1, 0.1, 0.5, 0.5 };
+        ::paperbox::internal::protocol::OcrPageRequest ocrRequest;
+        ocrRequest.file.transferId = 1;
+        ocrRequest.page = 0;
+        ocrRequest.language = "eng";
+
+        struct DispatchCase {
+            RequestPayload payload;
+            std::optional<model::ErrorCode> error;
+            std::string_view operation;
+        };
+
+        const std::vector<DispatchCase> cases {
+            { open, model::ErrorCode::InvalidRequest, "open" },
+            { RenderRequest { 0, 100, 100, std::nullopt }, model::ErrorCode::NotOpen, "render" },
+            { TextBoxesRequest { 0, 72, 72, false }, model::ErrorCode::NotOpen, "text_boxes" },
+            { ocrRequest, model::ErrorCode::InvalidRequest, "ocr_page" },
+            { OcrResultRequest { 1 }, model::ErrorCode::NotOpen, "ocr_result" },
+            { CancelOcrJobsRequest { }, std::nullopt, { } },
+            { MetadataRequest { }, model::ErrorCode::NotOpen, "metadata" },
+            { SynopsisRequest { }, model::ErrorCode::NotOpen, "synopsis" },
+            { FontsRequest { 0 }, model::ErrorCode::NotOpen, "fonts" },
+            { EmbeddedFilesRequest { }, model::ErrorCode::NotOpen, "embedded_files" },
+            { AnnotationAddRequest { 0, model::Annotation { } }, model::ErrorCode::NotOpen, "annot_add" },
+            { AnnotationModifyRequest { { 0, { "handle" }, model::Annotation { }, true } },
+              model::ErrorCode::NotOpen,
+              "annot_modify" },
+            { AnnotationRemoveRequest { 0, { "handle" } }, model::ErrorCode::NotOpen, "annot_remove" },
+            { OutputFormatsRequest { }, model::ErrorCode::NotOpen, "output_formats" },
+            { exportRequest, model::ErrorCode::InvalidRequest, "export" },
+            { signRequest, model::ErrorCode::InvalidRequest, "sign" },
+            { SignReply { }, model::ErrorCode::InvalidRequest, "request" },
+            { model::FormUpdateRequest { "handle", model::FormTextValue { "value" } },
+              model::ErrorCode::NotOpen,
+              "form_update" },
+            { model::FormResetRequest { "handle" }, model::ErrorCode::NotOpen, "form_reset" },
+            { model::FormButtonClickRequest { "handle" }, model::ErrorCode::NotOpen, "form_button_click" },
+            { LayersRequest { }, model::ErrorCode::NotOpen, "layers" },
+            { model::SetLayerRequest { 1, 1, true }, model::ErrorCode::NotOpen, "set-layer" },
+            { ResolveLinkRequest { "destination", 1 }, model::ErrorCode::NotOpen, "resolve-link" },
+        };
+        std::uint64_t id = 100;
+        for (const auto& row : cases) {
+            const auto response = service.dispatch({ id++, row.payload });
+            QCOMPARE(response.id, id - 1);
+            if (row.error) {
+                QVERIFY(response.error);
+                QCOMPARE(response.error->code, *row.error);
+                QCOMPARE(response.error->operation, std::string(row.operation));
+                QVERIFY(std::holds_alternative<std::monostate>(response.payload));
+            } else {
+                QVERIFY(!response.error);
+            }
+        }
+
+        // Request-level validation runs before document lookup for every
+        // validated variant, keeping malformed calls from reaching handlers.
+        const std::vector<DispatchCase> invalid {
+            { OpenRequest { }, model::ErrorCode::InvalidRequest, "open" },
+            { ResolveLinkRequest { }, model::ErrorCode::InvalidRequest, "resolve-link" },
+            { TextBoxesRequest { -1, 72, 72, false }, model::ErrorCode::InvalidRequest, "text_boxes" },
+            { OcrPageRequest { }, model::ErrorCode::InvalidRequest, "ocr_page" },
+            { AnnotationAddRequest { -1, model::Annotation { } }, model::ErrorCode::InvalidRequest, "annot_add" },
+            { AnnotationModifyRequest { { -1, { }, model::Annotation { }, true } },
+              model::ErrorCode::InvalidRequest,
+              "annot_modify" },
+            { AnnotationRemoveRequest { -1, { } }, model::ErrorCode::InvalidRequest, "annot_remove" },
+            { ExportRequest { }, model::ErrorCode::InvalidRequest, "export" },
+            { model::FormResetRequest { }, model::ErrorCode::InvalidRequest, "form_reset" },
+        };
+        for (const auto& row : invalid) {
+            const auto response = service.dispatch({ id++, row.payload });
+            QVERIFY(response.error);
+            QCOMPARE(response.error->code, model::ErrorCode::InvalidRequest);
+            QCOMPARE(response.error->operation, std::string(row.operation));
+        }
+
+        const int invalidTypeFd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+        QVERIFY(invalidTypeFd >= 0);
+        std::string openError;
+        QVERIFY(!service.openFd(invalidTypeFd, "bad.bin", static_cast<model::DocumentType>(255), &openError));
+        QCOMPARE(openError, std::string("document type is unknown"));
+        const int acceleratorFd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+        QVERIFY(acceleratorFd >= 0);
+        openError.clear();
+        const std::vector<std::uint8_t> oversizedAccelerator(
+            ::paperbox::internal::protocol::limit::MaxEpubAcceleratorBytes + 1);
+        QVERIFY(
+            !service.openFd(acceleratorFd, "book.epub", model::DocumentType::Epub, &openError, oversizedAccelerator));
+        QCOMPARE(openError, std::string("EPUB accelerator exceeds limit"));
+        const auto unknownOpen = service.openFdResponse(1, -1, "bad.bin", { }, model::DocumentType::Unknown);
+        QVERIFY(unknownOpen.error);
+        QCOMPARE(unknownOpen.error->operation, std::string("open"));
+        QVERIFY(unknownOpen.error->message.find("unknown") != std::string::npos);
+
+        QVERIFY(service.ocrCompletionFd() >= 0);
+        QVERIFY(service.drainOcrNotifications().empty());
+        QVERIFY(!service.takeOcrResult(1));
+        QVERIFY(!service.processPageLinks());
+        QVERIFY(service.document() == nullptr);
+
+        model::DocumentSettings idleTrimOff;
+        idleTrimOff.idleTrimAggressiveness = model::IdleTrimLevel::Off;
+        QVERIFY(!service.dispatch({ 900, SettingsRequest { idleTrimOff } }).error);
+        QVERIFY(!service.maybeIdleTrim(std::chrono::hours(1)));
+        model::DocumentSettings aggressive;
+        aggressive.idleTrimAggressiveness = model::IdleTrimLevel::Aggressive;
+        QVERIFY(!service.dispatch({ 901, SettingsRequest { aggressive } }).error);
+        QCOMPARE(service.idleTrimPollMs(), 1000);
+        QVERIFY(!service.maybeIdleTrim(std::chrono::milliseconds(0)));
+    }
+
+    void commandServiceDocumentOperations()
+    {
+        using namespace ::paperbox;
+        using namespace ::paperbox::internal::protocol;
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString pdfPath = directory.filePath(QStringLiteral("commands.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, pdfPath);
+        fz_drop_context(context);
+
+        QFile pdf(pdfPath);
+        QVERIFY(pdf.open(QIODevice::ReadOnly));
+        worker::runtime::CommandService service({ });
+        const auto opened = service.openFdResponse(1, ::dup(pdf.handle()), "commands.pdf");
+        QVERIFY2(!opened.error, opened.error ? opened.error->message.c_str() : "");
+        const auto generation = std::get<OpenResponse>(opened.payload).linkGeneration;
+        QVERIFY(service.hasPendingPageLinks());
+        const auto links = service.processPageLinks();
+        QVERIFY(links);
+        QCOMPARE(links->generation, generation);
+        QCOMPARE(links->pages.size(), std::size_t(1));
+        QVERIFY(!service.hasPendingPageLinks());
+
+        const auto synopsis = service.dispatch({ 2, SynopsisRequest { true } });
+        QVERIFY2(!synopsis.error, synopsis.error ? synopsis.error->message.c_str() : "");
+        QVERIFY(std::holds_alternative<OutlineResponse>(synopsis.payload));
+
+        const auto allFonts = service.dispatch({ 3, FontsRequest { -1 } });
+        QVERIFY2(!allFonts.error, allFonts.error ? allFonts.error->message.c_str() : "");
+        QVERIFY(!std::get<FontsResponse>(allFonts.payload).fonts.empty());
+        const auto invalidFonts = service.dispatch({ 4, FontsRequest { 1 } });
+        QVERIFY(invalidFonts.error);
+        QCOMPARE(invalidFonts.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidFonts.error->operation, std::string("fonts"));
+
+        const auto layers = service.dispatch({ 5, LayersRequest { } });
+        QVERIFY2(!layers.error, layers.error ? layers.error->message.c_str() : "");
+        QCOMPARE(std::get<model::LayersResponse>(layers.payload).generation, generation);
+        const auto staleLayer = service.dispatch({ 6, model::SetLayerRequest { generation + 1, 0, true } });
+        QVERIFY(staleLayer.error);
+        QCOMPARE(staleLayer.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(staleLayer.error->message, std::string("stale layer generation"));
+        const auto invalidLayer = service.dispatch({ 7, model::SetLayerRequest { generation, 123456, true } });
+        QVERIFY(invalidLayer.error);
+        QCOMPARE(invalidLayer.error->code, model::ErrorCode::InvalidRequest);
+        QVERIFY(invalidLayer.error->message.find("out of range") != std::string::npos);
+
+        const auto staleLink = service.dispatch({ 8, ResolveLinkRequest { "https://example.com", generation + 1 } });
+        QVERIFY(staleLink.error);
+        QCOMPARE(staleLink.error->code, model::ErrorCode::InvalidRequest);
+        const auto externalLink =
+            service.dispatch({ 9, ResolveLinkRequest { "https://example.com", generation } });
+        QVERIFY2(!externalLink.error, externalLink.error ? externalLink.error->message.c_str() : "");
+        const auto& target = std::get<ResolveLinkResponse>(externalLink.payload).target;
+        QVERIFY(!target.external && !target.valid && target.uri.empty());
+
+        const auto invalidTextBoxes = service.dispatch({ 10, TextBoxesRequest { 1, 72, 72, false } });
+        QVERIFY(invalidTextBoxes.error);
+        QCOMPARE(invalidTextBoxes.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidTextBoxes.error->operation, std::string("text_boxes"));
+
+        const auto invalidAnnotationAdd =
+            service.dispatch({ 11, AnnotationAddRequest { 1, model::Annotation { } } });
+        QVERIFY(invalidAnnotationAdd.error);
+        QCOMPARE(invalidAnnotationAdd.error->code, model::ErrorCode::InvalidRequest);
+        const auto invalidAnnotationModify = service.dispatch(
+            { 12,
+              AnnotationModifyRequest {
+                  { 0, model::AnnotationHandle { "missing" }, model::Annotation { }, true } } });
+        QVERIFY(invalidAnnotationModify.error);
+        QCOMPARE(invalidAnnotationModify.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidAnnotationModify.error->operation, std::string("annot_modify"));
+        const auto invalidAnnotationRemove =
+            service.dispatch({ 13, AnnotationRemoveRequest { 0, model::AnnotationHandle { "missing" } } });
+        QVERIFY(invalidAnnotationRemove.error);
+        QCOMPARE(invalidAnnotationRemove.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidAnnotationRemove.error->operation, std::string("annot_remove"));
+
+        const auto invalidFormUpdate =
+            service.dispatch({ 14, model::FormUpdateRequest { "missing", model::FormTextValue { "value" } } });
+        QVERIFY(invalidFormUpdate.error);
+        QCOMPARE(invalidFormUpdate.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidFormUpdate.error->operation, std::string("form_update"));
+        const auto invalidFormReset = service.dispatch({ 15, model::FormResetRequest { "missing" } });
+        QVERIFY(invalidFormReset.error);
+        QCOMPARE(invalidFormReset.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidFormReset.error->operation, std::string("form_reset"));
+        const auto invalidFormClick = service.dispatch({ 16, model::FormButtonClickRequest { "missing" } });
+        QVERIFY(invalidFormClick.error);
+        QCOMPARE(invalidFormClick.error->code, model::ErrorCode::InvalidRequest);
+        QCOMPARE(invalidFormClick.error->operation, std::string("form_button_click"));
+
+        const auto settings = service.dispatch({ 17, SettingsRequest { model::DocumentSettings { } } });
+        QVERIFY(!settings.error);
+        const auto textAttachments = service.dispatch({ 18, EmbeddedFilesRequest { } });
+        QVERIFY2(!textAttachments.error, textAttachments.error ? textAttachments.error->message.c_str() : "");
+        QVERIFY(std::get<EmbeddedFilesResponse>(textAttachments.payload).files.empty());
+
+        const QString attachmentPath = directory.filePath(QStringLiteral("attachments.pdf"));
+        context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        QVERIFY(createAttachmentPDF(
+            context, attachmentPath, static_cast<std::int64_t>(worker::runtime::MaxEmbeddedFileBytes) + 1));
+        fz_drop_context(context);
+        QFile attachments(attachmentPath);
+        QVERIFY(attachments.open(QIODevice::ReadOnly));
+        const auto attachmentOpen = service.openFdResponse(19, ::dup(attachments.handle()), "attachments.pdf");
+        QVERIFY2(!attachmentOpen.error, attachmentOpen.error ? attachmentOpen.error->message.c_str() : "");
+        const auto limitedAttachments = service.dispatch({ 20, EmbeddedFilesRequest { } });
+        QVERIFY(limitedAttachments.error);
+        QCOMPARE(limitedAttachments.error->code, model::ErrorCode::ResourceLimit);
+        QCOMPARE(limitedAttachments.error->operation, std::string("embedded_files"));
     }
 
     void validatesAnnotationExtensionContent_data()

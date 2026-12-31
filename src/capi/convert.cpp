@@ -27,8 +27,6 @@ void toC(const model::Font& value, paperbox_font& out);
 void toC(const model::EmbeddedFile& value, paperbox_embedded_file& out);
 void toC(const model::PageGeometry& value, paperbox_page_geometry& out);
 void toC(const model::TextBox& value, paperbox_text_box& out);
-void toC(const model::EpubLayoutSettings& value, paperbox_epub_layout_settings& out);
-void toC(const model::DocumentSettings& value, paperbox_document_settings& out);
 void toC(const model::DocumentCapabilities& value, paperbox_document_capabilities& out);
 void toC(const model::OutlineNode& value, paperbox_outline_node& out);
 void toC(const model::Certificate& value, paperbox_certificate& out);
@@ -41,8 +39,6 @@ void toC(const model::PageLinks& value, paperbox_page_links& out);
 void toC(const model::LayerEntry& value, paperbox_layer_entry& out);
 void toC(const model::ExportProfile& value, paperbox_export_profile& out);
 void toC(const model::OutputFormatInfo& value, paperbox_output_format_info& out);
-void toC(const model::ExportOptions& value, paperbox_export_options& out);
-void toC(const model::SignatureAppearance& value, paperbox_signature_appearance& out);
 void toC(const model::ProtectionStatus& value, paperbox_protection_status& out);
 
 model::Timestamp fromC(const paperbox_timestamp& value);
@@ -90,22 +86,6 @@ std::vector<std::int32_t> fromCI32Values(const paperbox_i32_list& value)
     if (value.length == 0)
         return { };
     return { items, items + value.length };
-}
-
-model::Viewport fromC(const paperbox_viewport& value)
-{
-    return { .page = static_cast<std::int32_t>(value.page),
-             .normalizedX = value.normalized_x,
-             .normalizedY = value.normalized_y,
-             .coordinateMask = value.coordinate_mask };
-}
-
-model::ResolvedLink fromC(const paperbox_resolved_link& value)
-{
-    return { .external = value.external,
-             .uri = fromCString(value.uri),
-             .viewport = fromC(value.viewport),
-             .valid = value.valid };
 }
 
 } // namespace
@@ -521,16 +501,6 @@ void toC(const model::OcrResult& value, paperbox_ocr_result& out)
     toC(value.boxes, out.boxes);
 }
 
-void toC(const model::EpubLayoutSettings& value, paperbox_epub_layout_settings& out)
-{
-    out.font_size = value.fontSize;
-    out.line_spacing = static_cast<paperbox_epub_line_spacing>(value.lineSpacing);
-    out.page_size = static_cast<paperbox_epub_page_size>(value.pageSize);
-    out.font_family = static_cast<paperbox_epub_font_family>(value.fontFamily);
-    out.ignore_builtin_css = value.ignoreBuiltinCss;
-    out.custom_css_base64 = toCString(value.customCssBase64);
-}
-
 model::EpubLayoutSettings fromC(const paperbox_epub_layout_settings& value)
 {
     return { .fontSize = value.font_size,
@@ -539,21 +509,6 @@ model::EpubLayoutSettings fromC(const paperbox_epub_layout_settings& value)
              .fontFamily = static_cast<model::EpubFontFamily>(value.font_family),
              .ignoreBuiltinCss = value.ignore_builtin_css,
              .customCssBase64 = fromCString(value.custom_css_base64) };
-}
-
-void toC(const model::DocumentSettings& value, paperbox_document_settings& out)
-{
-    out.graphics_antialiasing = value.graphicsAntialiasing;
-    out.text_antialiasing = value.textAntialiasing;
-    out.image_quality = value.imageQuality;
-    out.interpolate_images = value.interpolateImages;
-    out.memory_cache_bytes = value.memoryCacheBytes;
-    out.idle_trim_aggressiveness = value.idleTrimAggressiveness;
-    out.paper_color_rgb = value.paperColorRgb;
-    toC(value.epub, out.epub);
-    out.form_javascript_enabled = value.formJavaScriptEnabled;
-    out.overprint_simulation = value.overprintSimulation;
-    out.document_theme = static_cast<paperbox_document_theme>(value.documentTheme);
 }
 
 model::DocumentSettings fromC(const paperbox_document_settings& value)
@@ -898,32 +853,12 @@ std::vector<model::OutputFormatInfo> fromC(const paperbox_output_format_list& va
         value.items, value.length, [](const paperbox_output_format_info& item) { return fromC(item); });
 }
 
-void toC(const model::ExportOptions& value, paperbox_export_options& out)
-{
-    out.format_id = toCString(value.formatId);
-    out.profile_id = static_cast<paperbox_export_profile_id>(value.profileId);
-    toC(value.pages, out.pages);
-    out.flags = value.flags;
-}
-
 model::ExportOptions fromC(const paperbox_export_options& value)
 {
     return { .formatId = fromCString(value.format_id),
              .profileId = static_cast<model::ExportProfileId>(value.profile_id),
              .pages = fromCI32Values(value.pages),
              .flags = value.flags };
-}
-
-void toC(const model::SignatureAppearance& value, paperbox_signature_appearance& out)
-{
-    out.elements = value.elements;
-    out.reason = toCString(value.reason);
-    out.location = toCString(value.location);
-    out.signing_epoch_seconds = value.signingEpochSeconds;
-    out.signing_display_date = toCString(value.signingDisplayDate);
-    out.background_image = toCBytes(value.backgroundImage);
-    out.draw_border = value.drawBorder;
-    out.emblem_image = toCBytes(value.emblemImage);
 }
 
 model::SignatureAppearance fromC(const paperbox_signature_appearance& value)

@@ -278,6 +278,181 @@ private slots:
         QCOMPARE(connectResult, ::paperbox::internal::ipc::IoResult::Complete);
     }
 
+    void listenerRejectsInvalidPathsAndBindFailures()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string directoryPath = QFile::encodeName(dir.path()).toStdString();
+
+        ::paperbox::internal::ipc::CtrlChannel channel;
+        std::string error;
+        QVERIFY(!channel.listen({ }, &error));
+        QVERIFY(error.find("invalid or too long") != std::string::npos);
+        QVERIFY(!channel.valid());
+
+        error.clear();
+        QVERIFY(!channel.listen(directoryPath + std::string(108, 'x'), &error));
+        QVERIFY(error.find("invalid or too long") != std::string::npos);
+        QVERIFY(!channel.valid());
+
+        const std::string existing = QFile::encodeName(dir.filePath(QStringLiteral("existing.sock"))).toStdString();
+        QFile placeholder(QString::fromStdString(existing));
+        QVERIFY(placeholder.open(QIODevice::WriteOnly));
+        QCOMPARE(placeholder.write("occupied"), qint64(8));
+        placeholder.close();
+        error.clear();
+        QVERIFY(!channel.listen(existing, &error));
+        QVERIFY(!error.empty());
+        QVERIFY(!channel.valid());
+
+        error.clear();
+        QVERIFY(!channel.listen(QFile::encodeName(dir.filePath(QStringLiteral("missing/control.sock"))).toStdString(),
+                                &error));
+        QVERIFY(!error.empty());
+        QVERIFY(!channel.valid());
+    }
+
+    void connectorRejectsInvalidPathsAndWrongPeerIdentity()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string path = QFile::encodeName(dir.filePath(QStringLiteral("control.sock"))).toStdString();
+        ::paperbox::internal::ipc::CtrlChannel listener;
+        std::string error;
+        QVERIFY2(listener.listen(path, &error), error.c_str());
+
+        ::paperbox::internal::ipc::CtrlChannel channel;
+        error.clear();
+        QVERIFY(!channel.connect({ }, ::getpid(), &error));
+        QVERIFY(error.find("invalid or too long") != std::string::npos);
+        QVERIFY(!channel.valid());
+
+        error.clear();
+        QVERIFY(!channel.connect(path + std::string(108, 'x'), ::getpid(), &error));
+        QVERIFY(error.find("invalid or too long") != std::string::npos);
+        QVERIFY(!channel.valid());
+
+        error.clear();
+        QVERIFY(!channel.connect(
+            QFile::encodeName(dir.filePath(QStringLiteral("absent.sock"))).toStdString(), ::getpid(), &error));
+        QVERIFY(!error.empty());
+        QVERIFY(!channel.valid());
+
+        // A program connecting to the right socket but authenticating an
+        // unexpected peer PID must close its descriptor and fail closed.
+        error.clear();
+        QVERIFY(!channel.connect(path, ::getpid() + 1, &error));
+        QVERIFY(error.find("peer identity") != std::string::npos);
+        QVERIFY(!channel.valid());
+
+        ::paperbox::internal::ipc::CtrlChannel peer;
+        QVERIFY(peer.connect(path, ::getpid(), &error));
+        auto accepted = listener.accept(::getpid(), 1000, &error);
+        QVERIFY(accepted.valid());
+    }
+
+    void acceptRejectsMismatchedPeerAndContinuesUntilTimeout()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string path = QFile::encodeName(dir.filePath(QStringLiteral("control.sock"))).toStdString();
+        ::paperbox::internal::ipc::CtrlChannel listener;
+        std::string error;
+        QVERIFY2(listener.listen(path, &error), error.c_str());
+
+        ::paperbox::internal::ipc::CtrlChannel rejectedClient;
+        QVERIFY(rejectedClient.connect(path, ::getpid(), &error));
+        ::paperbox::internal::ipc::CtrlChannel unused = listener.accept(::getpid() + 1, 20, &error);
+        QVERIFY(!unused.valid());
+        QVERIFY(unused.fd() == -1);
+
+        // Rejecting a mismatched peer leaves the listener usable for a valid one.
+        ::paperbox::internal::ipc::CtrlChannel validClient;
+        QVERIFY(validClient.connect(path, ::getpid(), &error));
+        auto accepted = listener.accept(::getpid(), 1000, &error);
+        QVERIFY(accepted.valid());
+        QVERIFY(accepted.fd() >= 0);
+    }
+
+    void writeFrameRejectsEmptyAndOversizedPayloadWithoutPoisoning()
+    {
+        int fds[2] { -1, -1 };
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
+        ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
+        std::string error;
+        const std::span<const std::byte> empty;
+        QVERIFY(!::paperbox::internal::ipc::writeFrame(writer, empty, 100, &error));
+        QVERIFY(error.find("empty or too large") != std::string::npos);
+        QVERIFY(writer.valid());
+
+        error.clear();
+        const std::vector<std::byte> oversized(::paperbox::internal::protocol::limit::MaxControlMessageBytes + 1);
+        QVERIFY(!::paperbox::internal::ipc::writeFrame(writer, oversized, 100, &error));
+        QVERIFY(error.find("empty or too large") != std::string::npos);
+        QVERIFY(writer.valid());
+
+        const std::array payload { std::byte { 0x5a } };
+        QVERIFY(::paperbox::internal::ipc::writeFrame(writer, payload, 100, &error));
+    }
+
+    void readerRejectsInvalidDescriptorsAndPeerClosure()
+    {
+        std::string error;
+        std::vector<std::byte> frame;
+        ::paperbox::internal::ipc::CtrlChannel invalid(-1);
+        QCOMPARE(::paperbox::internal::ipc::tryReadFrame(invalid, &frame, &error),
+                 ::paperbox::internal::ipc::ReadStatus::Error);
+        QVERIFY(error.find("not connected") != std::string::npos);
+
+        int fds[2] { -1, -1 };
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
+        ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
+        ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
+        writer.close();
+        error.clear();
+        QCOMPARE(::paperbox::internal::ipc::tryReadFrame(reader, &frame, &error),
+                 ::paperbox::internal::ipc::ReadStatus::Closed);
+        QVERIFY(!reader.valid());
+
+        std::string closedError;
+        QVERIFY(!::paperbox::internal::ipc::readFrame(reader, &frame, 10, &closedError));
+        QVERIFY(closedError.find("not connected") != std::string::npos);
+    }
+
+    void readerTimesOutWithoutDataOrClosesOnPollError()
+    {
+        int fds[2] { -1, -1 };
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
+        ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
+        ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
+        std::vector<std::byte> frame;
+        std::string error;
+        QVERIFY(!::paperbox::internal::ipc::readFrame(reader, &frame, 1, &error));
+        QVERIFY(error.find("timed out") != std::string::npos);
+        // A timeout with no bytes received leaves the stream synchronised and
+        // reusable; a partial frame is the case that poisons and closes it.
+        QVERIFY(reader.valid());
+
+        // A descriptor number that is not open makes poll report POLLNVAL,
+        // which must poison and close the channel rather than look like idle.
+        ::paperbox::internal::ipc::CtrlChannel bogus(-1);
+        error.clear();
+        QCOMPARE(::paperbox::internal::ipc::tryReadFrame(bogus, &frame, &error),
+                 ::paperbox::internal::ipc::ReadStatus::Error);
+        QVERIFY(error.find("not connected") != std::string::npos);
+
+        // Construct a channel around a closed descriptor so poll sees POLLNVAL.
+        int bogusFd = ::dup(fds[0]);
+        QVERIFY(bogusFd >= 0);
+        QCOMPARE(::close(bogusFd), 0);
+        ::paperbox::internal::ipc::CtrlChannel stale(bogusFd);
+        error.clear();
+        QCOMPARE(::paperbox::internal::ipc::tryReadFrame(stale, &frame, &error),
+                 ::paperbox::internal::ipc::ReadStatus::Error);
+        QVERIFY(error.find("invalid") != std::string::npos);
+        QVERIFY(!stale.valid());
+    }
+
     void nativeControlTransportRejectsMalformedAndTimedOutFrames()
     {
         int fds[2] { -1, -1 };
@@ -555,6 +730,39 @@ private slots:
         QCOMPARE(descriptorError, EBADF);
     }
 
+    void blockingReaderRejectsPartialFrameWithExpiredDeadline()
+    {
+        int fds[2] { -1, -1 };
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
+        ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
+        ::paperbox::internal::ipc::CtrlChannel reader(fds[1]);
+        const std::array<std::byte, 2> partialHeader { std::byte { 0 }, std::byte { 0 } };
+        QCOMPARE(::write(writer.fd(), partialHeader.data(), partialHeader.size()), ssize_t(partialHeader.size()));
+
+        std::vector<std::byte> frame;
+        std::string error;
+        QVERIFY(!::paperbox::internal::ipc::readFrame(reader, &frame, 0, &error));
+        QVERIFY(error.find("timed out") != std::string::npos);
+        QVERIFY(!reader.valid());
+    }
+
+    void blockingWriterTimeoutPoisonsPartiallyWrittenPayload()
+    {
+        int fds[2] { -1, -1 };
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds), 0);
+        ::paperbox::internal::ipc::CtrlChannel writer(fds[0]);
+        ::paperbox::internal::ipc::CtrlChannel peer(fds[1]);
+        QVERIFY(peer.valid());
+        const int sendBuffer = 4096;
+        QCOMPARE(::setsockopt(writer.fd(), SOL_SOCKET, SO_SNDBUF, &sendBuffer, sizeof(sendBuffer)), 0);
+
+        const std::vector<std::byte> payload(1024 * 1024, std::byte { 0x5a });
+        std::string error;
+        QVERIFY(!::paperbox::internal::ipc::writeFrame(writer, payload, 10, &error));
+        QVERIFY(error.find("timed out") != std::string::npos);
+        QVERIFY(!writer.valid());
+    }
+
     void rejectsMalformedFdPacketsAndClosesDescriptors_data()
     {
         QTest::addColumn<int>("descriptorCount");
@@ -564,6 +772,60 @@ private slots:
         QTest::newRow("truncated-ancillary-data") << 32 << 8;
         QTest::newRow("short-transfer-id") << 1 << 4;
         QTest::newRow("oversized-payload") << 1 << 9;
+    }
+
+    void fdChannelRejectsInvalidPathsAndDisconnectedOperations()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string directoryPath = QFile::encodeName(dir.path()).toStdString();
+        const std::string path = QFile::encodeName(dir.filePath(QStringLiteral("fd.sock"))).toStdString();
+        ::paperbox::internal::ipc::FdChannel channel;
+        std::string error;
+
+        QVERIFY(!channel.listen({ }, &error));
+        QCOMPARE(error, std::string("FD socket path is too long"));
+        QVERIFY(!channel.valid());
+        error.clear();
+        QVERIFY(!channel.listen(directoryPath + std::string(108, 'x'), &error));
+        QCOMPARE(error, std::string("FD socket path is too long"));
+        QVERIFY(!channel.valid());
+        error.clear();
+        QVERIFY(!channel.listen(
+            QFile::encodeName(dir.filePath(QStringLiteral("missing/fd.sock"))).toStdString(), &error));
+        QVERIFY(!error.empty());
+        QVERIFY(!channel.valid());
+        error.clear();
+
+        QVERIFY(!channel.send(1, 0, &error));
+        QCOMPARE(error, std::string("FD channel is not connected"));
+        error.clear();
+        QCOMPARE(channel.receive(1, &error, 0), -1);
+        QCOMPARE(error, std::string("FD channel is not connected"));
+        error.clear();
+        QVERIFY(!channel.connect({ }, &error));
+        QCOMPARE(error, std::string("FD socket path is too long"));
+        QVERIFY(!channel.valid());
+        error.clear();
+        QVERIFY(!channel.connect(path + std::string(108, 'x'), &error));
+        QCOMPARE(error, std::string("FD socket path is too long"));
+        QVERIFY(!channel.valid());
+        error.clear();
+        QVERIFY(!channel.connect(
+            QFile::encodeName(dir.filePath(QStringLiteral("missing.sock"))).toStdString(), &error));
+        QVERIFY(!error.empty());
+        QVERIFY(!channel.valid());
+        error.clear();
+
+        ::paperbox::internal::ipc::FdChannel listener;
+        QVERIFY2(listener.listen(path, &error), error.c_str());
+        QVERIFY(!channel.connect(path, &error, ::getpid() + 1));
+        QCOMPARE(error, std::string("FD socket peer identity did not match the expected process"));
+        QVERIFY(!channel.valid());
+        error.clear();
+        QVERIFY2(channel.connect(path, &error, ::getpid()), error.c_str());
+        QVERIFY(!channel.send(1, -1, &error));
+        QCOMPARE(error, std::string("FD channel is not connected"));
     }
 
     void rejectsMalformedFdPacketsAndClosesDescriptors()

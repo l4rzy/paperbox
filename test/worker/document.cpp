@@ -1,6 +1,8 @@
 #include "engine/pdf/document.hpp"
 #include "engine/constants.hpp"
 #include "engine/epub/document.hpp"
+#include "engine/pdf/generated_outline.hpp"
+#include "engine/xps/document.hpp"
 #include "genpdf.hpp"
 #include "runtime/command_service.hpp"
 #include "support/export_document.hpp"
@@ -12,6 +14,7 @@
 #include <QScopeGuard>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTest>
 #include <algorithm>
 #include <array>
@@ -19,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <memory>
 #include <paperbox/model/types.hpp>
 #include <set>
@@ -123,6 +127,95 @@ bool writeMetadataBudgetPdf(const QString& path, int kind, int stringLength, int
     return writePdfObjects(path, objects);
 }
 
+constexpr char kXpsContentTypesWithDocumentStructure[] =
+    R"(<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">)"
+    R"(<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>)"
+    R"(<Default Extension="fdseq" ContentType="application/vnd.ms-package.xps-fixeddocumentsequence+xml"/>)"
+    R"(<Default Extension="fdoc" ContentType="application/vnd.ms-package.xps-fixeddocument+xml"/>)"
+    R"(<Default Extension="fpage" ContentType="application/vnd.ms-package.xps-fixedpage+xml"/>)"
+    R"(<Default Extension="ttf" ContentType="application/vnd.ms-opentype"/>)"
+    R"(<Default Extension="png" ContentType="image/png"/>)"
+    R"(<Default Extension="txt" ContentType="text/plain"/>)"
+    R"(<Override PartName="/Documents/DocumentStructure/1.xml" ContentType="application/vnd.ms-package.xps-documentstructure+xml"/>)"
+    R"(</Types>)";
+
+constexpr char kXpsDocumentStructureRels[] =
+    R"(<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">)"
+    R"(<Relationship Id="r1" Type="http://schemas.microsoft.com/xps/2005/06/documentstructure" Target="/Documents/DocumentStructure/1.xml"/>)"
+    R"(</Relationships>)";
+
+constexpr char kXpsDocumentStructure[] =
+    R"(<DocumentStructure xmlns="http://schemas.microsoft.com/xps/2005/06">)"
+    R"(<DocumentStructure.Outline><DocumentOutline>)"
+    R"(<OutlineEntry Description="Overview" OutlineTarget="/Documents/Pages/1.fpage#page-1" OutlineLevel="1"/>)"
+    R"(<OutlineEntry Description="Details" OutlineTarget="/Documents/Pages/2.fpage#page-2" OutlineLevel="2"/>)"
+    R"(<OutlineEntry Description="External" OutlineTarget="https://example.com/" OutlineLevel="1"/>)"
+    R"(</DocumentOutline></DocumentStructure.Outline></DocumentStructure>)";
+
+bool writeXpsWithOutline(const QString& sourcePath, const QString& destinationPath, std::string* error)
+{
+    const QByteArray sourceName = QFile::encodeName(sourcePath);
+    const QByteArray destinationName = QFile::encodeName(destinationPath);
+    fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
+    if (!context) {
+        *error = "could not create MuPDF context";
+        return false;
+    }
+
+    fz_archive* volatile archive = nullptr;
+    fz_zip_writer* volatile writer = nullptr;
+    fz_buffer* volatile entryBuffer = nullptr;
+    volatile bool success = false;
+    fz_try(context)
+    {
+        archive = fz_open_zip_archive(context, sourceName.constData());
+        writer = fz_new_zip_writer(context, destinationName.constData());
+        const int entryCount = fz_count_archive_entries(context, archive);
+        for (int index = 0; index < entryCount; ++index) {
+            const char* name = fz_list_archive_entry(context, archive, index);
+            if (!name)
+                continue;
+            if (std::strcmp(name, "[Content_Types].xml") == 0) {
+                entryBuffer = fz_new_buffer_from_copied_data(
+                    context,
+                    reinterpret_cast<const unsigned char*>(kXpsContentTypesWithDocumentStructure),
+                    sizeof(kXpsContentTypesWithDocumentStructure) - 1);
+            } else {
+                entryBuffer = fz_read_archive_entry(context, archive, name);
+            }
+            fz_write_zip_entry(context, writer, name, entryBuffer, 1);
+            fz_drop_buffer(context, entryBuffer);
+            entryBuffer = nullptr;
+        }
+        entryBuffer = fz_new_buffer_from_copied_data(context,
+                                                     reinterpret_cast<const unsigned char*>(kXpsDocumentStructureRels),
+                                                     sizeof(kXpsDocumentStructureRels) - 1);
+        fz_write_zip_entry(context, writer, "Documents/_rels/document.fdoc.rels", entryBuffer, 1);
+        fz_drop_buffer(context, entryBuffer);
+        entryBuffer = nullptr;
+        entryBuffer = fz_new_buffer_from_copied_data(
+            context, reinterpret_cast<const unsigned char*>(kXpsDocumentStructure), sizeof(kXpsDocumentStructure) - 1);
+        fz_write_zip_entry(context, writer, "Documents/DocumentStructure/1.xml", entryBuffer, 1);
+        fz_drop_buffer(context, entryBuffer);
+        entryBuffer = nullptr;
+        fz_close_zip_writer(context, writer);
+        success = true;
+    }
+    fz_always(context)
+    {
+        fz_drop_buffer(context, entryBuffer);
+        fz_drop_archive(context, archive);
+        fz_drop_zip_writer(context, writer);
+    }
+    fz_catch(context)
+    {
+        if (error)
+            *error = fz_caught_message(context);
+    }
+    fz_drop_context(context);
+    return success;
+}
+
 std::vector<std::uint8_t>
 renderPdfPage(const ::paperbox::worker::engine::PdfDocument& doc, int page, int width, int height, std::string* error)
 {
@@ -186,6 +279,50 @@ std::vector<std::uint8_t> tinyPng()
 bool hasAnnotationFlag(const ::paperbox::model::Annotation& annotation, ::paperbox::model::AnnotationFlag flag)
 {
     return (annotation.flags & ::paperbox::model::annotationFlagValue(flag)) != 0;
+}
+
+using ::paperbox::worker::engine::OutlineLine;
+
+OutlineLine outlineLine(std::string text,
+                        double size,
+                        int page,
+                        double top,
+                        double left = 50,
+                        double right = 450,
+                        double boldFraction = 0,
+                        std::string fontFamily = "Sans",
+                        bool monospaced = false)
+{
+    OutlineLine line;
+    line.text = std::move(text);
+    line.fontFamily = std::move(fontFamily);
+    line.size = size;
+    line.boldFraction = boldFraction;
+    line.monospaced = monospaced;
+    line.page = page;
+    line.block = page * 100 + static_cast<int>(top);
+    line.left = left;
+    line.right = right;
+    line.top = top;
+    line.bottom = top + size;
+    line.pageWidth = 600;
+    line.pageHeight = 800;
+    return line;
+}
+
+OutlineLine outlineBody(int page, double top = 600, double left = 50)
+{
+    return outlineLine("Ordinary prose with enough characters to establish the body style.", 10, page, top, left, 550);
+}
+
+QStringList outlineTitles(const std::vector<::paperbox::model::OutlineNode>& nodes)
+{
+    QStringList titles;
+    for (const auto& node : nodes) {
+        titles.push_back(QString::fromStdString(node.title));
+        titles.append(outlineTitles(node.children));
+    }
+    return titles;
 }
 
 } // namespace
@@ -530,6 +667,345 @@ private slots:
         QVERIFY(nodes[0].link.valid);
         QCOMPARE(nodes[0].link.viewport.page, 0);
         QVERIFY(nodes[0].link.viewport.normalizedY >= 0 && nodes[0].link.viewport.normalizedY <= 1);
+    }
+
+    void parseHeading_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("expected");
+
+        QTest::newRow("trimmed") << QStringLiteral(" \t1.2 Title \t ") << QStringLiteral("1.2");
+        QTest::newRow("whitespace-only") << QStringLiteral(" \t ") << QString();
+        QTest::newRow("max-length") << (QStringLiteral("1 ") + QString(158, QLatin1Char('a'))) << QStringLiteral("1");
+        QTest::newRow("overlong") << (QStringLiteral("1 ") + QString(159, QLatin1Char('a'))) << QString();
+        QTest::newRow("non-number") << QStringLiteral("Preface") << QString();
+        QTest::newRow("component-limit") << QStringLiteral("10000 Title") << QString();
+        QTest::newRow("max-component") << QStringLiteral("9999.9999 Title") << QStringLiteral("9999.9999");
+        QTest::newRow("zero-component") << QStringLiteral("0 Title") << QStringLiteral("0");
+        QTest::newRow("depth-limit") << QStringLiteral("1.2.3.4.5.6.7.8.9 Title") << QString();
+        QTest::newRow("max-depth") << QStringLiteral("1.2.3.4.5.6.7.8 Title") << QStringLiteral("1.2.3.4.5.6.7.8");
+        QTest::newRow("trailing-dot") << QStringLiteral("1.") << QString();
+        QTest::newRow("number-only") << QStringLiteral("1") << QString();
+        QTest::newRow("missing-separator") << QStringLiteral("1.Title") << QString();
+        QTest::newRow("dot-space") << QStringLiteral("1. Title") << QStringLiteral("1");
+        QTest::newRow("tab-separator") << QStringLiteral("1.\tTitle") << QStringLiteral("1");
+        QTest::newRow("number-space") << QStringLiteral("1 Title") << QStringLiteral("1");
+        QTest::newRow("no-letters") << QStringLiteral("1.2 345") << QString();
+        QTest::newRow("lowercase-letter") << QStringLiteral("1 \u00e4") << QStringLiteral("1");
+        QTest::newRow("modifier-letter") << QStringLiteral("1 \u02b0") << QStringLiteral("1");
+        QTest::newRow("other-letter") << QStringLiteral("1 \u4e2d") << QStringLiteral("1");
+        QTest::newRow("titlecase-letter") << QStringLiteral("1 \u01c5") << QStringLiteral("1");
+    }
+
+    void parseHeading()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, expected);
+
+        const QByteArray encoded = text.toUtf8();
+        const auto parsed = ::paperbox::worker::engine::parseHeading(
+            std::string_view(encoded.constData(), static_cast<std::size_t>(encoded.size())));
+        if (expected.isEmpty()) {
+            QVERIFY(!parsed);
+            return;
+        }
+        QVERIFY(parsed);
+        QString actual;
+        for (std::size_t index = 0; index < parsed->components.size(); ++index) {
+            if (index != 0)
+                actual += QLatin1Char('.');
+            actual += QString::number(parsed->components[index]);
+        }
+        QCOMPARE(actual, expected);
+    }
+
+    void generatedOutlineRejectsInvalidLines()
+    {
+        struct Case {
+            const char* name;
+            void (*mutate)(OutlineLine&);
+        };
+
+        const std::array<Case, 17> cases { {
+            { "negative-page", +[](OutlineLine& line) { line.page = -1; } },
+            { "nan-size", +[](OutlineLine& line) { line.size = std::numeric_limits<double>::quiet_NaN(); } },
+            { "zero-size", +[](OutlineLine& line) { line.size = 0; } },
+            { "size-limit", +[](OutlineLine& line) { line.size = 1000; } },
+            { "nan-bold", +[](OutlineLine& line) { line.boldFraction = std::numeric_limits<double>::quiet_NaN(); } },
+            { "negative-bold", +[](OutlineLine& line) { line.boldFraction = -0.1; } },
+            { "bold-over-one", +[](OutlineLine& line) { line.boldFraction = 1.1; } },
+            { "nan-width", +[](OutlineLine& line) { line.pageWidth = std::numeric_limits<double>::quiet_NaN(); } },
+            { "zero-width", +[](OutlineLine& line) { line.pageWidth = 0; } },
+            { "nan-height", +[](OutlineLine& line) { line.pageHeight = std::numeric_limits<double>::quiet_NaN(); } },
+            { "zero-height", +[](OutlineLine& line) { line.pageHeight = 0; } },
+            { "nan-left", +[](OutlineLine& line) { line.left = std::numeric_limits<double>::quiet_NaN(); } },
+            { "nan-right", +[](OutlineLine& line) { line.right = std::numeric_limits<double>::quiet_NaN(); } },
+            { "nan-top", +[](OutlineLine& line) { line.top = std::numeric_limits<double>::quiet_NaN(); } },
+            { "nan-bottom", +[](OutlineLine& line) { line.bottom = std::numeric_limits<double>::quiet_NaN(); } },
+            { "reversed-x", +[](OutlineLine& line) { line.right = line.left - 1; } },
+            { "reversed-y", +[](OutlineLine& line) { line.bottom = line.top - 1; } },
+        } };
+        const auto baseline = [] {
+            return std::vector<OutlineLine> { outlineBody(0),
+                                              outlineLine("1 Target Heading", 20, 0, 150, 50, 250, 0.8) };
+        };
+        QCOMPARE(::paperbox::worker::engine::buildGeneratedOutline(baseline()).size(), std::size_t(1));
+        for (const auto& item : cases) {
+            auto lines = baseline();
+            item.mutate(lines[1]);
+            QVERIFY2(::paperbox::worker::engine::buildGeneratedOutline(std::move(lines)).empty(), item.name);
+        }
+    }
+
+    void generatedOutlineIgnoresRepeatedMargins()
+    {
+        const std::array<const char*, 6> symbols { "\u00ae", "\u2122", "\u2013", "\u2014", "\u2019", "\u2018" };
+        std::vector<OutlineLine> lines;
+        for (int page = 0; page < 3; ++page) {
+            for (std::size_t index = 0; index < symbols.size(); ++index) {
+                lines.push_back(outlineLine(std::string("1 Header") + symbols[index] + " 2",
+                                            8,
+                                            page,
+                                            5 + static_cast<double>(index) * 9,
+                                            20,
+                                            180));
+            }
+            lines.push_back(outlineBody(page));
+        }
+        lines.push_back(outlineLine("1 Real Heading", 20, 0, 300, 50, 300, 0.8));
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(std::move(lines));
+        QCOMPARE(nodes.size(), std::size_t(1));
+        QCOMPARE(nodes.front().title, std::string("1 Real Heading"));
+    }
+
+    void generatedOutlineJoinsSplitAndAlignedHeadings()
+    {
+        const std::vector<OutlineLine> lines {
+            outlineBody(0),
+            outlineLine("1.2", 20, 0, 150, 50, 80, 1),
+            outlineLine("Split Title", 20, 0, 150, 90, 240, 1),
+            outlineLine("Long Heading", 20, 0, 250, 40, 250, 1),
+            outlineLine("Wrapped Right", 20, 0, 282, 70, 250, 1),
+            outlineLine("Centered One", 20, 0, 350, 30, 230, 1),
+            outlineLine("Centered Two", 20, 0, 382, 40, 220, 1),
+        };
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(lines);
+        QCOMPARE(outlineTitles(nodes),
+                 QStringList({ QStringLiteral("1.2 Split Title"),
+                               QStringLiteral("Long Heading Wrapped Right"),
+                               QStringLiteral("Centered One Centered Two") }));
+    }
+
+    void generatedOutlineRecognizesBodySizedNumberedHeadings()
+    {
+        std::vector<OutlineLine> lines {
+            outlineLine("1.1 First Numbered Subheading", 10, 0, 80, 50, 200, 0.8),
+            outlineLine("Prose that follows the first tight heading cleanly.", 10, 0, 105, 50, 300),
+            outlineBody(0, 200),
+            outlineLine("1 Parent Topic", 20, 0, 260, 50, 280, 0.8),
+            outlineLine("Sidebar Callout", 10, 0, 320, 320, 450, 1, "Serif"),
+            outlineLine("1.3 Cross Page Subheading", 10, 1, 80, 50, 220, 0.8),
+            outlineLine("Page one prose following the cross-page heading.", 10, 1, 105, 50, 300),
+            outlineBody(1, 200),
+            outlineLine("1.5 Side A", 10, 1, 300, 50, 200, 0.8),
+            outlineLine("1.6 Side B", 10, 1, 300, 220, 400, 0.8),
+            outlineLine("1.4 Tail Heading", 10, 1, 400, 50, 200, 0.8),
+            outlineLine("Right column prose with enough characters.", 10, 2, 120, 320, 550),
+            outlineLine("1.8 Isolated Heading", 10, 2, 200, 50, 180, 0.8),
+            outlineBody(3),
+            outlineLine("1 Long Heading That Wraps Across Multiple Lines", 20, 3, 80, 50, 300, 0.8),
+            outlineLine("To Exceed Eighty Characters and Ends a Sentence.", 20, 3, 104, 50, 300, 0.8),
+        };
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(std::move(lines));
+        QCOMPARE(outlineTitles(nodes),
+                 QStringList({ QStringLiteral("1.1 First Numbered Subheading"),
+                               QStringLiteral("1 Parent Topic"),
+                               QStringLiteral("Sidebar Callout"),
+                               QStringLiteral("1.3 Cross Page Subheading") }));
+        QCOMPARE(nodes.size(), std::size_t(2));
+        QCOMPARE(nodes[1].children.size(), std::size_t(2));
+    }
+
+    void generatedOutlineJoinsInterleavedColumns()
+    {
+        const std::vector<OutlineLine> lines {
+            outlineLine("Alpha Heading", 20, 0, 100, 50, 250, 0.8),
+            outlineLine("Beta Heading", 20, 0, 102, 320, 550, 0.2),
+            outlineLine("Alpha Continuation", 20, 0, 118, 50, 250, 0.8),
+            outlineLine("Beta Continuation", 20, 0, 124, 320, 550, 0.2),
+            outlineBody(0, 300),
+        };
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(lines);
+        QCOMPARE(nodes.size(), std::size_t(1));
+        QCOMPARE(nodes.front().title, std::string("Alpha Heading Alpha Continuation"));
+        QCOMPARE(nodes.front().children.size(), std::size_t(1));
+        QCOMPARE(nodes.front().children.front().title, std::string("Beta Heading Beta Continuation"));
+    }
+
+    void generatedOutlineReconcilesContents()
+    {
+        std::vector<OutlineLine> lines {
+            outlineLine("1 Contents ii", 12, 0, 100, 50, 200),
+            outlineLine(" \t ", 10, 0, 130, 50, 100),
+            outlineLine("Intro 1", 16, 0, 180, 50, 250),
+            outlineLine("Section Details 2", 14, 0, 210, 50, 250),
+            outlineLine("References 3", 16, 0, 240, 50, 250),
+            outlineLine("Appendix Data 4", 16, 0, 270, 50, 250),
+            outlineLine("Ghost 99", 14, 0, 300, 50, 250),
+            outlineLine("Absent 50", 12, 0, 330, 50, 250),
+            outlineBody(1),
+            outlineLine("1", 30, 1, 150, 50, 70, 0.8),
+            outlineLine("Intro", 30, 1, 190, 50, 150, 0.8),
+            outlineLine("Ghost", 20, 1, 300, 50, 200, 0.8),
+            outlineLine("Unlisted Notes", 22, 1, 350, 50, 280, 0.8),
+            outlineBody(2),
+            outlineLine("Section Details", 24, 2, 150, 50, 300, 0.8),
+            outlineBody(3),
+            outlineLine("References", 30, 3, 150, 50, 300, 0.8),
+            outlineBody(4),
+            outlineLine("Appendix Data", 30, 4, 150, 50, 300, 0.8),
+        };
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(std::move(lines));
+        QCOMPARE(nodes.size(), std::size_t(3));
+        QCOMPARE(nodes[0].title, std::string("1 Intro"));
+        QCOMPARE(nodes[0].children.size(), std::size_t(1));
+        QCOMPARE(nodes[0].children.front().title, std::string("Section Details"));
+        QCOMPARE(nodes[1].title, std::string("References"));
+        QCOMPARE(nodes[2].title, std::string("Appendix Data"));
+    }
+
+    void generatedOutlineReadsWrappedAndMultiColumnContents()
+    {
+        std::vector<OutlineLine> lines {
+            outlineLine("Contents ii", 12, 0, 90, 50, 200),
+            outlineLine("7", 12, 0, 150, 400, 420),
+            outlineLine("Right Column Alpha", 10, 0, 180, 340, 550),
+            outlineLine("Right Column Beta", 10, 0, 200, 340, 550),
+            outlineLine("Right Column Gamma", 10, 0, 220, 340, 550),
+            outlineLine("Left Column Title", 12, 0, 300, 50, 250),
+            outlineLine("8", 12, 0, 316, 50, 65),
+            outlineLine("Wrapped Continuation 9", 12, 0, 316, 50, 260),
+            outlineLine("Second Left Title", 12, 0, 350, 50, 240),
+            outlineLine("Continues Without Page", 12, 0, 366, 50, 260),
+            outlineLine(std::string(161, 'a'), 12, 0, 420, 50, 260),
+            outlineLine("1 Big Heading", 22, 0, 500, 50, 300, 0.8),
+            outlineBody(1),
+            outlineLine("2 Fallback Heading", 22, 1, 200, 50, 300, 0.8),
+        };
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(std::move(lines));
+        QCOMPARE(outlineTitles(nodes),
+                 QStringList({ QStringLiteral("1 Big Heading"), QStringLiteral("2 Fallback Heading") }));
+    }
+
+    void generatedOutlineAssignsTypographyLevels()
+    {
+        auto title = outlineLine("ALPHA", 22, 0, 150, 50, 250, 0.8);
+        title.viewport.page = 3;
+        title.viewport.coordinateMask =
+            ::paperbox::model::Viewport::CoordinateX | ::paperbox::model::Viewport::CoordinateY;
+        title.viewport.normalizedX = 0.25;
+        title.viewport.normalizedY = 0.42;
+        std::vector<OutlineLine> lines {
+            outlineLine("Topic Repeat", 16, 0, 100, 50, 250, 0.8),
+            title,
+            outlineLine("Mixed Case", 22, 0, 180, 50, 260, 0.8, "Display"),
+            outlineLine("1 Chapter One", 20, 0, 230, 50, 280, 0.8),
+            outlineLine("Section Details", 18, 0, 270, 50, 280, 0.8),
+            outlineLine("Nested Topic", 14, 0, 310, 50, 220, 0.8),
+            outlineLine("Nested Topic", 14, 0, 310, 50, 220, 0.8),
+            outlineLine("Mid Heading", 16, 0, 350, 50, 250, 0.8),
+            outlineLine("Deep Heading", 14, 0, 390, 50, 230, 0.8),
+            outlineLine("10 Parent", 18, 0, 430, 50, 260, 0.8),
+            outlineLine("10.2 Child", 16, 0, 470, 50, 250, 0.8),
+            outlineLine("11.2 Wrong Parent", 16, 0, 510, 50, 270, 0.8),
+            outlineBody(0, 650),
+            outlineLine("Topic Repeat", 16, 1, 100, 50, 250, 0.8),
+            outlineBody(1, 650),
+        };
+
+        const auto nodes = ::paperbox::worker::engine::buildGeneratedOutline(std::move(lines));
+        QCOMPARE(outlineTitles(nodes),
+                 QStringList({ QStringLiteral("Topic Repeat"),
+                               QStringLiteral("ALPHA"),
+                               QStringLiteral("Mixed Case"),
+                               QStringLiteral("1 Chapter One"),
+                               QStringLiteral("Section Details"),
+                               QStringLiteral("Nested Topic"),
+                               QStringLiteral("Mid Heading"),
+                               QStringLiteral("Deep Heading"),
+                               QStringLiteral("10 Parent"),
+                               QStringLiteral("10.2 Child"),
+                               QStringLiteral("11.2 Wrong Parent"),
+                               QStringLiteral("Topic Repeat") }));
+        QCOMPARE(nodes[1].link.viewport.page, 3);
+        QCOMPARE(nodes[1].link.viewport.normalizedX, 0.25);
+        QCOMPARE(nodes[1].link.viewport.normalizedY, 0.42);
+        QCOMPARE(nodes[1].link.viewport.coordinateMask,
+                 ::paperbox::model::Viewport::CoordinateX | ::paperbox::model::Viewport::CoordinateY);
+        QCOMPARE(nodes[3].link.viewport.page, 0);
+        QVERIFY(std::abs(nodes[3].link.viewport.normalizedX - 50.0 / 600.0) < 0.001);
+        QCOMPARE(nodes[4].children.size(), std::size_t(2));
+        QCOMPARE(nodes[4].children[1].children.front().title, std::string("Deep Heading"));
+        QCOMPARE(nodes[5].children.size(), std::size_t(1));
+        QCOMPARE(nodes[5].children.front().title, std::string("10.2 Child"));
+        QVERIFY(nodes[6].children.empty());
+        QCOMPARE(outlineTitles(nodes).count(QStringLiteral("Nested Topic")), 1);
+    }
+
+    void generatedOutlineRejectsOversizedInputs()
+    {
+        const auto expectLengthError = [](std::vector<OutlineLine> lines) {
+            try {
+                (void)::paperbox::worker::engine::buildGeneratedOutline(std::move(lines));
+            } catch (const std::length_error&) {
+                return true;
+            }
+            return false;
+        };
+
+        std::vector<OutlineLine> candidates;
+        auto body = outlineBody(0, 100'000);
+        body.pageHeight = 1'000'000;
+        candidates.push_back(body);
+        for (int index = 0; index < 5001; ++index) {
+            auto heading = outlineLine("Heading " + std::to_string(index), 20, 0, 200'000 + index * 40, 50, 250, 0.8);
+            heading.pageHeight = 1'000'000;
+            candidates.push_back(std::move(heading));
+        }
+        QVERIFY(expectLengthError(std::move(candidates)));
+
+        std::vector<OutlineLine> entries;
+        auto contents = outlineLine("Contents", 12, 0, 100'000, 50, 200);
+        contents.pageHeight = 1'000'000;
+        entries.push_back(contents);
+        for (int index = 0; index < 5001; ++index) {
+            auto entry = outlineLine("Entry " + std::to_string(index), 12, 0, 200'000 + index * 30, 50, 250, 0.2);
+            entry.pageHeight = 1'000'000;
+            entries.push_back(std::move(entry));
+        }
+        QVERIFY(expectLengthError(std::move(entries)));
+
+        std::vector<OutlineLine> comparisons;
+        auto comparisonContents = outlineLine("Contents", 12, 0, 100'000, 50, 200);
+        comparisonContents.pageHeight = 10'000'000;
+        comparisons.push_back(comparisonContents);
+        for (int index = 0; index < 2001; ++index) {
+            auto number = outlineLine("1", 12, 0, 200'000 + index * 20, 400, 420);
+            number.pageHeight = 10'000'000;
+            comparisons.push_back(std::move(number));
+        }
+        for (int index = 0; index < 1001; ++index) {
+            auto title = outlineLine("Title Entry", 12, 0, 2'000'000 + index * 30, 50, 250);
+            title.pageHeight = 10'000'000;
+            comparisons.push_back(std::move(title));
+        }
+        QVERIFY(expectLengthError(std::move(comparisons)));
     }
 
     void attachmentStreamErrors_data()
@@ -2946,6 +3422,239 @@ private slots:
         }
     }
 
+    void annotationLineEndingsAndNormalization_data()
+    {
+        QTest::addColumn<int>("lineEnding");
+        using Ending = ::paperbox::model::AnnotationLineEnding;
+        QTest::newRow("none") << int(Ending::None);
+        QTest::newRow("square") << int(Ending::Square);
+        QTest::newRow("circle") << int(Ending::Circle);
+        QTest::newRow("diamond") << int(Ending::Diamond);
+        QTest::newRow("open-arrow") << int(Ending::OpenArrow);
+        QTest::newRow("closed-arrow") << int(Ending::ClosedArrow);
+        QTest::newRow("butt") << int(Ending::Butt);
+        QTest::newRow("reverse-open-arrow") << int(Ending::ROpenArrow);
+        QTest::newRow("reverse-closed-arrow") << int(Ending::RClosedArrow);
+        QTest::newRow("slash") << int(Ending::Slash);
+    }
+
+    void annotationLineEndingsAndNormalization()
+    {
+        QFETCH(int, lineEnding);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("line-endings.pdf");
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "line-endings.pdf", &error), error.c_str());
+
+        ::paperbox::model::Annotation annotation;
+        annotation.subtype = ::paperbox::model::AnnotationType::Line;
+        annotation.x0 = .8;
+        annotation.y0 = .7;
+        annotation.x1 = .2;
+        annotation.y1 = .1;
+        annotation.extras.points = { { .1, .1 }, { .9, .9 } };
+        annotation.extras.style.firstLineEnding =
+            static_cast<::paperbox::model::AnnotationLineEnding>(lineEnding);
+        annotation.extras.style.lastLineEnding = annotation.extras.style.firstLineEnding;
+        std::int32_t objectNumber = -1;
+        QVERIFY2(document.addAnnotation(0, annotation, &objectNumber, &error), error.c_str());
+
+        const auto result = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(result.size(), size_t(1));
+        const auto& line = result.front();
+        QVERIFY(line.x0 < .3);
+        QVERIFY(line.x1 > .7);
+        QVERIFY(line.y0 < .2);
+        QVERIFY(line.y1 > .6);
+        QCOMPARE(line.extras.style.firstLineEnding, annotation.extras.style.firstLineEnding);
+        QCOMPARE(line.extras.style.lastLineEnding, annotation.extras.style.lastLineEnding);
+    }
+
+    void annotationIntentsRoundTrip_data()
+    {
+        QTest::addColumn<int>("subtype");
+        QTest::addColumn<int>("intent");
+        QTest::addColumn<int>("expectedIntent");
+        using Type = ::paperbox::model::AnnotationType;
+        using Intent = ::paperbox::model::AnnotationIntent;
+        QTest::newRow("free-text-default") << int(Type::FreeText) << int(Intent::Default) << int(Intent::Default);
+        QTest::newRow("free-text-typewriter")
+            << int(Type::FreeText) << int(Intent::FreeTextTypewriter) << int(Intent::FreeTextTypewriter);
+        QTest::newRow("line-dimension") << int(Type::Line) << int(Intent::LineDimension) << int(Intent::LineDimension);
+        QTest::newRow("polygon-dimension")
+            << int(Type::Polygon) << int(Intent::PolygonDimension) << int(Intent::PolygonDimension);
+        // MuPDF writes PDF_NULL for StampSnapshot and Unknown, which extracts as Default.
+        QTest::newRow("stamp-snapshot") << int(Type::Stamp) << int(Intent::StampSnapshot) << int(Intent::Default);
+        QTest::newRow("stamp-unknown") << int(Type::Stamp) << int(Intent::Unknown) << int(Intent::Default);
+    }
+
+    void annotationIntentsRoundTrip()
+    {
+        QFETCH(int, subtype);
+        QFETCH(int, intent);
+        QFETCH(int, expectedIntent);
+        using Type = ::paperbox::model::AnnotationType;
+        const auto type = static_cast<Type>(subtype);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("annotation-intents.pdf");
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "annotation-intents.pdf", &error), error.c_str());
+
+        ::paperbox::model::Annotation annotation;
+        annotation.subtype = type;
+        annotation.x0 = .1;
+        annotation.y0 = .1;
+        annotation.x1 = .6;
+        annotation.y1 = .6;
+        annotation.extras.style.intent = static_cast<::paperbox::model::AnnotationIntent>(intent);
+        if (type == Type::Line)
+            annotation.extras.points = { { .1, .1 }, { .6, .6 } };
+        else if (type == Type::Polygon)
+            annotation.extras.points = { { .1, .1 }, { .6, .1 }, { .4, .6 } };
+        std::int32_t objectNumber = -1;
+        QVERIFY2(document.addAnnotation(0, annotation, &objectNumber, &error), error.c_str());
+
+        const auto result = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(result.size(), size_t(1));
+        QCOMPARE(result.front().extras.style.intent,
+                 std::optional<::paperbox::model::AnnotationIntent>(
+                     static_cast<::paperbox::model::AnnotationIntent>(expectedIntent)));
+    }
+
+    void annotationRawIntentExtraction_data()
+    {
+        QTest::addColumn<QByteArray>("rawIntent");
+        QTest::addColumn<int>("expectedIntent");
+        using Intent = ::paperbox::model::AnnotationIntent;
+        QTest::newRow("stamp-image") << QByteArray("StampImage") << int(Intent::StampImage);
+        QTest::newRow("stamp-snapshot") << QByteArray("StampSnapshot") << int(Intent::StampSnapshot);
+        QTest::newRow("unknown") << QByteArray("BogusIntent") << int(Intent::Unknown);
+    }
+
+    void annotationRawIntentExtraction()
+    {
+        QFETCH(QByteArray, rawIntent);
+        QFETCH(int, expectedIntent);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("annotation-raw-intent.pdf");
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>",
+                                  "<< /Type /Annot /Subtype /Stamp /IT /" + rawIntent
+                                      + " /Rect [20 20 100 100] >>" }));
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "annotation-raw-intent.pdf", &error), error.c_str());
+        const auto result = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(result.size(), size_t(1));
+        QCOMPARE(result.front().extras.style.intent,
+                 std::optional<::paperbox::model::AnnotationIntent>(
+                     static_cast<::paperbox::model::AnnotationIntent>(expectedIntent)));
+    }
+
+    void annotationGrayscaleColor()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("annotation-gray.pdf");
+        QVERIFY(writePdfObjects(path,
+                                { "<< /Type /Catalog /Pages 2 0 R >>",
+                                  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                                  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R] >>",
+                                  "<< /Type /Annot /Subtype /Square /Rect [10 10 100 100] /CA 0.5 "
+                                  "/C [0.5] /IC [0.5] >>" }));
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "annotation-gray.pdf", &error), error.c_str());
+        const auto annotations = document.extractAnnotations(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(annotations.size(), size_t(1));
+        const auto isGray = [](std::uint32_t argb) {
+            const auto red = (argb >> 16) & 0xffU;
+            const auto green = (argb >> 8) & 0xffU;
+            const auto blue = argb & 0xffU;
+            return red == green && green == blue && red > 120 && red < 136;
+        };
+        QVERIFY(isGray(annotations.front().color));
+        QCOMPARE(annotations.front().color >> 24, 128U);
+        QVERIFY(annotations.front().extras.style.interiorColor);
+        QVERIFY(isGray(*annotations.front().extras.style.interiorColor));
+    }
+
+    void annotationMutationRejectsInvalidInputAndTargets()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("annotation-errors.pdf");
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "annotation-errors.pdf", &error), error.c_str());
+
+        ::paperbox::model::Annotation invalid;
+        invalid.subtype = ::paperbox::model::AnnotationType::Text;
+        invalid.contents.assign(1, '\xff');
+        QVERIFY(!document.addAnnotation(0, invalid, nullptr, &error));
+        QVERIFY(error.find("UTF-8") != std::string::npos);
+        error.clear();
+        QVERIFY(!document.modifyAnnotation(0, 1, invalid, false, &error));
+        QVERIFY(error.find("UTF-8") != std::string::npos);
+
+        ::paperbox::model::Annotation text;
+        text.subtype = ::paperbox::model::AnnotationType::Text;
+        text.x0 = .1;
+        text.y0 = .1;
+        text.x1 = .3;
+        text.y1 = .4;
+        std::int32_t objectNumber = -1;
+        error.clear();
+        QVERIFY2(document.addAnnotation(0, text, &objectNumber, &error), error.c_str());
+
+        error.clear();
+        QVERIFY(!document.modifyAnnotation(0, objectNumber + 1000, text, false, &error));
+        QVERIFY(error.find("not found") != std::string::npos);
+
+        auto line = text;
+        line.subtype = ::paperbox::model::AnnotationType::Line;
+        line.extras.points = { { .1, .1 }, { .4, .4 } };
+        error.clear();
+        QVERIFY(!document.modifyAnnotation(0, objectNumber, line, false, &error));
+        QVERIFY(error.find("mismatch") != std::string::npos);
+    }
+
     void malformedOpenCanRecoverOnSameDocument()
     {
         QTemporaryDir directory;
@@ -4764,6 +5473,171 @@ private slots:
         QCOMPARE(value->text, std::string("Default"));
     }
 
+    void formMutationRejectsInvalidValuesAndChoices()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("form-mutation-matrix.pdf"));
+        const QByteArray fieldRefs = "[7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 17 0 R]";
+        const QByteArray widgetRefs = "[4 0 R 5 0 R 6 0 R 13 0 R 14 0 R 15 0 R 16 0 R]";
+        QVERIFY(writePdfObjects(
+            path,
+            { "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields " + fieldRefs
+                  + " /DR << /Font << /Helv 18 0 R >> >> >> >>",
+              "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+              "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots " + widgetRefs + " >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /P 3 0 R /Rect [10 10 90 30] >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 8 0 R /P 3 0 R /Rect [10 35 90 55] >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /P 3 0 R /Rect [10 60 90 80] >>",
+              "<< /FT /Tx /T (Text) /V (initial) /DA (/Helv 10 Tf 0 g) /Kids [4 0 R] >>",
+              "<< /FT /Btn /T (CheckBox) /V /Off /AS /Off /Kids [5 0 R] >>",
+              "<< /FT /Ch /Ff 131072 /T (StaticCombo) /Opt [(One) (Two)] /V (One) "
+              "/DA (/Helv 10 Tf 0 g) /Kids [6 0 R] >>",
+              "<< /FT /Ch /Ff 2097152 /T (MultiList) /Opt [(A) (B) (C)] /V [(A)] /I [0] "
+              "/DA (/Helv 10 Tf 0 g) /Kids [13 0 R] >>",
+              "<< /FT /Btn /Ff 65536 /T (ResetButton) /Kids [14 0 R] >>",
+              "<< /FT /Btn /Ff 65536 /T (InertButton) /Kids [15 0 R] >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 10 0 R /P 3 0 R /Rect [10 100 90 120] >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 11 0 R /P 3 0 R /Rect [10 125 90 145] "
+              "/A << /S /ResetForm >> /MK << /CA (Reset) >> >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 12 0 R /P 3 0 R /Rect [10 150 90 170] "
+              "/MK << /CA (Inert) >> >>",
+              "<< /Type /Annot /Subtype /Widget /Parent 17 0 R /P 3 0 R /Rect [10 175 90 195] "
+              "/A [<< /S /JavaScript /JS (this.getField('Text').value = 'array-click';) >>] "
+              "/MK << /CA (Array) >> >>",
+              "<< /FT /Btn /Ff 65536 /T (ArrayButton) /Kids [16 0 R] >>",
+              "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" }));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        std::string error;
+        ::paperbox::worker::engine::PdfDocument document;
+        auto settings = document.settings();
+        settings.formJavaScriptEnabled = true;
+        document.setSettings(settings);
+        QVERIFY2(document.openFd(::dup(file.handle()), "form-mutation-matrix.pdf", &error), error.c_str());
+
+        const auto details = document.pageDetails(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        const auto objectFor = [&](const std::string& name) {
+            const auto field = std::find_if(details.formFields.begin(), details.formFields.end(), [&](const auto& item) {
+                return item.partialName == name;
+            });
+            return field == details.formFields.end() ? std::int32_t { -1 } : field->pdfObjectNumber;
+        };
+        const auto text = objectFor("Text");
+        const auto checkbox = objectFor("CheckBox");
+        const auto combo = objectFor("StaticCombo");
+        const auto list = objectFor("MultiList");
+        const auto resetButton = objectFor("ResetButton");
+        const auto inertButton = objectFor("InertButton");
+        const auto arrayButton = objectFor("ArrayButton");
+        QVERIFY(text > 0 && checkbox > 0 && combo > 0 && list > 0);
+        QVERIFY(resetButton > 0 && inertButton > 0 && arrayButton > 0);
+
+        std::vector<::paperbox::worker::engine::DocumentBase::FieldMutation> mutations;
+        const auto rejects = [&](const std::string& expected, const std::function<bool()>& operation) {
+            error.clear();
+            mutations.clear();
+            return !operation() && error == expected;
+        };
+
+        QVERIFY(rejects("page is unavailable", [&] {
+            return document.updateFormField(
+                1, text, ::paperbox::model::FormTextValue { "x" }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a checkbox or radio widget", [&] {
+            return document.updateFormField(
+                0, text, ::paperbox::model::FormCheckValue { true }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a choice widget", [&] {
+            return document.updateFormField(
+                0, text, ::paperbox::model::FormChoiceSelection { { 0 } }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a combobox widget", [&] {
+            return document.updateFormField(
+                0, text, ::paperbox::model::FormChoiceCustomText { "custom" }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a text or combo widget", [&] {
+            return document.updateFormField(
+                0, checkbox, ::paperbox::model::FormTextValue { "text" }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a choice widget", [&] {
+            return document.updateFormField(
+                0, checkbox, ::paperbox::model::FormChoiceSelection { { 0 } }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a combobox widget", [&] {
+            return document.updateFormField(
+                0, checkbox, ::paperbox::model::FormChoiceCustomText { "custom" }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a checkbox or radio widget", [&] {
+            return document.updateFormField(
+                0, combo, ::paperbox::model::FormCheckValue { true }, &mutations, &error);
+        }));
+        QVERIFY(rejects("multiple selection is not allowed on this field", [&] {
+            return document.updateFormField(
+                0, combo, ::paperbox::model::FormChoiceSelection { { 0, 1 } }, &mutations, &error);
+        }));
+        QVERIFY(rejects("choice index out of range", [&] {
+            return document.updateFormField(
+                0, combo, ::paperbox::model::FormChoiceSelection { { 9 } }, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a combobox widget", [&] {
+            return document.updateFormField(
+                0, list, ::paperbox::model::FormChoiceCustomText { "custom" }, &mutations, &error);
+        }));
+
+        QVERIFY2(document.updateFormField(
+                     0, list, ::paperbox::model::FormChoiceSelection { }, &mutations, &error),
+                 error.c_str());
+        QVERIFY2(document.updateFormField(
+                     0, list, ::paperbox::model::FormChoiceSelection { { 2 } }, &mutations, &error),
+                 error.c_str());
+        QVERIFY2(document.updateFormField(
+                     0, list, ::paperbox::model::FormChoiceSelection { { 0, 2 } }, &mutations, &error),
+                 error.c_str());
+
+        QVERIFY(rejects("page is unavailable", [&] {
+            return document.resetForm(1, resetButton, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a push button", [&] {
+            return document.resetForm(0, text, &mutations, &error);
+        }));
+        QVERIFY(rejects("page is unavailable", [&] {
+            return document.clickFormButton(1, arrayButton, &mutations, &error);
+        }));
+        QVERIFY(rejects("field is not a push button", [&] {
+            return document.clickFormButton(0, text, &mutations, &error);
+        }));
+        QVERIFY(rejects("reset buttons use the form reset operation", [&] {
+            return document.clickFormButton(0, resetButton, &mutations, &error);
+        }));
+        QVERIFY(rejects("push button has no JavaScript click action", [&] {
+            return document.clickFormButton(0, inertButton, &mutations, &error);
+        }));
+
+        if (!TEST_FORM_JAVASCRIPT)
+            QSKIP("PDF form JavaScript support is disabled in this configuration");
+        error.clear();
+        QVERIFY2(document.clickFormButton(0, arrayButton, &mutations, &error), error.c_str());
+        const auto updated = document.pageDetails(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        const auto updatedText = std::find_if(updated.formFields.begin(), updated.formFields.end(), [](const auto& item) {
+            return item.partialName == "Text";
+        });
+        QVERIFY(updatedText != updated.formFields.end());
+        QCOMPARE(updatedText->text, std::string("array-click"));
+
+        QFile disabledFile(path);
+        QVERIFY(disabledFile.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::PdfDocument disabled;
+        QVERIFY2(disabled.openFd(::dup(disabledFile.handle()), "form-disabled.pdf", &error), error.c_str());
+        error.clear();
+        mutations.clear();
+        QVERIFY(!disabled.clickFormButton(0, arrayButton, &mutations, &error));
+        QCOMPARE(error, std::string("PDF form JavaScript is unavailable"));
+    }
+
     void renderUsesPaperColor()
     {
         QTemporaryDir dir;
@@ -4967,6 +5841,483 @@ private slots:
             QCOMPARE(result.pageCount, document.pageCount());
             QCOMPARE(result.values.size(), keys.contains("repaired") ? std::size_t(1) : std::size_t(0));
         }
+    }
+
+    void pdfClosedStateAndRenderGuards()
+    {
+        using namespace ::paperbox::model;
+        using namespace ::paperbox::worker::engine;
+        PdfDocument document;
+        std::string error;
+
+        QVERIFY(!document.isOpen());
+        QCOMPARE(int(document.type()), int(DocumentType::Pdf));
+        QCOMPARE(document.pageCount(), 0);
+        QVERIFY(!document.isLocked());
+        QVERIFY(!document.capabilities().editAnnotations);
+        QVERIFY(!document.capabilities().layers);
+        QVERIFY(!document.capabilities().sign);
+        QVERIFY(document.pageMayHaveLinks(0));
+        QVERIFY(document.layers(&error).empty());
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(document.embeddedFiles(1024, 8, nullptr, &error).empty());
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(document.outline(&error).empty());
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(document.fonts({ }, &error).empty());
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QCOMPARE(document.metadata({ }, &error).pageCount, 0);
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(!document.resolveLink("#page=1", &error).valid);
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(!document.unlock("secret", &error));
+        QCOMPARE(error, std::string("document is not password locked"));
+        error.clear();
+        QCOMPARE(document.pageGeometry(0, &error).widthPoints, 0.0);
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.extractAnnotations(0, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.extractLinks(0, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.pageDetails(0, &error).links.empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.textBoxes(0, 72.0, 72.0, 10, false, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.textBoxes(0, 0.0, 72.0, 10, false, &error).empty());
+        QCOMPARE(error, std::string("text DPI is invalid"));
+        error.clear();
+
+        QVERIFY(!document.openFd(-1, "missing.pdf", &error));
+        QCOMPARE(error, std::string("input FD is invalid"));
+        error.clear();
+        QTemporaryFile closedDescriptor;
+        QVERIFY(closedDescriptor.open());
+        const int closedFd = ::dup(closedDescriptor.handle());
+        QVERIFY(closedFd >= 0);
+        ::close(closedFd);
+        QVERIFY(!document.openFd(closedFd, "closed.pdf", &error));
+        QCOMPARE(error, std::string("could not adopt input FD"));
+        error.clear();
+
+        std::array<std::uint8_t, 64U * 64U * 4U> pixels { };
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt }, pixels.data(), 64U * 4U, &error));
+        QCOMPARE(error, std::string("render dimensions are invalid"));
+        error.clear();
+        document.discardResolvedLinkCache();
+        document.trimMemoryForIdle();
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("guards.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY2(document.openFd(::dup(file.handle()), "guards.pdf", &error), error.c_str());
+        QVERIFY(document.isOpen());
+        QCOMPARE(document.pageCount(), 1);
+        QVERIFY(document.capabilities().editAnnotations);
+        QVERIFY(document.capabilities().layers);
+
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt }, nullptr, 64U * 4U, &error));
+        QCOMPARE(error, std::string("destination buffer is null"));
+        error.clear();
+        fz_cookie aborted { };
+        aborted.abort = 1;
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt, &aborted }, pixels.data(), 64U * 4U, &error));
+        QCOMPARE(error, std::string("render cancelled"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ 0, 0, 64, std::nullopt }, pixels.data(), 64U * 4U, &error));
+        QCOMPARE(error, std::string("render dimensions are invalid"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ -1, 64, 64, std::nullopt }, pixels.data(), 64U * 4U, &error));
+        QCOMPARE(error, std::string("render dimensions are invalid"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ 1, 64, 64, std::nullopt }, pixels.data(), 64U * 4U, &error));
+        QCOMPARE(error, std::string("render dimensions are invalid"));
+        error.clear();
+        const DocumentBase::RenderTile invalidTile { 60, 60, 8, 8 };
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, invalidTile }, pixels.data(), 64U * 4U, &error));
+        QCOMPARE(error, std::string("render tile is outside the requested image"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt }, pixels.data(), 255U, &error));
+        QCOMPARE(error, std::string("destination stride is too small"));
+        error.clear();
+        QVERIFY2(document.renderToBuffer({ 0, 64, 64, std::nullopt }, pixels.data(), 64U * 4U, &error), error.c_str());
+        QVERIFY(std::any_of(pixels.begin(), pixels.end(), [](std::uint8_t value) { return value != 0; }));
+        const DocumentBase::RenderTile tile { 16, 16, 16, 16 };
+        QVERIFY2(document.renderToBuffer({ 0, 64, 64, tile }, pixels.data(), 64U * 4U, &error), error.c_str());
+
+        QVERIFY(document.textBoxes(0, 0.0, 72.0, 10, false, &error).empty());
+        QCOMPARE(error, std::string("text DPI is invalid"));
+        error.clear();
+        QVERIFY(document.textBoxes(-1, 72.0, 72.0, 10, false, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(!document.textBoxes(0, 72.0, 72.0, 1000, false, &error).empty());
+        QVERIFY(error.empty());
+        QVERIFY(document.textBoxes(0, 72.0, 72.0, 1, false, &error).empty());
+        QCOMPARE(error, std::string("text box limit exceeded"));
+        document.setSettings(DocumentSettings { });
+        document.discardResolvedLinkCache();
+        document.trimMemoryForIdle();
+        document.close();
+        QVERIFY(!document.isOpen());
+        document.close();
+        QVERIFY(!document.isOpen());
+    }
+
+    void xpsClosedStateAndUnsupportedOperations()
+    {
+        using namespace ::paperbox::model;
+        using namespace ::paperbox::worker::engine;
+        XpsDocument document;
+        std::string error;
+
+        QVERIFY(!document.isOpen());
+        QCOMPARE(int(document.type()), int(DocumentType::Xps));
+        QCOMPARE(document.pageCount(), 0);
+        QVERIFY(!document.isLocked());
+        QCOMPARE(document.settings().graphicsAntialiasing, 8);
+        QVERIFY(document.layers().empty());
+        QVERIFY(document.outputFormats().empty());
+
+        QVERIFY(!document.setLayer(1, true, &error));
+        QCOMPARE(error, std::string("layers are not supported for this document type"));
+        error.clear();
+        const Annotation annotation;
+        std::int32_t objectNumber = -1;
+        QVERIFY(!document.addAnnotation(0, annotation, &objectNumber, &error));
+        QCOMPARE(error, std::string("annotations are not supported for this document type"));
+        error.clear();
+        QVERIFY(!document.modifyAnnotation(0, 1, annotation, false, &error));
+        QCOMPARE(error, std::string("annotations are not supported for this document type"));
+        error.clear();
+        QVERIFY(!document.removeAnnotation(0, 1, &error));
+        QCOMPARE(error, std::string("annotations are not supported for this document type"));
+        error.clear();
+        QVERIFY(!document.signFd({ }, { }, -1, nullptr, &error));
+        QCOMPARE(error, std::string("signing is not supported for this document type"));
+        error.clear();
+        QVERIFY(!document.updateFormField(0, 1, FormTextValue { "text" }, nullptr, &error));
+        QCOMPARE(error, std::string("form field editing is not supported for this document type"));
+        error.clear();
+        QVERIFY(!document.resetForm(0, 1, nullptr, &error));
+        QCOMPARE(error, std::string("form reset is not supported for this document type"));
+        error.clear();
+        QVERIFY(!document.clickFormButton(0, 1, nullptr, &error));
+        QCOMPARE(error, std::string("form button clicks are not supported for this document type"));
+        error.clear();
+        QVERIFY(document.embeddedFiles(1024, 8, nullptr, &error).empty());
+        QVERIFY(error.empty());
+        QVERIFY(!document.exportFd(-1, { "pdf", ExportProfileId::Print, { }, 0 }, false, &error));
+        QCOMPARE(error, std::string("invalid output descriptor"));
+        error.clear();
+
+        QVERIFY(!document.openFd(-1, "invalid.xps", &error));
+        QCOMPARE(error, std::string("input FD is invalid"));
+        error.clear();
+        QVERIFY(!document.unlock("secret", &error));
+        QCOMPARE(error, std::string("XPS document is not password locked"));
+        error.clear();
+        QCOMPARE(document.pageGeometry(0, &error).widthPoints, 0.0);
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.pageDetails(0, &error).links.empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.extractLinks(0, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY(document.textBoxes(0, 72.0, 72.0, 8, false, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        const auto unresolved = document.resolveLink("https://example.com/", &error);
+        QVERIFY(!unresolved.valid && !unresolved.external);
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(document.outline(&error).empty());
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QVERIFY(document.fonts({ }, &error).empty());
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        QCOMPARE(document.metadata({ }, &error).pageCount, 0);
+        QCOMPARE(error, std::string("document is unavailable"));
+        error.clear();
+        std::vector<std::uint8_t> pixels(16U * 16U * 4U);
+        QVERIFY(!document.renderToBuffer({ 0, 16, 16, std::nullopt }, pixels.data(), 64, &error));
+        QCOMPARE(error, std::string("render dimensions are invalid"));
+
+        document.trimMemoryForIdle();
+        document.discardResolvedLinkCache();
+        document.setSettings(DocumentSettings { });
+        document.close();
+        document.close();
+        QVERIFY(!document.isOpen());
+    }
+
+    void xpsDocumentInspectionAndRendering()
+    {
+        using namespace ::paperbox::model;
+        using namespace ::paperbox::worker::engine;
+        QFile file(QStringLiteral(TEST_XPS_DIR "/text-links.xps"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        XpsDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "text-links.xps", &error), error.c_str());
+        QVERIFY(document.isOpen());
+        QCOMPARE(document.pageCount(), 2);
+        QVERIFY(!document.isLocked());
+
+        const auto geometry = document.pageGeometry(0, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QVERIFY(std::abs(geometry.widthPoints - 450.0) < 0.01);
+        QVERIFY(std::abs(geometry.heightPoints - 600.0) < 0.01);
+        QCOMPARE(geometry.duration, -1.0);
+        QCOMPARE(geometry.label, std::string("1"));
+        QCOMPARE(document.pageGeometry(1, &error).label, std::string("2"));
+        QVERIFY(error.empty());
+        QVERIFY(document.extractAnnotations(0, &error).empty());
+        QVERIFY(error.empty());
+
+        const auto withoutLinks = document.pageDetails(0, &error, false);
+        QVERIFY2(error.empty(), error.c_str());
+        QVERIFY(withoutLinks.links.empty());
+        QCOMPARE(withoutLinks.geometry.widthPoints, geometry.widthPoints);
+        const auto withLinks = document.pageDetails(0, &error, true);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(withLinks.links.size(), std::size_t(2));
+
+        const auto external = std::find_if(
+            withLinks.links.begin(), withLinks.links.end(), [](const auto& link) { return link.target.external; });
+        QVERIFY(external != withLinks.links.end());
+        QVERIFY(external->target.valid);
+        QCOMPARE(external->target.uri, std::string("https://example.com/"));
+        const auto internal = std::find_if(
+            withLinks.links.begin(), withLinks.links.end(), [](const auto& link) { return !link.target.external; });
+        QVERIFY(internal != withLinks.links.end());
+        QVERIFY(internal->target.valid);
+        QCOMPARE(internal->target.viewport.page, 1);
+        for (const auto& link : withLinks.links) {
+            QVERIFY(link.left >= 0.0 && link.left <= link.right && link.right <= 1.0);
+            QVERIFY(link.top >= 0.0 && link.top <= link.bottom && link.bottom <= 1.0);
+        }
+        QVERIFY(document.extractLinks(1, &error).empty());
+        QVERIFY(error.empty());
+        ExtractionBudgets exhausted;
+        exhausted.links.remainingBytes = 0;
+        QVERIFY(document.extractLinks(0, &error, &exhausted).empty());
+        QCOMPARE(error, std::string(ExtractionBudgetError));
+        error.clear();
+        QVERIFY(document.pageDetails(0, &error, true, &exhausted).links.empty());
+        QCOMPARE(error, std::string(ExtractionBudgetError));
+        error.clear();
+        QVERIFY(document.extractLinks(-1, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+
+        const auto externalLink = document.resolveLink("https://example.com/", &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QVERIFY(externalLink.external && externalLink.valid);
+        QCOMPARE(externalLink.uri, std::string("https://example.com/"));
+        const std::string internalUri = "/Documents/Pages/2.fpage#page-2";
+        const auto resolved = document.resolveLink(internalUri, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QVERIFY(!resolved.external && resolved.valid);
+        QCOMPARE(resolved.viewport.page, 1);
+        const auto cached = document.resolveLink(internalUri, &error);
+        QVERIFY(error.empty() && cached.valid);
+        QCOMPARE(cached.viewport.page, 1);
+        const auto emptyUri = document.resolveLink("", &error);
+        QVERIFY(!emptyUri.valid && !emptyUri.external && error.empty());
+        document.discardResolvedLinkCache();
+        QCOMPARE(document.resolveLink(internalUri, &error).viewport.page, 1);
+        QVERIFY(error.empty());
+
+        const auto boxes = document.textBoxes(0, 72.0, 72.0, 10000, false, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QVERIFY(boxes.size() > 10);
+        std::string extracted;
+        for (const auto& box : boxes)
+            extracted += box.text;
+        QVERIFY(extracted.find("XPS searchable text fixture") != std::string::npos);
+        QVERIFY(extracted.find("example.com") != std::string::npos);
+        QVERIFY(std::any_of(boxes.begin(), boxes.end(), [](const auto& box) { return box.endOfLine; }));
+        QVERIFY(document.textBoxes(0, 72.0, 72.0, 1, false, &error).empty());
+        QCOMPARE(error, std::string("resource limit: text box limit exceeded"));
+        error.clear();
+        QVERIFY(document.textBoxes(0, 0.0, 72.0, 10, false, &error).empty());
+        QCOMPARE(error, std::string("text DPI is invalid"));
+        error.clear();
+        QVERIFY(document.textBoxes(-1, 72.0, 72.0, 10, false, &error).empty());
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+
+        const auto fonts = document.fonts({ 0 }, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(fonts.size(), std::size_t(1));
+        QCOMPARE(fonts.front().name, std::string("Allura-Regular"));
+        QCOMPARE(fonts.front().file, std::string("Resources/Allura-Regular.ttf"));
+        QCOMPARE(int(fonts.front().type), int(FontType::TrueType));
+        QCOMPARE(int(fonts.front().embedType), int(FontEmbedType::FullyEmbedded));
+        QCOMPARE(document.fonts({ }, &error).size(), std::size_t(1));
+        QVERIFY(error.empty());
+
+        const auto metadata = document.metadata({ }, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(metadata.pageCount, 2);
+        QCOMPARE(metadata.mimeType, std::string("application/vnd.ms-xpsdocument"));
+        QCOMPARE(metadata.values.at("format"), std::string("XPS"));
+        QCOMPARE(metadata.values.at("repaired"), std::string("false"));
+        QCOMPARE(metadata.values.at("hash").size(), std::size_t(32));
+        const auto hashOnly = document.metadata({ "hash" }, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(hashOnly.values.size(), std::size_t(1));
+        QCOMPARE(hashOnly.values.at("hash"), metadata.values.at("hash"));
+        const auto formatOnly = document.metadata({ "format" }, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(formatOnly.values.size(), std::size_t(1));
+        QCOMPARE(formatOnly.values.at("format"), std::string("XPS"));
+        QVERIFY(document.metadata({ "missing" }, &error).values.empty());
+        QVERIFY(error.empty());
+
+        std::vector<std::uint8_t> pixels(64U * 64U * 4U, 0);
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt }, nullptr, 256, &error));
+        QCOMPARE(error, std::string("destination buffer is null"));
+        error.clear();
+        fz_cookie aborted { };
+        aborted.abort = 1;
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt, &aborted }, pixels.data(), 256, &error));
+        QCOMPARE(error, std::string("render cancelled"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ 0, 0, 64, std::nullopt }, pixels.data(), 256, &error));
+        QCOMPARE(error, std::string("render dimensions are invalid"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer(
+            { 0, 64, 64, DocumentBase::RenderTile { 60, 60, 8, 8 } }, pixels.data(), 256, &error));
+        QCOMPARE(error, std::string("render tile is invalid"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ 0, 64, 64, std::nullopt }, pixels.data(), 255, &error));
+        QCOMPARE(error, std::string("destination stride is invalid"));
+        error.clear();
+        QVERIFY(!document.renderToBuffer({ 2, 64, 64, std::nullopt }, pixels.data(), 256, &error));
+        QCOMPARE(error, std::string("page is unavailable"));
+        error.clear();
+        QVERIFY2(document.renderToBuffer({ 0, 64, 64, std::nullopt }, pixels.data(), 256, &error), error.c_str());
+        QVERIFY(std::any_of(pixels.begin(), pixels.end(), [](std::uint8_t value) { return value != 0; }));
+
+        std::vector<std::uint8_t> tilePixels(16U * 16U * 4U, 0);
+        QVERIFY2(document.renderToBuffer(
+                     { 0, 64, 64, DocumentBase::RenderTile { 16, 16, 16, 16 } }, tilePixels.data(), 64, &error),
+                 error.c_str());
+        QVERIFY(std::any_of(tilePixels.begin(), tilePixels.end(), [](std::uint8_t value) { return value != 0; }));
+
+        DocumentSettings settings;
+        settings.documentTheme = DocumentTheme::Dusk;
+        settings.idleTrimAggressiveness = IdleTrimLevel::Aggressive;
+        document.setSettings(settings);
+        QCOMPARE(int(document.settings().documentTheme), int(DocumentTheme::Dusk));
+        QCOMPARE(document.settings().idleTrimAggressiveness, IdleTrimLevel::Aggressive);
+        QVERIFY2(document.renderToBuffer({ 0, 64, 64, std::nullopt }, pixels.data(), 256, &error), error.c_str());
+        fz_cookie cookie { };
+        QVERIFY2(document.renderToBuffer({ 0, 64, 64, std::nullopt, &cookie }, pixels.data(), 256, &error),
+                 error.c_str());
+        document.trimMemoryForIdle();
+
+        document.close();
+        QVERIFY(!document.isOpen());
+        QCOMPARE(document.pageCount(), 0);
+        QVERIFY(file.seek(0));
+        QVERIFY2(document.openFd(::dup(file.handle()), "reopened.xps", &error), error.c_str());
+        QVERIFY(document.isOpen());
+        document.close();
+    }
+
+    void xpsExtractsOutlineAndExportsPdf()
+    {
+        using namespace ::paperbox::model;
+        using namespace ::paperbox::worker::engine;
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString outlinePath = directory.filePath("outline.xps");
+        std::string error;
+        QVERIFY2(writeXpsWithOutline(QStringLiteral(TEST_XPS_DIR "/text-links.xps"), outlinePath, &error),
+                 error.c_str());
+
+        QFile outlineFile(outlinePath);
+        QVERIFY(outlineFile.open(QIODevice::ReadOnly));
+        XpsDocument document;
+        QVERIFY2(document.openFd(::dup(outlineFile.handle()), "outline.xps", &error), error.c_str());
+        const auto outline = document.outline(&error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(outline.size(), std::size_t(2));
+        QCOMPARE(outline.front().title, std::string("Overview"));
+        QVERIFY(outline.front().link.valid && !outline.front().link.external);
+        QCOMPARE(outline.front().link.viewport.page, 0);
+        QCOMPARE(outline.front().children.size(), std::size_t(1));
+        QCOMPARE(outline.front().children.front().title, std::string("Details"));
+        QVERIFY(outline.front().children.front().link.valid);
+        QCOMPARE(outline.front().children.front().link.viewport.page, 1);
+        QCOMPARE(outline.back().title, std::string("External"));
+        QVERIFY(outline.back().link.valid && outline.back().link.external);
+        QCOMPARE(outline.back().link.uri, std::string("https://example.com/"));
+
+        const auto formats = document.outputFormats();
+        QCOMPARE(formats.size(), std::size_t(1));
+        QCOMPARE(formats.front().id, std::string("pdf"));
+        QCOMPARE(formats.front().profiles.size(), std::size_t(1));
+        QCOMPARE(int(formats.front().profiles.front().id), int(ExportProfileId::Print));
+
+        const QString allPath = directory.filePath("all.pdf");
+        const int allFd = ::open(QFile::encodeName(allPath).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        QVERIFY(allFd >= 0);
+        QVERIFY2(printDocument(document, allFd, { }, &error), error.c_str());
+        QVERIFY(::fcntl(allFd, F_GETFD) == -1 && errno == EBADF);
+        QFile allFile(allPath);
+        QVERIFY(allFile.open(QIODevice::ReadOnly));
+        PdfDocument allPdf;
+        QVERIFY2(allPdf.openFd(::dup(allFile.handle()), "all.pdf", &error), error.c_str());
+        QCOMPARE(allPdf.pageCount(), 2);
+
+        const QString onePath = directory.filePath("one.pdf");
+        const int oneFd = ::open(QFile::encodeName(onePath).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        QVERIFY(oneFd >= 0);
+        QVERIFY2(printDocument(document, oneFd, { 1 }, &error), error.c_str());
+        QFile oneFile(onePath);
+        QVERIFY(oneFile.open(QIODevice::ReadOnly));
+        PdfDocument onePdf;
+        QVERIFY2(onePdf.openFd(::dup(oneFile.handle()), "one.pdf", &error), error.c_str());
+        QCOMPARE(onePdf.pageCount(), 1);
+
+        const QString rejectedPath = directory.filePath("rejected.pdf");
+        const int rejectedFd = ::open(QFile::encodeName(rejectedPath).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        QVERIFY(rejectedFd >= 0);
+        QVERIFY(!printDocument(document, rejectedFd, { 99 }, &error));
+        QCOMPARE(error, std::string("export page selection is out of range"));
+        QVERIFY(::fcntl(rejectedFd, F_GETFD) == -1 && errno == EBADF);
+
+        error.clear();
+        const QString nativePath = directory.filePath("native.pdf");
+        const int nativeFd = ::open(QFile::encodeName(nativePath).constData(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        QVERIFY(nativeFd >= 0);
+        QVERIFY(!document.exportFd(nativeFd, { "pdf", ExportProfileId::Native, { }, 0 }, false, &error));
+        QCOMPARE(error, std::string("unsupported export profile"));
+        QVERIFY(::fcntl(nativeFd, F_GETFD) == -1 && errno == EBADF);
     }
 
     void metadataReportsDates()

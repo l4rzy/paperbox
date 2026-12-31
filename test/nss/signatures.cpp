@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "internal.hpp"
+#include <algorithm>
+#include <array>
 #include <cryptohi.h>
 #include <cstdio>
 #include <fcntl.h>
@@ -148,6 +150,115 @@ bool testCms(const std::filesystem::path& root)
                 CHECK(field.certificateStatus == CertificateStatus::UntrustedIssuer);
             }
         }
+
+        const auto validField = [&] {
+            SignatureField field;
+            field.signedField = true;
+            field.byteRange = { 0, 1, 2, 1 };
+            field.cmsSignature = cms.cms;
+            return field;
+        };
+
+        SignatureField unsignedField = validField();
+        unsignedField.signedField = false;
+        detail::validateDetachedPdfSignatures({ &unsignedField }, source.get(), false);
+        CHECK(unsignedField.signatureStatus == SignatureStatus::GenericError);
+
+        SignatureField badRangeCount = validField();
+        badRangeCount.byteRange = { 0, 1, 2 };
+        detail::validateDetachedPdfSignatures({ &badRangeCount }, source.get(), false);
+        CHECK(badRangeCount.signatureStatus == SignatureStatus::DecodingError);
+
+        const std::array<std::vector<std::int64_t>, 4> invalidRanges {
+            std::vector<std::int64_t> { 0, -1, 0, 0 },
+            std::vector<std::int64_t> { 0, 2, 1, 1 },
+            std::vector<std::int64_t> { 0, 1, 4, 0 },
+            std::vector<std::int64_t> { 0, 1, 2, -1 },
+        };
+        for (const auto& ranges : invalidRanges) {
+            SignatureField field = validField();
+            field.byteRange = ranges;
+            detail::validateDetachedPdfSignatures({ &field }, source.get(), false);
+            CHECK(field.signatureStatus == SignatureStatus::DecodingError);
+        }
+
+        SignatureField emptyCms = validField();
+        emptyCms.cmsSignature.clear();
+        detail::validateDetachedPdfSignatures({ &emptyCms }, source.get(), false);
+        CHECK(emptyCms.signatureStatus == SignatureStatus::DecodingError);
+
+        SignatureField malformedCms = validField();
+        malformedCms.cmsSignature = { 1, 2, 3 };
+        detail::validateDetachedPdfSignatures({ &malformedCms }, source.get(), false);
+        CHECK(malformedCms.signatureStatus == SignatureStatus::DecodingError);
+
+        const FileDescriptor nullDevice(::open("/dev/null", O_RDONLY | O_CLOEXEC));
+        CHECK(nullDevice);
+        SignatureField nonRegular = validField();
+        detail::validateDetachedPdfSignatures({ &nonRegular }, nullDevice.get(), false);
+        CHECK(nonRegular.signatureStatus == SignatureStatus::GenericError);
+
+        const FileDescriptor writeOnly(::open((root / "source").c_str(), O_WRONLY | O_CLOEXEC));
+        CHECK(writeOnly);
+        SignatureField unreadableFirst = validField();
+        SignatureField unreadableSecond = validField();
+        detail::validateDetachedPdfSignatures({ &unreadableFirst, &unreadableSecond }, writeOnly.get(), false);
+        CHECK(unreadableFirst.signatureStatus == SignatureStatus::GenericError);
+        CHECK(unreadableSecond.signatureStatus == SignatureStatus::GenericError);
+
+        SignatureField fallbackTime = validField();
+        fallbackTime.signingTime = { true, 123456 };
+        detail::validateDetachedPdfSignatures({ &fallbackTime }, source.get(), false);
+        if (std::string_view(nickname) == "rsa") {
+            CHECK(fallbackTime.signingTime.valid && fallbackTime.signingTime.unixMilliseconds == 123456);
+        } else {
+            CHECK(fallbackTime.signingTime.unixMilliseconds != 123456);
+        }
+
+        SignatureField repeated = validField();
+        detail::validateDetachedPdfSignatures({ &repeated }, source.get(), false);
+        CHECK(repeated.signatureStatus == SignatureStatus::Valid && !repeated.certificate.null);
+        repeated.cmsSignature.clear();
+        detail::validateDetachedPdfSignatures({ &repeated }, source.get(), false);
+        CHECK(repeated.signatureStatus == SignatureStatus::DecodingError && repeated.certificate.null);
+        CHECK(repeated.signerName.empty() && repeated.signerSubjectDn.empty());
+        CHECK(repeated.hashAlgorithm == HashAlgorithm::Unknown && !repeated.signsTotalDocument);
+
+        SignatureField malformedFirst;
+        malformedFirst.signedField = true;
+        SignatureField validSecond = validField();
+        SignatureField validThird = validField();
+        detail::validateDetachedPdfSignatures({ &validThird, &malformedFirst, &validSecond }, source.get(), false);
+        CHECK(malformedFirst.signatureStatus == SignatureStatus::DecodingError);
+        CHECK(validSecond.signatureStatus == SignatureStatus::Valid);
+        CHECK(validThird.signatureStatus == SignatureStatus::Valid);
+
+        if (std::string_view(nickname) == "rsa") {
+            constexpr std::array<unsigned char, 9> sha256Oid { 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01 };
+            const std::pair<unsigned char, HashAlgorithm> digestVariants[] {
+                { 0x02, HashAlgorithm::Sha384 },
+                { 0x03, HashAlgorithm::Sha512 },
+                { 0x04, HashAlgorithm::Sha224 },
+                { 0x7f, HashAlgorithm::Unknown },
+            };
+            for (const auto& [lastByte, expected] : digestVariants) {
+                auto altered = cms.cms;
+                std::size_t replacements = 0;
+                for (std::size_t i = 0; i + sha256Oid.size() <= altered.size(); ++i) {
+                    if (std::equal(sha256Oid.begin(), sha256Oid.end(), altered.begin() + i)) {
+                        altered[i + sha256Oid.size() - 1] = lastByte;
+                        ++replacements;
+                    }
+                }
+                CHECK(replacements > 0);
+                SignatureField field = validField();
+                field.cmsSignature = std::move(altered);
+                detail::validateDetachedPdfSignatures({ &field }, source.get(), false);
+                CHECK(field.hashAlgorithm == expected);
+                if (expected == HashAlgorithm::Unknown)
+                    CHECK(field.signatureStatus == SignatureStatus::DecodingError);
+            }
+        }
     }
     CHECK(signingCertificates().size() == 2);
     return true;
@@ -157,6 +268,10 @@ bool testDocuments(const std::filesystem::path& root, const char* worker, const 
 {
     WorkerClient client;
     CHECK(client.startSession({ worker, { }, { }, { } }));
+    auto unsignedDocument = client.open(fixtures / "forms/application.pdf");
+    CHECK(unsignedDocument);
+    validateDocumentSignatures(client, unsignedDocument->pages, false);
+    CHECK(client.close());
     // Sign with the certificate created for this run so expiry cannot change the fixture.
     CHECK(client.open(fixtures / "forms/application.pdf"));
     SignOptions request;

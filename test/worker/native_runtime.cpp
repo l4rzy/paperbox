@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/ocr/jobs.hpp"
+#include "internal/protocol/compat.hpp"
 #include "internal/protocol/types.hpp"
 #include "internal/protocol/zpp_codec.hpp"
 #include "internal/transport/poll.hpp"
@@ -10,8 +11,11 @@
 #include "sys/sys.hpp"
 
 #include "support/export_document.hpp"
+#include "support/genpdf.hpp"
 #include "support/qt_ipc.hpp"
 #include <QGuiApplication>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 #include <atomic>
 #include <chrono>
@@ -147,6 +151,134 @@ private slots:
             QVERIFY(image.links->links.empty());
             QVERIFY(image.links->error.starts_with("resource limit:"));
         }
+    }
+
+    void workerServerRejectsMalformedDeferredFrame()
+    {
+        WorkerServer server({ }, nullptr, { }, -1, { });
+        std::string error;
+        QVERIFY(!server.processFrame(&error, std::vector<std::byte> { std::byte { 0x7f } }));
+        QVERIFY(!error.empty());
+    }
+
+    void workerServerRunFailsWithoutListener()
+    {
+        WorkerServer server({ }, nullptr, { }, -1, { });
+        std::string error;
+        QCOMPARE(server.run(&error), 1);
+        QVERIFY(!error.empty());
+    }
+
+    void workerServerRunRejectsMalformedDeferredFrame()
+    {
+        REQUIRE_IPC();
+        int sockets[2];
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets), 0);
+        WorkerServer server({ }, nullptr, { }, -1, { });
+        server.m_client = std::make_unique<::paperbox::internal::ipc::CtrlChannel>(sockets[0]);
+        ::paperbox::internal::ipc::CtrlChannel peer(sockets[1]);
+        server.m_commandService = std::make_unique<CommandService>(SessionContext { });
+        QVERIFY(server.m_commandService->deferIncoming(std::vector<std::byte> { std::byte { 0x7f } }));
+        std::string error;
+        QCOMPARE(server.run(&error), 0);
+        QVERIFY(!server.m_client);
+        QVERIFY(!server.m_commandService);
+    }
+
+    void workerServerRunServesPingAndExitsOnDisconnect()
+    {
+        REQUIRE_IPC();
+        using namespace ::paperbox::internal::protocol;
+        int sockets[2];
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets), 0);
+        WorkerServer server({ }, nullptr, { }, -1, { });
+        server.m_client = std::make_unique<::paperbox::internal::ipc::CtrlChannel>(sockets[0]);
+        ::paperbox::internal::ipc::CtrlChannel peer(sockets[1]);
+        server.m_commandService = std::make_unique<CommandService>(
+            SessionContext { .sandbox = { }, .fdChannel = nullptr, .controlChannel = server.m_client.get() });
+
+        std::string runError;
+        int result = -1;
+        std::jthread runner([&] { result = server.run(&runError); });
+        std::string error;
+        const RequestMessage request { 7, PingRequest { std::string(::paperbox::internal::ipc::COMPAT) } };
+        QVERIFY2(::paperbox::internal::ipc::zpp_codec::writeMessage(peer, request, 1000, &error), error.c_str());
+        ResponseMessage response;
+        QVERIFY2(::paperbox::internal::ipc::zpp_codec::readMessage(peer, &response, 1000, &error), error.c_str());
+        QCOMPARE(response.id, request.id);
+        QVERIFY(!response.error);
+        QVERIFY(std::holds_alternative<PingResponse>(response.payload));
+        peer.close();
+        runner.join();
+        QCOMPARE(result, 0);
+        QVERIFY(runError.empty());
+    }
+
+    void workerServerReportsFrameWriteFailure()
+    {
+        REQUIRE_IPC();
+        using namespace ::paperbox::internal::protocol;
+        int sockets[2];
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets), 0);
+        WorkerServer server({ }, nullptr, { }, -1, { });
+        server.m_client = std::make_unique<::paperbox::internal::ipc::CtrlChannel>(sockets[0]);
+        server.m_commandService = std::make_unique<CommandService>(
+            SessionContext { .sandbox = { }, .fdChannel = nullptr, .controlChannel = server.m_client.get() });
+        ::paperbox::internal::ipc::CtrlChannel peer(sockets[1]);
+        std::string error;
+        const RequestMessage request { 8, PingRequest { std::string(::paperbox::internal::ipc::COMPAT) } };
+        QVERIFY2(::paperbox::internal::ipc::zpp_codec::writeMessage(peer, request, 1000, &error), error.c_str());
+        peer.close();
+        error.clear();
+        QVERIFY(!server.processFrame(&error));
+        QVERIFY(!error.empty());
+    }
+
+    void workerServerWritesNotificationsAndPageLinks()
+    {
+        REQUIRE_IPC();
+        using namespace ::paperbox::internal::protocol;
+        int sockets[2];
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets), 0);
+        WorkerServer server({ }, nullptr, { }, -1, { });
+        server.m_client = std::make_unique<::paperbox::internal::ipc::CtrlChannel>(sockets[0]);
+        ::paperbox::internal::ipc::CtrlChannel peer(sockets[1]);
+        server.m_commandService = std::make_unique<CommandService>(
+            SessionContext { .sandbox = { }, .fdChannel = nullptr, .controlChannel = server.m_client.get() });
+        std::string error;
+        QVERIFY(server.writeOcrNotifications(&error));
+        QVERIFY(server.writeExportNotifications(&error));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("links.pdf"));
+        fz_context* context = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
+        QVERIFY(context);
+        createTextPDF(context, path);
+        fz_drop_context(context);
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const auto opened =
+            server.m_commandService->openFdResponse(1, ::dup(source.handle()), QFile::encodeName(path).toStdString());
+        QVERIFY2(!opened.error, opened.error ? opened.error->message.c_str() : "");
+        QVERIFY(server.m_commandService->hasPendingPageLinks());
+        const auto generation = std::get<OpenResponse>(opened.payload).linkGeneration;
+        QVERIFY2(server.writePageLinks(&error), error.c_str());
+        NotificationMessage notification;
+        QVERIFY2(::paperbox::internal::ipc::zpp_codec::readMessage(peer, &notification, 1000, &error), error.c_str());
+        const auto* links = std::get_if<PageLinksNotification>(&notification.payload);
+        QVERIFY(links);
+        QCOMPARE(links->generation, generation);
+        QCOMPARE(links->pages.size(), std::size_t(1));
+        QVERIFY(!server.m_commandService->hasPendingPageLinks());
+
+        const auto reopened =
+            server.m_commandService->openFdResponse(2, ::dup(source.handle()), QFile::encodeName(path).toStdString());
+        QVERIFY2(!reopened.error, reopened.error ? reopened.error->message.c_str() : "");
+        peer.close();
+        error.clear();
+        QVERIFY(!server.writePageLinks(&error));
+        QVERIFY(!error.empty());
     }
 
     void eventFdDispatchesPollCallbacks()

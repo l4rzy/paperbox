@@ -29,6 +29,7 @@
 #include <fcntl.h>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <new>
 #include <paperbox/model/types.hpp>
 #include <poll.h>
@@ -2179,6 +2180,168 @@ private slots:
         QVERIFY2(error.empty(), error.c_str());
         QCOMPARE(first.size(), second.size());
         QVERIFY(first.empty());
+    }
+
+    void testEmbeddedFonts()
+    {
+        QFile file(QStringLiteral(TEST_EPUB_DIR "/styled-linked.epub"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::EpubDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(file.handle()), "styled-linked.epub", &error), error.c_str());
+
+        const auto fonts = document.fonts({ }, &error);
+        QVERIFY2(error.empty(), error.c_str());
+        QCOMPARE(fonts.size(), size_t(1));
+        QCOMPARE(QString::fromStdString(fonts.front().name), QStringLiteral("Allura-Regular"));
+        QCOMPARE(QString::fromStdString(fonts.front().file), QStringLiteral("OEBPS/fonts/Allura-Regular.ttf"));
+        QCOMPARE(int(fonts.front().type), int(::paperbox::model::FontType::TrueType));
+        QCOMPARE(int(fonts.front().embedType), int(::paperbox::model::FontEmbedType::FullyEmbedded));
+    }
+
+    void testFontAndLineSpacingSettings()
+    {
+        QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::EpubDocument document;
+        const auto openConfigured = [&](const ::paperbox::model::DocumentSettings& settings, std::string& error) {
+            document.setSettings(settings);
+            if (!file.seek(0))
+                return false;
+            error.clear();
+            if (!document.openFd(::dup(file.handle()), "sample.epub", &error))
+                return false;
+            const auto boxes = document.textBoxes(0, 72, 72, 1000, false, &error);
+            return error.empty() && !boxes.empty();
+        };
+
+        for (const auto family : { ::paperbox::model::EpubFontFamily::Serif,
+                                   ::paperbox::model::EpubFontFamily::SansSerif,
+                                   ::paperbox::model::EpubFontFamily::Monospace }) {
+            ::paperbox::model::DocumentSettings settings;
+            settings.epub.fontFamily = family;
+            std::string error;
+            QVERIFY2(openConfigured(settings, error), error.c_str());
+            QCOMPARE(int(document.settings().epub.fontFamily), int(family));
+        }
+        for (const auto spacing : { ::paperbox::model::EpubLineSpacing::Dense,
+                                    ::paperbox::model::EpubLineSpacing::Sparse }) {
+            ::paperbox::model::DocumentSettings settings;
+            settings.epub.lineSpacing = spacing;
+            std::string error;
+            QVERIFY2(openConfigured(settings, error), error.c_str());
+            QCOMPARE(int(document.settings().epub.lineSpacing), int(spacing));
+        }
+
+        ::paperbox::model::DocumentSettings invalid;
+        invalid.epub.lineSpacing = static_cast<::paperbox::model::EpubLineSpacing>(3);
+        invalid.epub.pageSize = static_cast<::paperbox::model::EpubPageSize>(5);
+        invalid.epub.fontFamily = static_cast<::paperbox::model::EpubFontFamily>(4);
+        document.setSettings(invalid);
+        const auto normalized = document.settings();
+        QCOMPARE(int(normalized.epub.lineSpacing), int(::paperbox::model::EpubLineSpacing::Normal));
+        QCOMPARE(int(normalized.epub.pageSize), int(::paperbox::model::EpubPageSize::B5));
+        QCOMPARE(int(normalized.epub.fontFamily), int(::paperbox::model::EpubFontFamily::Default));
+    }
+
+    void testCustomCssContentValidation()
+    {
+        QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ::paperbox::worker::engine::EpubDocument document;
+        for (const auto& css : { QByteArray(1001, 'x'), QByteArray("\xff", 1) }) {
+            ::paperbox::model::DocumentSettings settings;
+            settings.epub.customCssBase64 = css.toBase64().toStdString();
+            document.setSettings(settings);
+            QVERIFY(file.seek(0));
+            std::string error;
+            QVERIFY2(document.openFd(::dup(file.handle()), "sample.epub", &error), error.c_str());
+            const auto boxes = document.textBoxes(0, 72, 72, 1000, false, &error);
+            QVERIFY2(error.empty(), error.c_str());
+            QVERIFY(!boxes.empty());
+        }
+    }
+
+    void testClosedAndInvalidPageGuards()
+    {
+        ::paperbox::worker::engine::EpubDocument document;
+        std::string error;
+        const auto expectError = [&](std::string_view expected) {
+            QCOMPARE(QString::fromStdString(error), QString::fromUtf8(expected.data(), qsizetype(expected.size())));
+            error.clear();
+        };
+        QVERIFY(!document.openFd(-1, "missing.epub", &error));
+        expectError("input FD is invalid");
+
+        QTemporaryFile descriptor;
+        QVERIFY(descriptor.open());
+        const int closedFd = ::dup(descriptor.handle());
+        QVERIFY(closedFd >= 0);
+        ::close(closedFd);
+        QVERIFY(!document.openFd(closedFd, "missing.epub", &error));
+        expectError("could not adopt input FD");
+
+        QVERIFY(!document.unlock("password", &error));
+        expectError("EPUB document is not password locked");
+        QVERIFY(document.extractAnnotations(0, &error).empty());
+        QVERIFY(error.empty());
+        QCOMPARE(document.pageGeometry(0, &error).widthPoints, 0.0);
+        expectError("page is unavailable");
+        QVERIFY(document.pageDetails(0, &error, true).links.empty());
+        expectError("page is unavailable");
+        QVERIFY(document.extractLinks(0, &error).empty());
+        expectError("page is unavailable");
+        QVERIFY(document.extractLinkUris(0, &error).empty());
+        expectError("page is unavailable");
+        QVERIFY(document.textBoxes(0, 72, 72, 10, false, &error).empty());
+        expectError("page is unavailable");
+        QVERIFY(!document.resolveLink("chapter.html", &error).valid);
+        expectError("document is unavailable");
+        QCOMPARE(document.metadata({ }, &error).pageCount, 0);
+        expectError("document is unavailable");
+        QVERIFY(document.fonts({ }, &error).empty());
+        QVERIFY(error.empty());
+        QVERIFY(document.exportAccelerator(&error).empty());
+        QVERIFY(error.empty());
+        document.trimMemoryForIdle();
+
+        std::array<std::uint8_t, 16U * 16U * 4U> pixels { };
+        QVERIFY(!document.renderToBuffer({ 0, 16, 16, std::nullopt }, nullptr, 16U * 4U, &error));
+        expectError("destination buffer is null");
+        fz_cookie cookie { };
+        cookie.abort = 1;
+        QVERIFY(!document.renderToBuffer({ 0, 16, 16, std::nullopt, &cookie }, pixels.data(), 16U * 4U, &error));
+        expectError("render cancelled");
+        QVERIFY(!document.renderToBuffer({ 0, 0, 16, std::nullopt }, pixels.data(), 16U * 4U, &error));
+        expectError("render dimensions are invalid");
+
+        QFile file(QStringLiteral(TEST_EPUB_DIR "/sample.epub"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        error.clear();
+        QVERIFY2(document.openFd(::dup(file.handle()), "sample.epub", &error), error.c_str());
+        QCOMPARE(document.pageGeometry(-1, &error).widthPoints, 0.0);
+        expectError("page is unavailable");
+        QVERIFY(document.pageDetails(-1, &error, true).links.empty());
+        expectError("page is unavailable");
+        QVERIFY(document.extractLinks(-1, &error).empty());
+        expectError("page is unavailable");
+        QVERIFY(document.textBoxes(-1, 72, 72, 10, false, &error).empty());
+        expectError("page is unavailable");
+        QVERIFY(!document.renderToBuffer({ -1, 16, 16, std::nullopt }, pixels.data(), 16U * 4U, &error));
+        expectError("page is unavailable");
+
+        const auto invalidTile = ::paperbox::worker::engine::DocumentBase::RenderTile { 8, 8, 16, 16 };
+        QVERIFY(!document.renderToBuffer({ 0, 16, 16, invalidTile }, pixels.data(), 16U * 4U, &error));
+        expectError("render tile is invalid");
+        const auto smallTile = ::paperbox::worker::engine::DocumentBase::RenderTile { 0, 0, 8, 8 };
+        QVERIFY(!document.renderToBuffer({ 0, 16, 16, smallTile }, pixels.data(), 4U, &error));
+        expectError("destination stride is too small");
+
+        std::array<std::uint8_t, 16U * 4U> rowPixels { };
+        const std::size_t oversizedStride = static_cast<std::size_t>(std::numeric_limits<int>::max()) + 1U;
+        QVERIFY2(document.renderToBuffer({ 0, 16, 1, std::nullopt }, rowPixels.data(), oversizedStride, &error),
+                 error.c_str());
+        QVERIFY(std::any_of(rowPixels.begin(), rowPixels.end(), [](std::uint8_t value) { return value != 0; }));
     }
 
     void testSavePdf()

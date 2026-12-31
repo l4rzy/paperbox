@@ -486,6 +486,21 @@ private slots:
         QVERIFY2(!html.contains("kindle:flow"), html.constData());
     }
 
+    void exportsKindleEpub()
+    {
+        QFile source(QStringLiteral(TEST_MOBI_DIR "/sample.azw3"));
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        worker::engine::KindleDocument document;
+        std::string error;
+        QVERIFY2(document.openFd(::dup(source.handle()), "sample.azw3", &error), error.c_str());
+
+        QTemporaryFile output;
+        QVERIFY(output.open());
+        QVERIFY2(exportConverted(document, ::dup(output.handle()), "epub", &error), error.c_str());
+        QVERIFY(output.seek(0));
+        QCOMPARE(output.read(4), QByteArray::fromHex("504b0304"));
+    }
+
     void rejectsUnsupportedMobi_data()
     {
         QTest::addColumn<QString>("fixture");
